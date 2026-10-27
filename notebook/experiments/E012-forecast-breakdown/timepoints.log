@@ -1,0 +1,14 @@
+
+shp-4-55: length 45,400 ft; timepoints (stop index, dist, frac, name, P(hold|early), early arrivals and wait there)
+    0        0    0% WB Washington + Fifth (1)          P(hold) 1.00  n   0, arrived early nan% (median  +nan s), time over 200 ft median  nan s, 90th pct  nan s
+    5    5,681   13% SB Observatory + Ann               P(hold) 0.00  n  79, arrived early   8% (median  -130 s), time over 200 ft median   20 s, 90th pct   41 s
+   17   17,375   38% EB Washtenaw + Sheridan            P(hold) 0.15  n  81, arrived early  15% (median  -153 s), time over 200 ft median   14 s, 90th pct   39 s
+   20   23,442   52% Washtenaw + Pittsfield             P(hold) 0.52  n  81, arrived early  21% (median   -31 s), time over 200 ft median    7 s, 90th pct   15 s
+   23   29,870   66% EB Washtenaw + Foster              P(hold) 0.33  n  80, arrived early  10% (median   -85 s), time over 200 ft median    7 s, 90th pct   15 s
+
+shp-4-06: length 44,850 ft; timepoints (stop index, dist, frac, name, P(hold|early), early arrivals and wait there)
+    0        0    0% YTC - Stop 2                       P(hold) 1.00  n   0, arrived early nan% (median  +nan s), time over 200 ft median  nan s, 90th pct  nan s
+   12   16,433   37% WB Washtenaw + Glencoe Crossing    P(hold) 0.01  n  78, arrived early   4% (median  -127 s), time over 200 ft median    5 s, 90th pct    8 s
+   15   22,632   50% Washtenaw + Pittsfield             P(hold) 1.00  n  79, arrived early   1% (median  -217 s), time over 200 ft median   10 s, 90th pct   59 s
+   19   28,498   64% WB Washtenaw + Sheridan            P(hold) 0.46  n  79, arrived early  15% (median  -155 s), time over 200 ft median    8 s, 90th pct   21 s
+   30   39,778   89% NB Observatory + Ann               P(hold) 0.23  n  79, arrived early  33% (median   -36 s), time over 200 ft median   15 s, 90th pct   36 s
