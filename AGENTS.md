@@ -139,17 +139,20 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     layout with only some kinds of element, and the trips' timepoints to match), and
     `observed_segment_speeds` /
     `starting_params` for starting values), `forward.py`
-    (torch `Parameters`, `ForwardModel.log_likelihood` batched over trips sharing a
+    (torch `Parameters` and `parameters_for(layout, params)`, `ForwardModel.log_likelihood` batched over trips sharing a
     layout, and `ForwardModel.forecast`: position distributions h steps after every ping),
     `fit.py` (`fit_adam`, `fit_lbfgs`, `mean_log_likelihood`, `observed_information`),
     `summary.py` (numpy only: `load_fit` / `saved_params` / `parse_fit_log` read back
     `fit_shape.py --out` files and logs; `segment_summary` / `element_summary` turn
     parameters into per-segment speeds and expected crossing times (queue included, holds
     not) and per-element delays; `observed_segments` measures the same crossing times
-    from trips),
+    from trips), `runs.py` (`FitData`: rebuilds a saved fit's layout, trips and split from
+    the database, as `fit_shape.py` did; `fit_paths` / `run_name` for fits named by file,
+    folder or notebook experiment id),
     `simulate.py` (`synthetic_layout`, `random_params`, `simulate_trips` (which keep the
     noise-free `true_dist_ft`), `study_setup` (a study seed's route and truth),
-    `recovery_errors` in physical units, and `forecast_targets` / `score_forecasts`;
+    `recovery_errors` in physical units, and `forecast_targets` / `score_forecasts`
+    (`forecast_errors` per forecast, `ForecastErrors.summarise` over any subset);
     `forecast_targets(include_arrived=True)` also scores buses that have reached the end,
     since scoring only those still on the trip selects on the outcome; `ping_targets`
     does the same for real trips, against the later ping nearest each horizon;
@@ -188,7 +191,8 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   and saves its command, git commit and data range; results in tasks/real-data-fits.md
   and the notebook), `plot_model_runs.py` (map and speed / time profiles of fitted runs,
   given as fits, folders or notebook experiment ids like `E009`; compares runs with each
-  other and with the pings), `simulation_study.py` (parameter
+  other and with the pings), `score_fits.py` (rescores saved fits' held-out forecasts,
+  broken down by origin position, timepoint ahead, and target at the end or not), `simulation_study.py` (parameter
   recovery on simulated trips), `fisher_information.py` (standard errors for a study run)
   and `prediction_study.py` (forecast error against horizon; `--score-arrived` to
   compare with the baseline fairly), all needing the `model`

@@ -295,12 +295,36 @@ def combine_scores(parts: Sequence[list[HorizonScore]]) -> list[HorizonScore]:
     return out
 
 
-def score_forecasts(
-    probs: np.ndarray, centres_ft: np.ndarray, truth: np.ndarray, scored: np.ndarray, horizons: np.ndarray,
-    level: float = 0.8,
-) -> list[HorizonScore]:
-    """Scores per horizon for distributions over cells `probs` `[R, H, n_cells]`
-    (cell centres `centres_ft`) against `truth` `[R, H]` where `scored`."""
+@dataclass(frozen=True)
+class ForecastErrors:
+    """Each forecast's scores against its target, `[R, H]` (NaN where not scored)."""
+
+    crps_ft: np.ndarray
+    median_error_ft: np.ndarray  # forecast median - truth
+    inside: np.ndarray  # truth inside the central interval (bool; False where not scored)
+
+    def summarise(self, horizons: np.ndarray, rows: np.ndarray | None = None) -> list[HorizonScore]:
+        """Per horizon, over the scored forecasts (of `rows`, a boolean `[R]` or `[R, H]` mask)."""
+        mask = np.isfinite(self.crps_ft)
+        if rows is not None:
+            mask = mask & (rows[:, None] if rows.ndim == 1 else rows)
+        out = []
+        for k, h in enumerate(horizons):
+            m = mask[:, k]
+            if not m.any():
+                out.append(HorizonScore(int(h), 0, *[float("nan")] * 4))
+                continue
+            err = self.median_error_ft[m, k]
+            out.append(HorizonScore(int(h), int(m.sum()), float(self.crps_ft[m, k].mean()),
+                                    float(np.abs(err).mean()), float(err.mean()), float(self.inside[m, k].mean())))
+        return out
+
+
+def forecast_errors(
+    probs: np.ndarray, centres_ft: np.ndarray, truth: np.ndarray, scored: np.ndarray, level: float = 0.8,
+) -> ForecastErrors:
+    """Scores for distributions over cells `probs` `[R, H, n_cells]` (cell
+    centres `centres_ft`) against `truth` `[R, H]` where `scored`."""
     cdf = np.cumsum(probs, -1)
     cdf /= cdf[..., -1:]
     width = np.diff(centres_ft, append=centres_ft[-1] + (centres_ft[-1] - centres_ft[-2]))
@@ -309,17 +333,18 @@ def score_forecasts(
         return centres_ft[np.minimum((cdf < q).sum(-1), len(centres_ft) - 1)]
 
     median, low, high = quantile(0.5), quantile((1 - level) / 2), quantile((1 + level) / 2)
-    out = []
-    for k, h in enumerate(horizons):
-        m = scored[:, k]
-        if not m.any():
-            out.append(HorizonScore(int(h), 0, *[float("nan")] * 4))
-            continue
-        t = truth[m, k]
-        step = (centres_ft[None] >= t[:, None]).astype(float)
-        crps = ((cdf[m, k] - step) ** 2 * width[None]).sum(-1)
-        err = median[m, k] - t
-        inside = (low[m, k] <= t) & (t <= high[m, k])
-        out.append(HorizonScore(int(h), int(m.sum()), float(crps.mean()), float(np.abs(err).mean()),
-                                float(err.mean()), float(inside.mean())))
-    return out
+    t = np.where(scored, truth, 0.0)
+    step = (centres_ft[None, None] >= t[..., None]).astype(float)
+    crps = ((cdf - step) ** 2 * width).sum(-1)
+    nan = np.full(truth.shape, np.nan)
+    return ForecastErrors(np.where(scored, crps, nan), np.where(scored, median - t, nan),
+                          scored & (low <= t) & (t <= high))
+
+
+def score_forecasts(
+    probs: np.ndarray, centres_ft: np.ndarray, truth: np.ndarray, scored: np.ndarray, horizons: np.ndarray,
+    level: float = 0.8,
+) -> list[HorizonScore]:
+    """Scores per horizon for distributions over cells `probs` `[R, H, n_cells]`
+    (cell centres `centres_ft`) against `truth` `[R, H]` where `scored`."""
+    return forecast_errors(probs, centres_ft, truth, scored, level).summarise(horizons)

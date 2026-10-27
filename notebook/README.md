@@ -102,3 +102,4 @@ Held-out log-likelihood is per observation (higher is better); CRPS in ft at 60 
 | [E009](experiments/E009-route-4-best-recipe/README.md) | 10-27 | The best recipe on all of route 4 | `shp-4-55` −6.77, CRPS 304 / 1,130; `shp-4-06` −6.93, 323 / 1,065 | done |
 | [E010](experiments/E010-segments-only/README.md) | 10-27 | A segments-only baseline: what do stops, lights and holds add? | Segments only: −7.46 / −7.58, σ ~200 ft, implausible speeds. Segments + queue: −6.762 / −6.929, the same as E009, but CRPS at 600 s 1,376 / 1,110 vs E009's 1,130 / 1,065 | done |
 | [E011](experiments/E011-element-ablation/README.md) | 10-27 | Which of stops, holds and lights gives E009's long-horizon gain over segments + queue? Is the gap real? | | planned |
+| [E012](experiments/E012-forecast-breakdown/README.md) | 10-27 | Where along the route do forecasts go wrong, and where does B lose to E009? | | planned |

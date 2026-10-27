@@ -13,6 +13,7 @@ observed (the plot needs matplotlib, in the `model` extra).
 """
 import argparse
 import io
+import logging
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -21,16 +22,11 @@ import numpy as np
 
 from aaata_gtfs import db
 from aaata_gtfs.config import DATA_PATH, db_path
-from aaata_gtfs.geometry import ShapeGeometry
 from aaata_gtfs.model.chain import NO_HOLD
-from aaata_gtfs.model.data import TripObservations, observed_segment_speeds, trim_terminal_waits, trip_observations
-from aaata_gtfs.model.layout import CELL_FT, Layout, build_layout
-from aaata_gtfs.model.summary import SavedFit, load_fit, observed_segments, parse_fit_log, saved_params
-from aaata_gtfs.osm import latest_signals_blob, lights_on_shape, load_signals
-from aaata_gtfs.queries import data_time_range
-from aaata_gtfs.shapes import GeometryResolver
-from aaata_gtfs.static_gtfs import StaticGtfs
-from aaata_gtfs.trips import Trajectory, reconstruct_from_db
+from aaata_gtfs.model.data import trim_terminal_waits
+from aaata_gtfs.model.runs import FitData, fit_paths, run_name, shape_label
+from aaata_gtfs.model.summary import SavedFit, load_fit, observed_segments, parse_fit_log
+from aaata_gtfs.osm import latest_signals_blob, load_signals
 from aaata_gtfs.visualization.model_runs import ObservedDrawing, RunDrawing, plot_model_runs
 from aaata_gtfs.visualization.serve import DEFAULT_SERVE_PORT, serve
 
@@ -39,58 +35,6 @@ EXPERIMENTS = REPO / "notebook" / "experiments"
 #: Line colors for runs on one route, in this fixed order (reference categorical palette).
 RUN_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
 OBSERVED_COLOR = "#0b0b0b"
-
-
-def fit_paths(inputs: list[str]) -> list[Path]:
-    paths: list[Path] = []
-    for item in inputs:
-        p = Path(item)
-        if p.is_file():
-            paths.append(p)
-        elif p.is_dir():
-            paths += sorted(p.glob("*.npz")) + sorted(p.glob("runs/*.npz"))
-        elif item.upper().startswith("E") and item[1:].isdigit():
-            found = sorted(EXPERIMENTS.glob(f"E{int(item[1:]):03d}-*/runs/*.npz"))
-            if not found:
-                sys.exit(f"no fits for experiment {item} under {EXPERIMENTS}")
-            paths += found
-        else:
-            sys.exit(f"not a fit, folder or experiment id: {item}")
-    return list(dict.fromkeys(paths))
-
-
-def run_name(path: Path) -> str:
-    """`E010 shp-4-55-segments` for a fit in the notebook, else the file's stem."""
-    parts = path.resolve().parts
-    if "experiments" in parts and path.parent.name == "runs":
-        return f"{path.parent.parent.name.split('-')[0]} {path.stem}"
-    return path.stem
-
-
-def shape_label(key: str) -> str:
-    return key.rsplit(":", 1)[-1]
-
-
-def main_geometries(trajectories: list[Trajectory]) -> dict[str, tuple[ShapeGeometry, list[Trajectory]]]:
-    """Per geometry key, the trajectories with its most common stop list (as
-    `fit_shape.py` picks the largest group)."""
-    groups: dict[tuple[str, tuple[str, ...]], list[Trajectory]] = defaultdict(list)
-    for t in trajectories:
-        groups[(t.geometry.key, tuple(s.stop_id for s in t.geometry.stops))].append(t)
-    out: dict[str, tuple[ShapeGeometry, list[Trajectory]]] = {}
-    for (key, _), group in sorted(groups.items(), key=lambda g: -len(g[1])):
-        out.setdefault(key, (group[0].geometry, group))
-    return out
-
-
-def guess_cell_ft(fit: SavedFit, layout: Layout, trips: list[TripObservations]) -> float:
-    """The cell size of a fit that doesn't record it: of 25 and 12.5 ft, the one
-    that makes its starting speeds (set from the pings) match the pings' speeds."""
-    with np.load(fit.path) as f:
-        start = saved_params(f, "start")
-    cells_per_s = float(np.median(start.move_probs @ np.arange(start.move_probs.shape[1])))
-    ftps = float(np.median(observed_segment_speeds(layout, trips)))
-    return min((CELL_FT, CELL_FT / 2), key=lambda c: abs(np.log(cells_per_s * c / ftps)))
 
 
 def profile_figure(runs: list[RunDrawing], observed: dict[str, ObservedDrawing]) -> bytes | None:
@@ -162,9 +106,14 @@ def main() -> None:
     parser.add_argument("--serve", nargs="?", type=int, const=DEFAULT_SERVE_PORT, metavar="PORT",
                         help=f"After writing, serve the map over HTTP (default port: {DEFAULT_SERVE_PORT})")
     args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
 
+    try:
+        paths = fit_paths(args.runs, EXPERIMENTS)
+    except ValueError as e:
+        sys.exit(str(e))
     fits: list[tuple[str, SavedFit]] = []
-    for path in fit_paths(args.runs):
+    for path in paths:
         name = run_name(path) + (" (start)" if args.start_values else "")
         if args.match and args.match not in name:
             continue
@@ -181,56 +130,25 @@ def main() -> None:
     blob = latest_signals_blob(args.data_path)
     if blob is None:
         sys.exit("no OSM signals; run scripts/fetch_osm_signals.py first")
-    session = db.connect(path, read_only=True)
-    data_range = data_time_range(session)
-    if data_range is None:
-        sys.exit("no positions in the database")
-    static = StaticGtfs(session)
-    trajectories = reconstruct_from_db(session, GeometryResolver(session, static, args.data_path),
-                                       *data_range).trajectories
-    geometries = main_geometries(trajectories)
-    signals = load_signals(blob)
+    data = FitData(db.connect(path, read_only=True), args.data_path, load_signals(blob))
 
-    layouts: dict[tuple[str, float, int], tuple[Layout, list[TripObservations]]] = {}
     runs: list[RunDrawing] = []
     observed: dict[str, ObservedDrawing] = {}
-
-    def layout_for(key: str, cell_ft: float, max_advance: int) -> tuple[Layout, list[TripObservations]]:
-        """The layout `fit_shape.py` builds for this shape, and its trimmed trips."""
-        if (key, cell_ft, max_advance) not in layouts:
-            geometry, group = geometries[key]
-            layout = build_layout(geometry, lights_on_shape(geometry, signals), cell_ft, max_advance)
-            trips = [trip_observations(t, layout, static) for t in group]
-            layouts[key, cell_ft, max_advance] = layout, trim_terminal_waits(trips, end_ft=layout.n_cells * cell_ft)
-        return layouts[key, cell_ft, max_advance]
-
     for name, fit in fits:
-        if fit.layout_key not in geometries:
-            print(f"skipping {name}: no trips on {fit.layout_key} in this data")
+        try:
+            inputs = data.inputs(fit, args.cell_ft)
+        except ValueError as e:
+            print(f"skipping {name}: {e}")
             continue
-        geometry = geometries[fit.layout_key][0]
-        cell_ft = fit.cell_ft
-        if cell_ft is None:
-            if args.cell_ft is not None:
-                cell_ft = args.cell_ft
-            else:
-                layout, trips = layout_for(fit.layout_key, CELL_FT, fit.max_advance)
-                cell_ft = guess_cell_ft(fit, layout, trips)
-                print(f"{name}: {cell_ft:g} ft cells, judged from its starting speeds (the fit doesn't record it)")
-        layout, trips = layout_for(fit.layout_key, cell_ft, fit.max_advance)
-        timepoints = frozenset(int(j) for t in trips for j in np.flatnonzero(t.sched_steps != NO_HOLD)
-                               if fit.holds)
-        layout = layout.keep_elements(fit.kinds)
-        p = fit.params
-        if p.move_probs.shape[0] != layout.n_segments or len(p.p_stop) != len(layout.stops):
-            print(f"skipping {name}: its parameters don't fit the layout rebuilt from this data "
-                  f"({p.move_probs.shape[0]} segments vs {layout.n_segments}; a different cell size? "
-                  f"try --cell-ft)")
-            continue
-        runs.append(RunDrawing(name, fit, parse_fit_log(fit.path.with_suffix(".log")), layout, geometry, timepoints))
+        timepoints = frozenset(int(j) for t in inputs.trips for j in np.flatnonzero(t.sched_steps != NO_HOLD))
+        runs.append(RunDrawing(name, fit, parse_fit_log(fit.path.with_suffix(".log")), inputs.layout,
+                               inputs.geometry, timepoints))
         if fit.layout_key not in observed:
+            # Observed on the trimmed trips, whether or not this fit was trimmed.
+            layout, trips = data.layout(fit.layout_key, inputs.full_layout.cell_ft, fit.max_advance)
+            trips = trim_terminal_waits(trips, end_ft=layout.n_cells * layout.cell_ft)
             observed[fit.layout_key] = ObservedDrawing(
-                f"{shape_label(fit.layout_key)} ({len(trips)} trips, trimmed)", layout, geometry,
+                f"{shape_label(fit.layout_key)} ({len(trips)} trips, trimmed)", layout, inputs.geometry,
                 observed_segments(layout, trips), len(trips))
     if not runs:
         sys.exit("no runs could be drawn")

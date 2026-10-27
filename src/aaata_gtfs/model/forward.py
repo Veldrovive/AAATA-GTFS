@@ -149,6 +149,14 @@ class Parameters(nn.Module):
         return self
 
 
+def parameters_for(layout: Layout, params: ModelParams, dtype: torch.dtype = torch.float64) -> Parameters:
+    """`Parameters` with the parts `params` has (queue, zones, crawl, soft holds), set to it."""
+    theta = Parameters(layout, params.n_phases, dtype, queue=params.queue_entry is not None,
+                       light_queue_ft=params.light_queue_ft if params.light_queue_entry is not None else 0.0,
+                       crawl=params.crawl_probs is not None, soft_holds=params.p_hold is not None)
+    return theta.set_from(params)
+
+
 class State(NamedTuple):
     """The forward variables for a batch of trips."""
 
