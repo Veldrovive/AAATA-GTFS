@@ -13,7 +13,6 @@ positions are scored no longer depends on the outcome). Prints the scores per ho
 import argparse
 import csv
 import math
-from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -22,7 +21,9 @@ import torch
 from aaata_gtfs.model.chain import ModelParams, ReferenceChain
 from aaata_gtfs.model.data import TripObservations, make_batch
 from aaata_gtfs.model.forward import ForwardModel, Parameters
-from aaata_gtfs.model.simulate import HorizonScore, forecast_targets, score_forecasts, simulate_trips, study_setup
+from aaata_gtfs.model.simulate import (
+    HorizonScore, combine_scores, forecast_targets, score_forecasts, simulate_trips, study_setup,
+)
 
 #: The categorical palette (validated for colour-vision deficiency), in fixed order.
 COLOURS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
@@ -35,20 +36,6 @@ def load_fitted(path: Path) -> ModelParams:
                        float(f["fitted_outlier"]))
 
 
-def combine(parts: Sequence[list[HorizonScore]]) -> list[HorizonScore]:
-    """Scores over several chunks of trips (weighted by the number scored)."""
-    out = []
-    for scores in zip(*parts):
-        n = sum(s.n for s in scores)
-
-        def mean(field: str) -> float:
-            return sum(getattr(s, field) * s.n for s in scores if s.n) / n if n else float("nan")
-
-        out.append(HorizonScore(scores[0].horizon_s, n, mean("crps_ft"), mean("median_abs_ft"),
-                                mean("median_bias_ft"), mean("coverage")))
-    return out
-
-
 def model_scores(model: ForwardModel, theta: Parameters, trips: list[TripObservations], horizons: np.ndarray,
                  chunk: int, include_arrived: bool = False) -> list[HorizonScore]:
     centres, end_ft = model.layout.cell_centers_ft(), model.layout.cell_centers_ft()[-1]
@@ -58,7 +45,7 @@ def model_scores(model: ForwardModel, theta: Parameters, trips: list[TripObserva
         fc = model.forecast(theta, make_batch(part), horizons.tolist())
         truth, scored = forecast_targets(part, fc.trip, fc.origin_step, fc.horizons, end_ft, include_arrived)
         parts.append(score_forecasts(fc.probs, centres, truth, scored, fc.horizons))
-    return combine(parts)
+    return combine_scores(parts)
 
 
 def constant_speed_scores(trips: list[TripObservations], speed_ftps: float, horizons: np.ndarray,

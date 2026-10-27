@@ -40,6 +40,8 @@ from aaata_gtfs.model.layout import Layout
 #: Phases per wait / dwell distribution.
 N_PHASES = 8
 
+FTPS_PER_MPH = 5280 / 3600
+
 
 
 class State(NamedTuple):
@@ -72,6 +74,20 @@ class ModelParams:
     @property
     def n_phases(self) -> int:
         return self.light_pi.shape[1]
+
+
+def advance_probs(speed_mph: float, layout: Layout, p_halt: float) -> np.ndarray:
+    """Advance probabilities with the given mean speed: a discretised normal over
+    moving advances (1 … max_advance cells) around the advance that `p_halt` at 0
+    would need, then the halt probability set so the mean is exact. Slow speeds
+    (below one cell per step) come out as mostly halts; above the fastest
+    reachable mean, the halt probability is 0 and the mean falls short."""
+    a = speed_mph * FTPS_PER_MPH / layout.cell_ft
+    j = np.arange(1, layout.max_advance + 1)
+    w = np.exp(-0.5 * ((j - a / (1 - p_halt)) / 0.7) ** 2)
+    w /= w.sum()
+    halt = float(np.clip(1 - a / (w @ j), 0.0, 1.0))
+    return np.concatenate([[halt], (1 - halt) * w])
 
 
 def default_params(layout: Layout, n_phases: int = N_PHASES, seed: int | None = None) -> ModelParams:

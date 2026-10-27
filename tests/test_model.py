@@ -235,3 +235,33 @@ def test_random_params_hit_slow_and_fast_speeds() -> None:
         assert np.all(params.move_probs >= 0)
         assert np.allclose(params.move_probs.sum(1), 1)
         assert np.allclose(segment_speeds_mph(params, layout), mph)
+
+
+def test_observed_segment_speeds_and_starting_params() -> None:
+    from aaata_gtfs.model.data import observed_segment_speeds, starting_params
+
+    layout = tiny_layout()  # segment 1: cells 0–5, 2: 6–11, 3: 12–19; segment 0 has no cells
+    # 150 ft in 10 s (segment 1), stopped for 30 s (left out), then 300 ft in 10 s (segments 2 and 3).
+    trip = TripObservations(np.array([0, 10, 40, 50]), np.array([0.0, 150.0, 150.0, 450.0]), np.array([NO_HOLD] * 2))
+    route = 450.0 / 20.0
+    speeds = observed_segment_speeds(layout, [trip], prior_s=30.0)
+    expected = [route, (150 + 30 * route) / (10 + 30), (150 + 30 * route) / (5 + 30), (150 + 30 * route) / (5 + 30)]
+    assert speeds == pytest.approx(expected)
+    params = starting_params(layout, [trip], n_phases=3)
+    assert segment_speeds_mph(params, layout) == pytest.approx(speeds / (5280 / 3600))
+
+
+def test_ping_targets() -> None:
+    from aaata_gtfs.model.simulate import ping_targets
+
+    end_ft = 487.5
+    arrived = TripObservations(np.array([0, 30, 58, 95]), np.array([0.0, 100.0, 200.0, 470.0]), np.array([NO_HOLD]))
+    cut_short = TripObservations(np.array([0, 30]), np.array([0.0, 100.0]), np.array([NO_HOLD]))
+    horizons = np.array([0, 30, 60, 120])
+    lags, truth, scored = ping_targets([arrived, cut_short], np.array([0, 0, 1]), np.array([0, 58, 0]), horizons,
+                                       end_ft)
+    # The nearest later ping within ±15 s; after the last ping, an arrived trip is at the end.
+    assert lags[0].tolist() == [0, 30, 58, 120] and truth[0].tolist() == [0.0, 100.0, 200.0, end_ft]
+    assert lags[1].tolist() == [0, 37, 60, 120] and truth[1].tolist() == [200.0, 470.0, end_ft, end_ft]
+    # A trip that didn't reach the end isn't scored after its last ping.
+    assert scored[2].tolist() == [True, True, False, False]

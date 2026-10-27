@@ -1,13 +1,22 @@
 """
 Fits the bus position model to the clean trajectories of one shape (by MLE,
-full-batch L-BFGS, no covariates) and prints a summary of the fitted
-parameters. Needs the `model` extra (`uv sync --extra model`) and an OSM
-signals blob (`scripts/fetch_osm_signals.py`).
+full-batch L-BFGS, no covariates) and evaluates it on held-out trips.
+
+Trips are split at random into training and held-out sets (`--holdout`).
+Segment speeds start from the speeds observed in the training trips
+(`model.data.starting_params`). The fit is scored by the held-out
+log-likelihood and by position forecasts: from every held-out ping, the
+forecast h seconds ahead against the observed later ping nearest h (a bus that
+has reached the end is scored there), compared with the starting values and a
+constant-speed baseline. The observed pings are noisy, so the scores include
+the observation noise. Needs the `model` extra (`uv sync --extra model`) and an
+OSM signals blob (`scripts/fetch_osm_signals.py`).
 """
 import argparse
 import logging
 import sys
 import time
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
@@ -16,10 +25,13 @@ import torch
 
 from aaata_gtfs import db
 from aaata_gtfs.config import DATA_PATH, LOCAL_TZ, db_path
-from aaata_gtfs.model.chain import default_params
-from aaata_gtfs.model.data import by_layout
+from aaata_gtfs.model.chain import FTPS_PER_MPH, ModelParams
+from aaata_gtfs.model.data import TripObservations, by_layout, make_batch, starting_params
 from aaata_gtfs.model.fit import fit_lbfgs, mean_log_likelihood
 from aaata_gtfs.model.forward import ForwardModel, Parameters
+from aaata_gtfs.model.simulate import (
+    HorizonScore, combine_scores, mean_phase_duration_s, ping_targets, score_forecasts, segment_speeds_mph,
+)
 from aaata_gtfs.osm import latest_signals_blob, load_signals
 from aaata_gtfs.queries import data_time_range
 from aaata_gtfs.shapes import GeometryResolver
@@ -32,15 +44,81 @@ def parse_time(value: str) -> float:
     return (t if t.tzinfo else t.replace(tzinfo=LOCAL_TZ)).timestamp()
 
 
+def origins(trips: list[TripObservations]) -> tuple[np.ndarray, np.ndarray]:
+    """Every ping as a forecast origin: (trip index, step)."""
+    return (np.concatenate([np.full(len(t.steps), b) for b, t in enumerate(trips)]),
+            np.concatenate([t.steps for t in trips]))
+
+
+def model_scores(model: ForwardModel, theta: Parameters, trips: list[TripObservations], horizons: np.ndarray,
+                 chunk: int) -> list[HorizonScore]:
+    centres = model.layout.cell_centers_ft()
+    parts = []
+    for i in range(0, len(trips), chunk):
+        part = trips[i:i + chunk]
+        lags, _, scored = ping_targets(part, *origins(part), horizons, centres[-1])
+        needed = np.unique(lags[scored])
+        if not len(needed):
+            continue
+        fc = model.forecast(theta, make_batch(part), needed.tolist())
+        lags, truth, scored = ping_targets(part, fc.trip, fc.origin_step, horizons, centres[-1])
+        at = np.searchsorted(fc.horizons, np.where(scored, lags, fc.horizons[0]))
+        probs = fc.probs[np.arange(len(fc.trip))[:, None], at]
+        parts.append(score_forecasts(probs, centres, truth, scored, horizons))
+    return combine_scores(parts)
+
+
+def constant_speed_scores(trips: list[TripObservations], speed_ftps: float, horizons: np.ndarray,
+                          end_ft: float) -> list[HorizonScore]:
+    """Point forecasts: the last ping plus a constant speed, stopping at the end."""
+    trip, origin = origins(trips)
+    y = np.concatenate([t.dist_ft for t in trips])
+    lags, truth, scored = ping_targets(trips, trip, origin, horizons, end_ft)
+    pred = np.minimum(y[:, None] + speed_ftps * lags, end_ft)
+    out = []
+    for k, h in enumerate(horizons):
+        m = scored[:, k]
+        err = pred[m, k] - truth[m, k]
+        # A point forecast's CRPS is its absolute error; it has no interval.
+        mae = float(np.abs(err).mean()) if m.any() else float("nan")
+        out.append(HorizonScore(int(h), int(m.sum()), mae, mae, float(err.mean()) if m.any() else float("nan"),
+                                float("nan")))
+    return out
+
+
+def summarise(name: str, params: ModelParams, model: ForwardModel) -> None:
+    layout = model.layout
+    speeds = segment_speeds_mph(params, layout)
+    print(f"{name}: noise σ {params.sigma_ft:.1f} ft, outliers {params.outlier:.2%}; segment speed (mph) median "
+          f"{np.median(speeds):.1f}, range {speeds.min():.1f}–{speeds.max():.1f}")
+    if len(layout.lights):
+        wait = mean_phase_duration_s(params.light_pi, params.light_q)
+        print(f"  lights: P(red) median {np.median(params.p_red):.2f}, mean wait | red median {np.median(wait):.0f} s, "
+              f"delay per pass median {np.median(params.p_red * wait):.1f} s")
+    if len(layout.stops) > 1:
+        # The first stop is never arrived at.
+        dwell = mean_phase_duration_s(params.dwell_pi, params.dwell_q)[1:]
+        p_stop = params.p_stop[1:]
+        print(f"  stops: P(stop) median {np.median(p_stop):.2f}, mean dwell | stop median {np.median(dwell):.0f} s, "
+              f"delay per pass median {np.median(p_stop * dwell):.1f} s")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Fit the bus position model to one shape's trajectories.")
     parser.add_argument("--data-path", type=Path, default=DATA_PATH, help=f"Data directory (default: {DATA_PATH})")
     parser.add_argument("--start", type=parse_time, help="ISO-8601 (local if naive; default: the earliest data)")
     parser.add_argument("--end", type=parse_time, help="ISO-8601 (local if naive; default: the latest data)")
     parser.add_argument("--shape-id", help="GTFS shape id (default: the one with the most trajectories)")
-    parser.add_argument("--max-trips", type=int, default=20, help="Use at most this many trips (default: 20)")
-    parser.add_argument("--max-iter", type=int, default=50, help="L-BFGS evaluations (default: 50)")
+    parser.add_argument("--holdout", type=float, default=0.25, help="Share of trips held out (default: 0.25)")
+    parser.add_argument("--seed", type=int, default=0, help="Seed for the train / held-out split (default: 0)")
+    parser.add_argument("--max-trips", type=int, help="Use at most this many training trips (default: all)")
+    parser.add_argument("--max-iter", type=int, default=100, help="L-BFGS iterations (default: 100)")
+    parser.add_argument("--device", default="cpu", help="torch device, e.g. cuda:0 (default: cpu)")
     parser.add_argument("--threads", type=int, help="torch CPU threads")
+    parser.add_argument("--max-horizon", type=int, default=900, help="Longest forecast horizon, s (default: 900)")
+    parser.add_argument("--horizon-step", type=int, default=60, help="Between forecast horizons, s (default: 60)")
+    parser.add_argument("--chunk", type=int, default=2, help="Held-out trips forecast at once (default: 2)")
+    parser.add_argument("--out", type=Path, help="Save the starting and fitted parameters and the split (.npz)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     if args.threads:
@@ -67,32 +145,61 @@ def main() -> None:
     if not groups:
         sys.exit("no trajectories for that shape")
     layout, trips = max(groups, key=lambda g: len(g[1]))
-    trips = trips[: args.max_trips]
+    order = np.random.default_rng(args.seed).permutation(len(trips))
+    n_test = round(args.holdout * len(trips))
+    test = [trips[i] for i in order[:n_test]]
+    train = [trips[i] for i in order[n_test:]][: args.max_trips]
+    if not train or not test:
+        sys.exit(f"{len(trips)} trips: too few to split")
     print(f"{layout.key}: {layout.n_cells} cells of {layout.cell_ft:g} ft, {len(layout.stops)} stops, "
-          f"{len(layout.lights)} lights; {len(trips)} trips, {sum(len(t.steps) for t in trips)} observations")
+          f"{len(layout.lights)} lights")
+    print(f"{len(train)} training trips ({sum(len(t.steps) for t in train)} observations), "
+          f"{len(test)} held out ({sum(len(t.steps) for t in test)})")
 
-    model = ForwardModel(layout)
-    params = Parameters(layout).set_from(default_params(layout))
-    before = mean_log_likelihood(model, params, trips)
+    model = ForwardModel(layout, device=args.device)
+    initial = starting_params(layout, train)
+    theta = Parameters(layout).set_from(initial).to(args.device)
+    summarise("start", initial, model)
+    lls = {"start": (mean_log_likelihood(model, theta, train), mean_log_likelihood(model, theta, test))}
     t0 = time.time()
-    history = fit_lbfgs(model, params, trips, max_iter=args.max_iter)
-    after = mean_log_likelihood(model, params, trips)
-    print(f"mean log-lik per observation: {before:.3f} -> {after:.3f} "
-          f"({len(history)} evaluations, {time.time() - t0:.0f} s)")
+    history = fit_lbfgs(model, theta, train, max_iter=args.max_iter)
+    print(f"fit: {len(history)} evaluations in {time.time() - t0:.0f} s")
+    lls["fitted"] = (mean_log_likelihood(model, theta, train), mean_log_likelihood(model, theta, test))
+    print("\nmean log-likelihood per observation   train   held-out")
+    for name, (a, b) in lls.items():
+        print(f"  {name:<34}{a:8.3f} {b:9.3f}")
+    fitted = theta.to_params()
+    summarise("\nfitted", fitted, model)
 
-    fitted = params.to_params()
-    advance = np.arange(layout.max_advance + 1) * layout.cell_ft
-    speeds = fitted.move_probs @ advance / 1.4667  # ft/s -> mph
-    print(f"observation noise {fitted.sigma_ft:.1f} ft, outliers {fitted.outlier:.2%}")
-    print(f"mean moving speed by segment (mph): median {np.median(speeds):.1f}, "
-          f"range {speeds.min():.1f}–{speeds.max():.1f}")
-    phases = np.arange(fitted.n_phases, 0, -1)
-    red_wait = (fitted.light_pi @ phases) / fitted.light_q if len(layout.lights) else np.array([])
-    dwell = (fitted.dwell_pi @ phases) / fitted.dwell_q if len(layout.stops) else np.array([])
-    if len(red_wait):
-        print(f"lights: P(red) median {np.median(fitted.p_red):.2f}, mean wait | red median {np.median(red_wait):.0f} s")
-    if len(dwell):
-        print(f"stops: P(stop) median {np.median(fitted.p_stop):.2f}, mean dwell | stop median {np.median(dwell):.0f} s")
+    # Forecasts on the held-out trips.
+    end_ft = float(layout.cell_centers_ft()[-1])
+    speed = float(np.median([(t.dist_ft[-1] - t.dist_ft[0]) / t.steps[-1] for t in train if t.steps[-1] > 0]))
+    horizons = np.arange(0, args.max_horizon + 1, args.horizon_step)
+    t0 = time.time()
+    results = {"fitted": model_scores(model, theta, test, horizons, args.chunk),
+               "start": model_scores(model, Parameters(layout).set_from(initial).to(args.device), test, horizons,
+                                     args.chunk),
+               "constant speed": constant_speed_scores(test, speed, horizons, end_ft)}
+    print(f"\nheld-out forecasts ({time.time() - t0:.0f} s); constant-speed baseline {speed / FTPS_PER_MPH:.1f} mph "
+          f"(median over training trips)")
+    print("mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)")
+    print(f"{'h (s)':>6} {'n':>6}  " + "  ".join(f"{n:>24}" for n in results))
+    for k, h in enumerate(horizons):
+        row = [results[n][k] for n in results]
+        cells = "  ".join(f"{s.median_abs_ft:7.0f} ({s.coverage:4.2f}) {s.crps_ft:7.0f}".rjust(24) for s in row)
+        print(f"{h:6d} {row[0].n:6d}  {cells}")
+
+    if args.out is not None:
+        arrays: dict[str, np.ndarray] = {}
+        for prefix, params in (("start", initial), ("fitted", fitted)):
+            arrays.update({f"{prefix}_{k}": np.asarray(v) for k, v in asdict(params).items()})
+        for prefix, part in (("train", train), ("test", test)):
+            arrays[f"{prefix}_trip_id"] = np.array([t.trip_id or "" for t in part])
+            arrays[f"{prefix}_service_date"] = np.array([t.service_date or "" for t in part])
+        arrays["layout_key"] = np.array(layout.key)
+        arrays["history"] = np.array(history)
+        np.savez(args.out, allow_pickle=False, **arrays)
+        print(f"saved the parameters and split to {args.out}")
 
 
 if __name__ == "__main__":

@@ -11,13 +11,14 @@ from dataclasses import dataclass
 import numpy as np
 
 from aaata_gtfs.geometry import ShapeGeometry, ShapeStop
-from aaata_gtfs.model.chain import NO_HOLD, ModelParams, ReferenceChain, State, ping_steps
+from aaata_gtfs.model.chain import (
+    FTPS_PER_MPH, NO_HOLD, ModelParams, ReferenceChain, State, advance_probs, ping_steps,
+)
 from aaata_gtfs.model.data import TripObservations
 from aaata_gtfs.model.layout import CELL_FT, MAX_ADVANCE, Layout, build_layout
 from aaata_gtfs.osm import LightPosition
 
 FT_PER_DEG_LAT = 364_000.0
-FTPS_PER_MPH = 5280 / 3600
 
 
 def straight_geometry(length_ft: float, stop_ft: Sequence[float], key: str = "sim:straight") -> ShapeGeometry:
@@ -53,20 +54,6 @@ def synthetic_layout(
     return build_layout(straight_geometry(length_ft, stops), lights, cell_ft, max_advance)
 
 
-def _advance_probs(speed_mph: float, layout: Layout, p_halt: float) -> np.ndarray:
-    """Advance probabilities with the given mean speed: a discretised normal over
-    moving advances (1 … max_advance cells) around the advance that `p_halt` at 0
-    would need, then the halt probability set so the mean is exact. Slow speeds
-    (below one cell per step) come out as mostly halts; above the fastest
-    reachable mean, the halt probability is 0 and the mean falls short."""
-    a = speed_mph * FTPS_PER_MPH / layout.cell_ft
-    j = np.arange(1, layout.max_advance + 1)
-    w = np.exp(-0.5 * ((j - a / (1 - p_halt)) / 0.7) ** 2)
-    w /= w.sum()
-    halt = float(np.clip(1 - a / (w @ j), 0.0, 1.0))
-    return np.concatenate([[halt], (1 - halt) * w])
-
-
 def _phase_type(rng: np.random.Generator, n: int, n_phases: int, low_s: float, high_s: float) -> tuple[np.ndarray, np.ndarray]:
     """(pi, q) for `n` waits with random entry mixtures and means in [low_s, high_s]."""
     pi = rng.dirichlet(np.ones(n_phases), n) if n else np.zeros((0, n_phases))
@@ -91,7 +78,7 @@ def random_params(
     value drawn uniformly from the given range."""
     n_lights, n_stops = len(layout.lights), len(layout.stops)
     move = np.stack([
-        _advance_probs(rng.uniform(*speed_mph), layout, rng.uniform(0.03, 0.15)) for _ in range(layout.n_segments)
+        advance_probs(rng.uniform(*speed_mph), layout, rng.uniform(0.03, 0.15)) for _ in range(layout.n_segments)
     ])
     light_pi, light_q = _phase_type(rng, n_lights, n_phases, *red_wait_s)
     dwell_pi, dwell_q = _phase_type(rng, n_stops, n_phases, *dwell_s)
@@ -265,6 +252,47 @@ def forecast_targets(
     if include_arrived:
         return np.minimum(truth, end_ft), np.isfinite(truth)
     return truth, np.isfinite(truth) & (truth < end_ft)
+
+
+def ping_targets(
+    trips: Sequence[TripObservations], trip: np.ndarray, origin_step: np.ndarray, horizons: np.ndarray, end_ft: float,
+    window: int = 15, arrived_ft: float = 200.0,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Targets for forecasts on observed trips, which have no true position:
+    for each origin and horizon `h`, the later ping whose lag from the origin
+    is nearest `h` within `[h - window, h + window)`. Returns the lags (steps;
+    score the forecast at the lag, not at `h`), the observed distances, and
+    whether each is scored, all `[R, H]`. A trip whose last ping is within
+    `arrived_ft` of the end has arrived: after its last ping it's scored at
+    `end_ft` at lag `h`, as `forecast_targets(include_arrived=True)` does."""
+    lags = np.zeros((len(trip), len(horizons)), dtype=int)
+    truth = np.full((len(trip), len(horizons)), np.nan)
+    for r, (b, n) in enumerate(zip(trip, origin_step)):
+        t = trips[b]
+        later = t.steps - n
+        arrived = t.dist_ft[-1] >= end_ft - arrived_ft
+        for k, h in enumerate(horizons):
+            near = np.flatnonzero((later >= h - window) & (later < h + window))
+            if len(near):
+                i = near[np.argmin(np.abs(later[near] - h))]
+                lags[r, k], truth[r, k] = later[i], min(t.dist_ft[i], end_ft)
+            elif arrived and n + h > t.steps[-1]:
+                lags[r, k], truth[r, k] = h, end_ft
+    return lags, truth, np.isfinite(truth)
+
+
+def combine_scores(parts: Sequence[list[HorizonScore]]) -> list[HorizonScore]:
+    """Scores over several chunks of forecasts (weighted by the number scored)."""
+    out = []
+    for scores in zip(*parts):
+        n = sum(s.n for s in scores)
+
+        def mean(field: str) -> float:
+            return sum(getattr(s, field) * s.n for s in scores if s.n) / n if n else float("nan")
+
+        out.append(HorizonScore(scores[0].horizon_s, n, mean("crps_ft"), mean("median_abs_ft"),
+                                mean("median_bias_ft"), mean("coverage")))
+    return out
 
 
 def score_forecasts(

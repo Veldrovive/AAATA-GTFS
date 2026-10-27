@@ -64,6 +64,7 @@ def fit_lbfgs(
     trips: Sequence[TripObservations],
     max_iter: int = 100,
     lr: float = 1.0,
+    log_every: int = 10,
 ) -> list[float]:
     """Full-batch L-BFGS (strong Wolfe line search). Returns the mean
     log-likelihood per observation at each evaluation."""
@@ -77,6 +78,8 @@ def fit_lbfgs(
         loss = -model.log_likelihood(params, batch).sum() / scale
         loss.backward()
         history.append(-loss.item())
+        if log_every and len(history) % log_every == 1:
+            log.info("evaluation %d: mean log-lik %.4f", len(history) - 1, history[-1])
         return loss
 
     optimizer.step(closure)  # pyrefly: ignore[bad-argument-type]

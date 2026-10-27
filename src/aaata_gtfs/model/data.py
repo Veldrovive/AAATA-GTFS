@@ -2,11 +2,11 @@
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
-from aaata_gtfs.model.chain import NO_HOLD
+from aaata_gtfs.model.chain import FTPS_PER_MPH, N_PHASES, NO_HOLD, ModelParams, advance_probs, default_params
 from aaata_gtfs.model.layout import CELL_FT, MAX_ADVANCE, Layout, build_layout
 from aaata_gtfs.osm import Signal, lights_on_shape
 from aaata_gtfs.service_dates import schedule_ts
@@ -95,3 +95,43 @@ def by_layout(
         layout, trips = groups[key]
         trips.append(trip_observations(trajectory, layout, static))
     return list(groups.values())
+
+
+def observed_segment_speeds(layout: Layout, trips: Sequence[TripObservations], prior_s: float = 30.0) -> np.ndarray:
+    """Each segment's mean speed (ft/s) from the pings, for starting values.
+
+    Between consecutive pings the bus is taken to move at a constant speed
+    (distances made non-decreasing first), and each segment gets the distance
+    and time spent on it. Intervals in which the bus moved less than a cell
+    (dwells, reds, holds, layovers) are left out, since the model has states
+    for those; the rest still include parts of some waits. Each segment is
+    shrunk towards the route's speed by `prior_s` seconds' worth of it, which
+    also covers segments no interval crosses."""
+    n, cell = layout.n_cells, layout.cell_ft
+    edges = np.arange(n + 1) * cell
+    dist, time = np.zeros(n), np.zeros(n)
+    for trip in trips:
+        y = np.maximum.accumulate(np.clip(trip.dist_ft, 0.0, n * cell))
+        for t0, t1, y0, y1 in zip(trip.steps[:-1], trip.steps[1:], y[:-1], y[1:]):
+            moved = y1 - y0
+            if moved < cell:
+                continue
+            c0, c1 = int(y0 // cell), min(int(y1 // cell), n - 1)
+            overlap = np.minimum(edges[c0 + 1:c1 + 2], y1) - np.maximum(edges[c0:c1 + 1], y0)
+            dist[c0:c1 + 1] += overlap
+            time[c0:c1 + 1] += overlap * (t1 - t0) / moved
+    segment = layout.segment_of_cell()
+    seg_dist = np.bincount(segment, dist, minlength=layout.n_segments)
+    seg_time = np.bincount(segment, time, minlength=layout.n_segments)
+    route = dist.sum() / time.sum() if time.sum() > 0 else 15 * FTPS_PER_MPH
+    return (seg_dist + prior_s * route) / (seg_time + prior_s)
+
+
+def starting_params(
+    layout: Layout, trips: Sequence[TripObservations], n_phases: int = N_PHASES, p_halt: float = 0.1,
+) -> ModelParams:
+    """`default_params` with each segment's movement set to its observed mean
+    speed (`observed_segment_speeds`, at least 1 mph)."""
+    speeds_mph = np.maximum(observed_segment_speeds(layout, trips) / FTPS_PER_MPH, 1.0)
+    move = np.stack([advance_probs(float(v), layout, p_halt) for v in speeds_mph])
+    return replace(default_params(layout, n_phases), move_probs=move)

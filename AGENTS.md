@@ -120,9 +120,12 @@ stages rather than flags every consumer must check.
     within 60 ft, merged within 150 ft) → `LightPosition`s. Credit `OSM_CREDIT` on displays.
   - `model/` — the bus position model (see its `__init__` docstring and
     tasks/bus-position-model.md): `layout.py` (`Layout`, `build_layout`: cells and
-    stop/light elements), `chain.py` (`ModelParams`, `default_params`, `State`, and
+    stop/light elements), `chain.py` (`ModelParams`, `default_params`, `advance_probs` (mph → advance
+    probabilities), `State`, and
     `ReferenceChain`: the readable state-by-state definition, simulator and dense exact
-    likelihood), `data.py` (`TripObservations`, `make_batch`, `by_layout`), `forward.py`
+    likelihood), `data.py` (`TripObservations`, `make_batch`, `by_layout`, and
+    `observed_segment_speeds` / `starting_params`: segment speeds from the pings, for
+    starting values), `forward.py`
     (torch `Parameters`, `ForwardModel.log_likelihood` batched over trips sharing a
     layout, and `ForwardModel.forecast`: position distributions h steps after every ping),
     `fit.py` (`fit_adam`, `fit_lbfgs`, `mean_log_likelihood`, `observed_information`),
@@ -130,7 +133,9 @@ stages rather than flags every consumer must check.
     noise-free `true_dist_ft`), `study_setup` (a study seed's route and truth),
     `recovery_errors` in physical units, and `forecast_targets` / `score_forecasts`;
     `forecast_targets(include_arrived=True)` also scores buses that have reached the end,
-    since scoring only those still on the trip selects on the outcome).
+    since scoring only those still on the trip selects on the outcome; `ping_targets`
+    does the same for real trips, against the later ping nearest each horizon;
+    `combine_scores` merges chunks).
     `forward` and `fit` need torch (the `model` extra); the rest only numpy. **`forward.py` must agree with
     `ReferenceChain`**: change both together; `test_model.py` checks they match.
   - `datasync.py` — copying the data between machines through an rclone remote (cloud
@@ -153,7 +158,8 @@ stages rather than flags every consumer must check.
 - `scripts/` — `collect.py`, `plot_route_paths.py`, `collector_status.py`,
   `compare_with_old.py`, `check_geometry.py`, `check_trips.py` (reconstruction summary and
   agency cross-check), `fetch_osm_signals.py` (run rarely, by hand; writes a blob),
-  `fit_shape.py` (fits the model to one shape), `simulation_study.py` (parameter
+  `fit_shape.py` (fits the model to one shape's training trips and scores held-out
+  log-likelihood and forecasts against later pings; `--device cuda:N`), `simulation_study.py` (parameter
   recovery on simulated trips), `fisher_information.py` (standard errors for a study run)
   and `prediction_study.py` (forecast error against horizon; `--score-arrived` to
   compare with the baseline fairly), all needing the `model`
