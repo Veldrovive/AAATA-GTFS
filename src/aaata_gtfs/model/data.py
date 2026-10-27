@@ -55,10 +55,16 @@ def trip_observations(trajectory: Trajectory, layout: Layout, static: StaticGtfs
 
 
 
-def trim_terminal_waits(trips: Sequence[TripObservations], still_ft: float = 25.0) -> list[TripObservations]:
+def trim_terminal_waits(
+    trips: Sequence[TripObservations], still_ft: float = 25.0, end_ft: float | None = None,
+    end_zone_ft: float = 250.0,
+) -> list[TripObservations]:
     """A filtering stage: each trip without the stationary pings before it
     first moves (keeping the last, so it starts at departure) and after it
-    comes to rest at the end of its pings (keeping the first). Layovers at the
+    comes to rest at the end of its pings (keeping the first). With `end_ft`
+    (the route's length), also without the pings after the first within
+    `end_zone_ft` of the end: buses lay over at the last stop or a bay short
+    of the shape's end, drifting more than `still_ft`. Layovers at the
     terminals often run past the scheduled departure, which the model can only
     explain as a long queue, and that misleads the queue's mean duration
     elsewhere. Trips left with fewer than two pings are dropped.
@@ -70,6 +76,10 @@ def trim_terminal_waits(trips: Sequence[TripObservations], still_ft: float = 25.
         while first + 1 < n and abs(t.dist_ft[first + 1] - t.dist_ft[0]) < still_ft:
             first += 1
         last = n - 1
+        if end_ft is not None:
+            near_end = np.flatnonzero(t.dist_ft[first:] >= end_ft - end_zone_ft)
+            if len(near_end):
+                last = first + int(near_end[0])
         while last - 1 > first and abs(t.dist_ft[last - 1] - t.dist_ft[-1]) < still_ft:
             last -= 1
         if last - first < 1:
@@ -166,12 +176,14 @@ def observed_segment_speeds(
 def starting_params(
     layout: Layout, trips: Sequence[TripObservations], n_phases: int = N_PHASES, p_halt: float = 0.1,
     min_speed_mph: float = 0.0, queue: bool = False, light_queue_ft: float = 0.0, crawl: bool = False,
+    soft_holds: bool = False,
 ) -> ModelParams:
     """`default_params` with each segment's movement set to its observed mean
     speed (`observed_segment_speeds`, at least 1 mph); with `queue` a queued
     state (entered 2% of moving steps, left after 10 s on average), and with
     `light_queue_ft` light approach zones (5% per step, 20 s); with `crawl`
-    queued buses creep at ~0.3 cells per step."""
+    queued buses creep at ~0.3 cells per step; with `soft_holds` early buses
+    hold with probability 0.8."""
     speeds = observed_segment_speeds(layout, trips, min_speed_ftps=min_speed_mph * FTPS_PER_MPH)
     move = np.stack([advance_probs(float(v), layout, p_halt) for v in np.maximum(speeds / FTPS_PER_MPH, 1.0)])
     params = replace(default_params(layout, n_phases), move_probs=move)
@@ -183,4 +195,6 @@ def starting_params(
     if crawl:
         k = layout.max_advance
         params = replace(params, crawl_probs=np.array([0.7] + [0.3 / k] * k))
+    if soft_holds:
+        params = replace(params, p_hold=np.full(len(layout.stops), 0.8))
     return params

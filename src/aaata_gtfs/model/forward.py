@@ -44,17 +44,21 @@ class Parameters(nn.Module):
 
     def __init__(
         self, layout: Layout, n_phases: int = N_PHASES, dtype: torch.dtype = torch.float64, queue: bool = False,
-        light_queue_ft: float = 0.0, crawl: bool = False,
+        light_queue_ft: float = 0.0, crawl: bool = False, soft_holds: bool = False,
     ) -> None:
         """`queue` adds the queued state; `light_queue_ft` > 0 gives each light
         an approach zone with its own queue entry, and `crawl` lets queued buses
-        creep forward (both need `queue`)."""
+        creep forward (both need `queue`); `soft_holds` learns the probability
+        that an early bus holds at a timepoint (else it always does)."""
         super().__init__()
         if (light_queue_ft > 0 or crawl) and not queue:
             raise ValueError("light approach zones and crawling need the queued state")
         self.queue = queue
         self.light_queue_ft = light_queue_ft
         self.crawl = crawl
+        self.soft_holds = soft_holds
+        if soft_holds:
+            self.hold_logit = nn.Parameter(torch.full((len(layout.stops),), float(_logit(0.8)), dtype=dtype))
         self.zone: Tensor
         self.register_buffer("zone", torch.as_tensor(layout.light_zone_of_cell(light_queue_ft)))
         n_lights, n_stops = len(layout.lights), len(layout.stops)
@@ -102,6 +106,7 @@ class Parameters(nn.Module):
             **({"light_queue_entry": torch.sigmoid(self.light_queue_logit),
                 "light_queue_exit": torch.sigmoid(self.light_queue_exit_logit)} if self.light_queue_ft > 0 else {}),
             **({"crawl_probs": torch.softmax(self.crawl_logits, -1)} if self.crawl else {}),
+            "p_hold": torch.sigmoid(self.hold_logit) if self.soft_holds else torch.ones_like(self.stop_logit),
         }
 
     def to_params(self) -> ModelParams:
@@ -111,7 +116,7 @@ class Parameters(nn.Module):
             float(c["sigma_ft"]), float(c["outlier"]),
             c["queue_entry"] if self.queue else None, float(c["queue_exit"]),
             c.get("light_queue_entry"), float(c.get("light_queue_exit", 1.0)), self.light_queue_ft,
-            c.get("crawl_probs"),
+            c.get("crawl_probs"), c["p_hold"] if self.soft_holds else None,
         )
 
     @torch.no_grad()
@@ -137,6 +142,8 @@ class Parameters(nn.Module):
                 raise ValueError("the parameters' approach zones differ from these")
             put(self.light_queue_logit, _logit(params.light_queue_entry))
             put(self.light_queue_exit_logit, _logit(params.light_queue_exit))
+        if self.soft_holds and params.p_hold is not None:
+            put(self.hold_logit, _logit(params.p_hold))
         if self.crawl and params.crawl_probs is not None:
             put(self.crawl_logits, np.log(np.clip(params.crawl_probs, 1e-12, None)))
         return self
@@ -287,11 +294,9 @@ class ForwardModel:
         """The prior of `ReferenceChain.initial` (unnormalised)."""
         dtype, dev = self.dtype, self.device
         b, n_phases = sched.shape[0], p["light_pi"].shape[-1]
-        early = sched > 0
+        hold = (sched > 0).to(dtype) * p["p_hold"][None]
         move = torch.ones(b, self.n_cells, dtype=dtype, device=dev)
-        move = move.index_put((torch.arange(b, device=dev)[:, None], self.stop_cells[None].expand(b, -1)),
-                              (~early).to(dtype))
-        hold = early.to(dtype)
+        move = move.index_put((torch.arange(b, device=dev)[:, None], self.stop_cells[None].expand(b, -1)), 1 - hold)
         light = torch.zeros(b, len(self.light_cells), n_phases, dtype=dtype, device=dev)
         dwell = torch.zeros(b, len(self.stop_cells), n_phases, dtype=dtype, device=dev)
         return State(move, torch.zeros_like(move), light, dwell, hold)
@@ -334,10 +339,11 @@ class ForwardModel:
 
         # Leaving lights, and stops (held at a timepoint until its scheduled departure).
         new_move = new_move.index_add(1, self.light_cells, l_adv[..., -1] + at_light * (1 - p["p_red"]))
-        done = d_adv[..., -1] + at_stop * (1 - p["p_stop"]) + hold
+        done = d_adv[..., -1] + at_stop * (1 - p["p_stop"])
         early = n < sched
-        hold = torch.where(early, done, torch.zeros_like(done))
-        new_move = new_move.index_add(1, self.stop_cells, torch.where(early, torch.zeros_like(done), done))
+        h = p["p_hold"][None]
+        new_move = new_move.index_add(1, self.stop_cells, torch.where(early, done * (1 - h), done + hold))
+        hold = torch.where(early, hold + done * h, torch.zeros_like(done))
         return State(new_move, new_queue, new_light, new_dwell, hold)
 
     def _positions(self, state: "State") -> Tensor:

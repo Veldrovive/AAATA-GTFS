@@ -26,7 +26,7 @@ import torch
 
 from aaata_gtfs import db
 from aaata_gtfs.config import DATA_PATH, LOCAL_TZ, db_path
-from aaata_gtfs.model.chain import FTPS_PER_MPH, ModelParams
+from aaata_gtfs.model.chain import FTPS_PER_MPH, NO_HOLD, ModelParams
 from aaata_gtfs.model.data import TripObservations, by_layout, make_batch, starting_params, trim_terminal_waits
 from aaata_gtfs.model.fit import fit_lbfgs, mean_log_likelihood
 from aaata_gtfs.model.forward import ForwardModel, Parameters
@@ -94,7 +94,7 @@ def load_params(path: Path, prefix: str = "fitted") -> dict[str, Any]:
     return {field.name: f[f"{prefix}_{field.name}"] for field in fields(ModelParams) if f"{prefix}_{field.name}" in f}
 
 
-def summarise(name: str, params: ModelParams, model: ForwardModel) -> None:
+def summarise(name: str, params: ModelParams, model: ForwardModel, timepoints: list[int]) -> None:
     layout = model.layout
     speeds = segment_speeds_mph(params, layout)
     print(f"{name}: noise σ {params.sigma_ft:.1f} ft, outliers {params.outlier:.2%}; segment speed (mph) median "
@@ -102,6 +102,8 @@ def summarise(name: str, params: ModelParams, model: ForwardModel) -> None:
     if params.queue_entry is not None:
         print(f"  queue: entered on {np.median(params.queue_entry):.1%} of moving steps (median over segments), "
               f"mean queue {1 / params.queue_exit:.0f} s")
+    if params.p_hold is not None:
+        print(f"  holds: P(hold | early) {params.p_hold[timepoints].round(2).tolist()} at the timepoints")
     if params.crawl_probs is not None:
         print(f"  crawl: {params.crawl_probs.round(3).tolist()} (cells per step), "
               f"{params.crawl_probs @ np.arange(len(params.crawl_probs)) * layout.cell_ft / FTPS_PER_MPH:.1f} mph")
@@ -136,6 +138,8 @@ def main() -> None:
     parser.add_argument("--queue", action="store_true", help="Add the queued state (stopped in traffic)")
     parser.add_argument("--light-queue-ft", type=float, default=0.0,
                         help="With --queue: each light's approach zone (ft) gets its own queue entry (default: 0, none)")
+    parser.add_argument("--soft-holds", action="store_true",
+                        help="Learn the probability that an early bus holds at a timepoint (else it always does)")
     parser.add_argument("--crawl", action="store_true", help="With --queue: queued buses creep forward")
     parser.add_argument("--start-min-mph", type=float, default=0.0,
                         help="Start segment speeds from ping intervals at least this fast (default: 0, all)")
@@ -177,7 +181,7 @@ def main() -> None:
         sys.exit("no trajectories for that shape")
     layout, trips = max(groups, key=lambda g: len(g[1]))
     if args.trim_terminals:
-        trips = trim_terminal_waits(trips)
+        trips = trim_terminal_waits(trips, end_ft=layout.n_cells * layout.cell_ft)
     order = np.random.default_rng(args.seed).permutation(len(trips))
     n_test = round(args.holdout * len(trips))
     test = [trips[i] for i in order[:n_test]]
@@ -191,7 +195,7 @@ def main() -> None:
 
     model = ForwardModel(layout, device=args.device)
     initial = starting_params(layout, train, min_speed_mph=args.start_min_mph, queue=args.queue,
-                              light_queue_ft=args.light_queue_ft, crawl=args.crawl)
+                              light_queue_ft=args.light_queue_ft, crawl=args.crawl, soft_holds=args.soft_holds)
     if args.init is not None:
         saved = load_params(args.init)
         floats = {"sigma_ft", "outlier", "queue_exit", "light_queue_exit", "light_queue_ft"}
@@ -204,11 +208,13 @@ def main() -> None:
         print(f"starting from {args.init}: {', '.join(sorted(keep))}")
 
     def parameters(params: ModelParams) -> Parameters:
-        theta = Parameters(layout, queue=args.queue, light_queue_ft=args.light_queue_ft, crawl=args.crawl)
+        theta = Parameters(layout, queue=args.queue, light_queue_ft=args.light_queue_ft, crawl=args.crawl,
+                           soft_holds=args.soft_holds)
         return theta.set_from(params).to(args.device)
 
     theta = parameters(initial)
-    summarise("start", initial, model)
+    timepoints = sorted({int(j) for t in train for j in np.flatnonzero(t.sched_steps != NO_HOLD)})
+    summarise("start", initial, model, timepoints)
     lls = {"start": (mean_log_likelihood(model, theta, train), mean_log_likelihood(model, theta, test))}
     t0 = time.time()
     history = fit_lbfgs(model, theta, train, max_iter=args.max_iter)
@@ -218,7 +224,7 @@ def main() -> None:
     for name, (a, b) in lls.items():
         print(f"  {name:<34}{a:8.3f} {b:9.3f}")
     fitted = theta.to_params()
-    summarise("\nfitted", fitted, model)
+    summarise("\nfitted", fitted, model, timepoints)
 
     # Forecasts on the held-out trips.
     end_ft = float(layout.cell_centers_ft()[-1])

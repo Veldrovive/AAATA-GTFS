@@ -364,3 +364,41 @@ def test_trim_terminal_waits() -> None:
     assert trimmed.start_ts == 1060 and trimmed.sched_steps.tolist() == [NO_HOLD, 140, NO_HOLD]
     still = TripObservations(np.array([0, 30, 60]), np.array([0.0, 1.0, 2.0]), np.array([NO_HOLD]))
     assert trim_terminal_waits([still]) == []
+
+
+def test_soft_holds_forward_matches_reference() -> None:
+    pytest.importorskip("torch")
+    from dataclasses import replace
+
+    from aaata_gtfs.model.forward import ForwardModel, Parameters
+
+    layout = tiny_layout()
+    params = replace(queued_params(layout, 3), crawl_probs=np.array([0.6, 0.3, 0.1]), p_hold=np.array([0.7, 0.4]))
+    chain = ReferenceChain(layout, params)
+    # Some early buses leave the timepoint without holding.
+    sched = [NO_HOLD, 400]
+    rng = np.random.default_rng(3)
+    paths = [chain.simulate(60, sched, rng, start=State("move", 4)) for _ in range(200)]
+    held = sum(any(s.kind == "hold" for s in p) for p in paths)
+    passed = sum(any(s.kind == "move" and s.index > 6 for s in p) for p in paths)
+    assert held > 0 and passed > 0
+    trips = simulate_trips(chain, 4, np.random.default_rng(4), cadence=(3, 8), first_hold_s=(0, 19), timepoints=(1,),
+                           max_steps=400, linger=20)
+    expected = [chain.log_likelihood(t.steps, t.dist_ft, t.sched_steps) for t in trips]
+    theta = Parameters(layout, n_phases=3, queue=True, crawl=True, soft_holds=True).set_from(params)
+    got = ForwardModel(layout).log_likelihood(theta, make_batch(trips))
+    np.testing.assert_allclose(got.detach().numpy(), expected, rtol=1e-9)
+    got.sum().backward()
+    assert theta.hold_logit.grad is not None and theta.hold_logit.grad.abs().sum() > 0
+    assert theta.to_params().p_hold == pytest.approx([0.7, 0.4])
+
+
+def test_trim_terminal_waits_near_the_end() -> None:
+    from aaata_gtfs.model.data import trim_terminal_waits
+
+    # Laying over ~150 ft short of the end, drifting more than 25 ft.
+    trip = TripObservations(np.array([0, 30, 60, 90, 120]), np.array([0.0, 400.0, 850.0, 890.0, 860.0]),
+                            np.array([NO_HOLD]))
+    assert len(trim_terminal_waits([trip])[0].steps) == 5
+    (trimmed,) = trim_terminal_waits([trip], end_ft=1000.0)
+    assert trimmed.dist_ft.tolist() == [0.0, 400.0, 850.0]

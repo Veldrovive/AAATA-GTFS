@@ -27,6 +27,8 @@ Arriving at light `i`: red with probability `p_red[i]` (wait), else pass on.
 Arriving at stop `j`: dwell with probability `p_stop[j]`, else pass. After a
 dwell or pass, a bus at a timepoint before its scheduled departure holds
 until that step, then moves on (departure = max(arrival + dwell, schedule)).
+With `p_hold`, an early bus holds only with that probability (per stop), else
+moves on: drivers don't always wait.
 
 Waits and dwells are discrete phase-type: a chain of `P` phases, entered at
 phase `k` with probability `pi[k]`, each phase left (to the next, or out of
@@ -89,6 +91,7 @@ class ModelParams:
     light_queue_exit: float = 1.0
     light_queue_ft: float = 0.0
     crawl_probs: np.ndarray | None = None  # [max_advance + 1]; None: a queued bus stays put
+    p_hold: np.ndarray | None = None  # [n_stops]; None: an early bus always holds at a timepoint
 
     @property
     def n_phases(self) -> int:
@@ -174,9 +177,13 @@ class ReferenceChain:
             return self.light_cells[state.index]
         return self.stop_cells[state.index]
 
-    def _leave_stop(self, j: int, step: int, sched_steps: Ints) -> State:
-        """Where a bus done dwelling (or passing) at stop `j` is at `step`."""
-        return State("hold", j) if step < sched_steps[j] else State("move", self.stop_cells[j])
+    def _leave_stop(self, j: int, step: int, sched_steps: Ints) -> list[tuple[State, float]]:
+        """Where a bus done dwelling (or passing) at stop `j` is at `step`, with probabilities."""
+        move = State("move", self.stop_cells[j])
+        if step >= sched_steps[j]:
+            return [(move, 1.0)]
+        h = 1.0 if self.params.p_hold is None else float(self.params.p_hold[j])
+        return [(State("hold", j), h), (move, 1 - h)]
 
     def successors(self, state: State, step: int, sched_steps: Ints) -> list[tuple[State, float]]:
         """`(next state, probability)` for the step into `step` (the new step's index)."""
@@ -207,9 +214,13 @@ class ReferenceChain:
             j, k = state.index, state.phase
             q = p.dwell_q[j]
             out.append((state, 1 - q))
-            out.append((State("dwell", j, k + 1) if k + 1 < self.P else self._leave_stop(j, step, sched_steps), q))
+            if k + 1 < self.P:
+                out.append((State("dwell", j, k + 1), q))
+            else:
+                out += [(s, q * w) for s, w in self._leave_stop(j, step, sched_steps)]
         else:  # hold
-            out.append((self._leave_stop(state.index, step, sched_steps), 1.0))
+            j = state.index
+            out.append((state if step < sched_steps[j] else State("move", self.stop_cells[j]), 1.0))
         # Merge duplicates (e.g. several advances stopped short at one cell).
         merged: dict[State, float] = {}
         for s, prob in out:
@@ -236,18 +247,19 @@ class ReferenceChain:
                 out += [(State("light", i, k), pj * p.p_red[i] * p.light_pi[i, k]) for k in range(self.P)]
             else:
                 js = self.stop_index[d]
-                out.append((self._leave_stop(js, step, sched_steps), pj * (1 - p.p_stop[js])))
+                out += [(s, pj * (1 - p.p_stop[js]) * w) for s, w in self._leave_stop(js, step, sched_steps)]
                 out += [(State("dwell", js, k), pj * p.p_stop[js] * p.dwell_pi[js, k]) for k in range(self.P)]
         return out
 
     def initial(self, sched_steps: Ints) -> np.ndarray:
         """The prior over states at step 0: every cell equally likely, free to
-        move, except that a timepoint stop's cell is held if it's early."""
+        move, except that a timepoint stop's cell is held if it's early (with
+        probability `p_hold`)."""
         alpha = np.zeros(len(self.states))
         for c in range(self.layout.n_cells):
             j = self.stop_index.get(c)
-            state = self._leave_stop(j, 0, sched_steps) if j is not None else State("move", c)
-            alpha[self.index[state]] += 1.0
+            for state, w in self._leave_stop(j, 0, sched_steps) if j is not None else [(State("move", c), 1.0)]:
+                alpha[self.index[state]] += w
         return alpha / alpha.sum()
 
     def transition_matrix(self, step: int, sched_steps: Ints) -> np.ndarray:
