@@ -161,6 +161,21 @@ step costs nearly as much as a full-batch evaluation here (the per-second time l
 has a ~4.5 s floor), so the time saving only comes with many more trips. Forecasts
 change little (CRPS ~307 ft at 60 s and ~1,160 ft at 600 s for all four).
 
+## Best recipe on route 4
+
+All training trips, `--trim-terminals --queue --soft-holds --start-min-mph 8
+--adam-iters 300 --batch-size 16 --max-iter 100` (~55 min per shape on one H100):
+
+| | held out: trimmed original → best | CRPS 60 / 300 / 600 / 900 s: original → best | σ | 80% coverage |
+|---|---|---|---|---|
+| `shp-4-55` | −7.621 → **−6.766** | 491 / 888 / 1,214 / 1,393 → **304 / 754 / 1,130 / 1,326** | 9 ft | 0.82–0.84 |
+| `shp-4-06` | −7.511 → **−6.929** | 360 / 780 / 1,075 / 1,253 → **323 / 775 / 1,065 / 1,248** | 31 ft | 0.68–0.77 |
+
+Constant speed at the same horizons: 630 / 2,002 / 2,789 / 2,753 ft (`shp-4-55`).
+P(hold | early) is 1.0 at the first stop but 0.0–0.52 at the mid-route timepoints.
+Adding 300 ft light approach zones is mixed (`shp-4-06` −6.880, better; `shp-4-55`
+−6.779, slightly worse), with P(red) still ~0.
+
 ## Next (for discussion)
 
 1. Collect a few weeks of data and redo the comparison with a held-out split by day.
