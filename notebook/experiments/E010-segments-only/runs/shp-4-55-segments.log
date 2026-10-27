@@ -1,0 +1,75 @@
+2026-10-27 09:04:08,943 iter 0: mean log-lik -11.5941
+2026-10-27 09:04:54,446 iter 10: mean log-lik -10.2012
+2026-10-27 09:05:40,229 iter 20: mean log-lik -8.9720
+2026-10-27 09:06:26,177 iter 30: mean log-lik -8.3379
+2026-10-27 09:07:13,292 iter 40: mean log-lik -7.9666
+2026-10-27 09:07:59,432 iter 50: mean log-lik -7.7972
+2026-10-27 09:08:44,987 iter 60: mean log-lik -7.6483
+2026-10-27 09:09:31,387 iter 70: mean log-lik -7.8008
+2026-10-27 09:10:16,248 iter 80: mean log-lik -7.6202
+2026-10-27 09:11:01,523 iter 90: mean log-lik -7.6307
+2026-10-27 09:11:47,595 iter 100: mean log-lik -7.5761
+2026-10-27 09:12:34,329 iter 110: mean log-lik -7.6156
+2026-10-27 09:13:20,578 iter 120: mean log-lik -7.7070
+2026-10-27 09:14:04,401 iter 130: mean log-lik -7.4357
+2026-10-27 09:14:51,083 iter 140: mean log-lik -7.5872
+2026-10-27 09:15:37,755 iter 150: mean log-lik -7.5035
+2026-10-27 09:16:22,642 iter 160: mean log-lik -7.5428
+2026-10-27 09:17:09,590 iter 170: mean log-lik -7.5768
+2026-10-27 09:17:55,543 iter 180: mean log-lik -7.5984
+2026-10-27 09:18:40,865 iter 190: mean log-lik -7.4756
+2026-10-27 09:19:28,413 iter 200: mean log-lik -7.5389
+2026-10-27 09:20:13,507 iter 210: mean log-lik -7.6373
+2026-10-27 09:20:59,127 iter 220: mean log-lik -7.4249
+2026-10-27 09:21:44,777 iter 230: mean log-lik -7.4439
+2026-10-27 09:22:30,865 iter 240: mean log-lik -7.4704
+2026-10-27 09:23:16,108 iter 250: mean log-lik -7.5018
+2026-10-27 09:24:02,393 iter 260: mean log-lik -7.4133
+2026-10-27 09:24:47,422 iter 270: mean log-lik -7.5396
+2026-10-27 09:25:33,010 iter 280: mean log-lik -7.4240
+2026-10-27 09:26:17,434 iter 290: mean log-lik -7.4211
+2026-10-27 09:27:07,830 evaluation 0: mean log-lik -7.4784
+2026-10-27 09:28:13,184 evaluation 10: mean log-lik -7.4640
+2026-10-27 09:29:18,727 evaluation 20: mean log-lik -7.4500
+2026-10-27 09:30:24,460 evaluation 30: mean log-lik -7.4463
+2026-10-27 09:31:29,998 evaluation 40: mean log-lik -7.4454
+2026-10-27 09:32:35,892 evaluation 50: mean log-lik -7.4441
+2026-10-27 09:33:42,076 evaluation 60: mean log-lik -7.4427
+2026-10-27 09:34:47,781 evaluation 70: mean log-lik -7.4417
+2026-10-27 09:35:53,607 evaluation 80: mean log-lik -7.4411
+2026-10-27 09:36:59,759 evaluation 90: mean log-lik -7.4406
+2026-10-27 09:38:05,882 evaluation 100: mean log-lik -7.4403
+command: scripts/fit_shape.py --shape-id shp-4-55 --trim-terminals --segments-only --adam-iters 300 --batch-size 16 --max-iter 100 --device cuda:0 --out notebook/experiments/E010-segments-only/runs/shp-4-55-segments.npz
+code: 1acbad7; data: 2026-10-25T19:16:43-04:00 to 2026-10-26T23:13:43-04:00
+static:18b3288bc4f1:shp-4-55: 1816 cells of 25 ft, 73 segments, 0 stops, 0 lights
+62 training trips (4915 observations), 20 held out (1591)
+start: noise σ 20.0 ft, outliers 1.00%; segment speed (mph) median 14.9, range 5.0–29.3
+Adam: 300 minibatches of 16 trips in 1375 s; mean log-lik -7.4784
+fit: 102 L-BFGS evaluations, 2050 s in all
+
+mean log-likelihood per observation   train   held-out
+  start                              -11.458   -11.094
+  fitted                              -7.440    -7.460
+
+fitted: noise σ 202.1 ft, outliers 0.00%; segment speed (mph) median 12.5, range 0.2–51.1
+
+held-out forecasts (36 s); constant-speed baseline 12.6 mph (median over training trips)
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1591        133 (0.70)     102       1296 (0.60)    1220          0 ( nan)       0
+    60   1415        480 (0.60)     353       1686 (0.23)    1562        630 ( nan)     630
+   120   1404        669 (0.60)     501       1841 (0.23)    1698       1017 ( nan)    1017
+   180   1361        822 (0.62)     617       1960 (0.25)    1804       1356 ( nan)    1356
+   240   1372        959 (0.62)     719       2081 (0.25)    1913       1699 ( nan)    1699
+   300   1345       1094 (0.63)     830       2269 (0.27)    2090       2002 ( nan)    2002
+   360   1323       1233 (0.61)     937       2398 (0.27)    2214       2260 ( nan)    2260
+   420   1326       1382 (0.59)    1044       2531 (0.27)    2332       2462 ( nan)    2462
+   480   1294       1542 (0.58)    1166       2617 (0.27)    2411       2587 ( nan)    2587
+   540   1300       1682 (0.57)    1283       2730 (0.28)    2516       2697 ( nan)    2697
+   600   1291       1821 (0.57)    1394       2805 (0.27)    2587       2789 ( nan)    2789
+   660   1273       1948 (0.57)    1501       2926 (0.29)    2696       2798 ( nan)    2798
+   720   1265       2061 (0.58)    1592       2947 (0.31)    2719       2807 ( nan)    2807
+   780   1242       2198 (0.57)    1709       3049 (0.31)    2812       2821 ( nan)    2821
+   840   1230       2300 (0.56)    1791       3036 (0.32)    2806       2781 ( nan)    2781
+   900   1228       2375 (0.57)    1849       3089 (0.33)    2860       2753 ( nan)    2753
+saved the parameters and split to notebook/experiments/E010-segments-only/runs/shp-4-55-segments.npz

@@ -51,7 +51,7 @@ each launch, and a few ran with uncommitted edits to `fit_shape.py` (noted).
 (what we now believe, and what to try next)
 ```
 
-## Current hypotheses (2026-10-27)
+## Current hypotheses (2026-10-27, after E010)
 
 What we believe now, and the evidence (experiment ids). Revise this section after
 every experiment.
@@ -67,14 +67,22 @@ every experiment.
    about 1 at the first stop), so holds must be probabilistic (E005, E006).
 4. **Lights are not where OSM puts them**: buses wait 100–300 ft upstream. With a
    per-segment queue, P(red) fits to about 0; approach zones don't change that (E003,
-   E009). It's open what lights (and stop dwells) add beyond the per-segment queue:
-   E010 measures it from the other side.
+   E009).
 5. **Speed has little memory** from one ping interval to the next (correlation 0.12),
    so a persistent speed state isn't needed yet (analysis behind E001–E002).
 6. **The likelihood has several local optima.** Minibatch Adam before L-BFGS finds
    better ones than L-BFGS alone (E008); warm starts help nested models (E003).
 7. **Held-out sets of ~8 trips are too small to rank models** on long-horizon forecasts
    (E006). We need weeks of data and a held-out split by day.
+
+8. **Given a per-segment queue, stops, lights and holds add nothing to one-step
+   (next-ping) likelihood but do improve forecasts minutes ahead** (E010). So rank
+   models on both. Which element kind carries that gain is open.
+9. **Without a queue, the segment speeds learned aren't physical**: all-or-nothing
+   segments at top speed or near standstill (E010 A, and E001's collapsed segments).
+10. **Forecasts from early in a trip lag the buses** (−700 ft at 600 s on `shp-4-55`
+    when a timepoint is still ahead), with or without holds in the model (E010). Cause
+    unknown.
 
 ## Experiments
 
@@ -92,4 +100,4 @@ Held-out log-likelihood is per observation (higher is better); CRPS in ft at 60 
 | [E007](experiments/E007-cell-size/README.md) | 10-27 | 12.5 ft cells instead of 25? | Worse likelihood, same forecasts; probably unconverged | done |
 | [E008](experiments/E008-adam-then-lbfgs/README.md) | 10-27 | Minibatch Adam before L-BFGS? | Better optima (−6.80 vs −6.90 held out) | done |
 | [E009](experiments/E009-route-4-best-recipe/README.md) | 10-27 | The best recipe on all of route 4 | `shp-4-55` −6.77, CRPS 304 / 1,130; `shp-4-06` −6.93, 323 / 1,065 | done |
-| [E010](experiments/E010-segments-only/README.md) | 10-27 | A segments-only baseline: what do stops, lights and holds add? | | planned |
+| [E010](experiments/E010-segments-only/README.md) | 10-27 | A segments-only baseline: what do stops, lights and holds add? | Segments only: −7.46 / −7.58, σ ~200 ft, implausible speeds. Segments + queue: −6.762 / −6.929, the same as E009, but CRPS at 600 s 1,376 / 1,110 vs E009's 1,130 / 1,065 | done |
