@@ -14,7 +14,7 @@ import argparse
 import json
 import logging
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import numpy as np
@@ -33,9 +33,19 @@ from aaata_gtfs.osm import latest_signals_blob, load_signals
 EXPERIMENTS = Path(__file__).resolve().parents[1] / "notebook" / "experiments"
 
 
+@dataclass(frozen=True)
+class Origins:
+    """Where each forecast starts, `[R]`."""
+
+    trip: np.ndarray  # index into the fit's held-out trips (`FitInputs.split()`)
+    step: np.ndarray
+    dist_ft: np.ndarray
+
+
 def held_out_errors(inputs: FitInputs, horizons: np.ndarray, device: str, chunk: int
-                    ) -> tuple[ForecastErrors, dict[str, np.ndarray]]:
-    """Every held-out forecast's errors `[R, H]`, and groups of forecasts (boolean `[R]` or `[R, H]`)."""
+                    ) -> tuple[ForecastErrors, dict[str, np.ndarray], Origins]:
+    """Every held-out forecast's errors `[R, H]`, groups of forecasts (boolean
+    `[R]` or `[R, H]`), and where each starts."""
     test, test_full = inputs.split("test")
     layout = inputs.layout
     model = ForwardModel(layout, device=device)
@@ -48,6 +58,8 @@ def held_out_errors(inputs: FitInputs, horizons: np.ndarray, device: str, chunk:
     origin_ft: list[np.ndarray] = []
     ahead: list[np.ndarray] = []
     at_end: list[np.ndarray] = []
+    trips: list[np.ndarray] = []
+    steps: list[np.ndarray] = []
     for i in range(0, len(test), chunk):
         part: list[TripObservations] = test[i:i + chunk]
         full = test_full[i:i + chunk]
@@ -64,6 +76,8 @@ def held_out_errors(inputs: FitInputs, horizons: np.ndarray, device: str, chunk:
         parts.append(forecast_errors(probs, centres, truth, scored))
         y0 = np.array([part[b].dist_ft[part[b].steps == n][0] for b, n in zip(fc.trip, fc.origin_step)])
         origin_ft.append(y0)
+        trips.append(fc.trip + i)
+        steps.append(fc.origin_step)
         ahead.append(np.array([
             bool(((full[b].sched_steps != NO_HOLD) & (full[b].sched_steps > n) & (stops_ft > y0[r])).any())
             for r, (b, n) in enumerate(zip(fc.trip, fc.origin_step))]))
@@ -80,7 +94,7 @@ def held_out_errors(inputs: FitInputs, horizons: np.ndarray, device: str, chunk:
     groups["no timepoint ahead"] = ~timepoint
     groups["target on the way"] = ~arrived
     groups["target at the end"] = arrived
-    return errors, groups
+    return errors, groups, Origins(np.concatenate(trips), np.concatenate(steps), np.concatenate(origin_ft))
 
 
 def main() -> None:
@@ -121,7 +135,7 @@ def main() -> None:
             print(f"skipping {name}: {e}")
             continue
         with torch.no_grad():
-            errors, groups = held_out_errors(inputs, horizons, args.device, args.chunk)
+            errors, groups, _ = held_out_errors(inputs, horizons, args.device, args.chunk)
         print(f"\n{name}: CRPS / mean bias (ft) / 80% coverage, by horizon")
         print(f"{'':<30}" + "".join(f"{h:>22d}" for h in horizons) + "  n (first horizon)")
         rows = {}
