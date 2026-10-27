@@ -142,6 +142,25 @@ unconverged: twice the movement parameters, a top fitted speed of 42.6 mph, and
 starting movement distributions half as wide in feet (`advance_probs` uses a 0.7-cell
 spread). Inconclusive; a finer grid belongs with the continuous model anyway.
 
+## Optimiser: Adam first, then L-BFGS
+
+`shp-4-55`, 40 training trips, trimmed, queue + soft holds, the same start
+(`--adam-iters`, `--batch-size`, `--lr`):
+
+| | training | held out | wall time (H100) |
+|---|---|---|---|
+| L-BFGS only, 208 evaluations | −6.870 | −6.896 | 1,914 s |
+| Adam 200 × 8 trips (lr 0.05), then 50 L-BFGS | −6.811 | −6.822 | 1,720 s |
+| Adam 200 × 8 trips (lr 0.02), then 50 L-BFGS | −6.839 | −6.856 | 1,747 s |
+| Adam 300 × 16 trips (lr 0.05), then 50 L-BFGS | **−6.765** | **−6.796** | 2,903 s |
+
+Minibatch Adam first finds better optima than L-BFGS alone (its noise gets past the poor
+local optima of finding 6), so the planned recipe for large data (minibatch Adam, then a
+few L-BFGS iterations) is already the better one at this size. On a GPU a minibatch
+step costs nearly as much as a full-batch evaluation here (the per-second time loop
+has a ~4.5 s floor), so the time saving only comes with many more trips. Forecasts
+change little (CRPS ~307 ft at 60 s and ~1,160 ft at 600 s for all four).
+
 ## Next (for discussion)
 
 1. Collect a few weeks of data and redo the comparison with a held-out split by day.
