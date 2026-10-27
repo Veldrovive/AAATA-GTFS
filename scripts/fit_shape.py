@@ -14,6 +14,8 @@ OSM signals blob (`scripts/fetch_osm_signals.py`).
 """
 import argparse
 import logging
+import shlex
+import subprocess
 import sys
 import time
 from dataclasses import asdict, fields, replace
@@ -27,7 +29,9 @@ import torch
 from aaata_gtfs import db
 from aaata_gtfs.config import DATA_PATH, LOCAL_TZ, db_path
 from aaata_gtfs.model.chain import FTPS_PER_MPH, NO_HOLD, ModelParams
-from aaata_gtfs.model.data import TripObservations, by_layout, make_batch, starting_params, trim_terminal_waits
+from aaata_gtfs.model.data import (
+    TripObservations, by_layout, make_batch, segments_only, starting_params, trim_terminal_waits,
+)
 from aaata_gtfs.model.fit import fit_adam, fit_lbfgs, mean_log_likelihood
 from aaata_gtfs.model.forward import ForwardModel, Parameters
 from aaata_gtfs.model.layout import CELL_FT, MAX_ADVANCE
@@ -44,6 +48,19 @@ from aaata_gtfs.trips import reconstruct_from_db
 def parse_time(value: str) -> float:
     t = datetime.fromisoformat(value)
     return (t if t.tzinfo else t.replace(tzinfo=LOCAL_TZ)).timestamp()
+
+
+def code_version() -> str:
+    """The git commit this ran from, with "-dirty" if the tree had changes."""
+    repo = Path(__file__).resolve().parents[1]
+    try:
+        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=repo, capture_output=True, text=True,
+                                check=True).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=repo,
+                               capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+    return commit + ("-dirty" if dirty else "")
 
 
 def origins(trips: list[TripObservations]) -> tuple[np.ndarray, np.ndarray]:
@@ -136,6 +153,8 @@ def main() -> None:
     parser.add_argument("--cell-ft", type=float, default=CELL_FT, help=f"Cell length, ft (default: {CELL_FT:g})")
     parser.add_argument("--max-advance", type=int, default=MAX_ADVANCE,
                         help=f"Most cells advanced per second (default: {MAX_ADVANCE})")
+    parser.add_argument("--segments-only", action="store_true",
+                        help="No stops, lights or timepoint holds: only the segments' speeds (the same segments)")
     parser.add_argument("--queue", action="store_true", help="Add the queued state (stopped in traffic)")
     parser.add_argument("--light-queue-ft", type=float, default=0.0,
                         help="With --queue: each light's approach zone (ft) gets its own queue entry (default: 0, none)")
@@ -160,6 +179,8 @@ def main() -> None:
     parser.add_argument("--init", type=Path,
                         help="Start from a saved fit (--out file of the same shape); new parameters start as usual")
     args = parser.parse_args()
+    if args.segments_only and (args.light_queue_ft > 0 or args.soft_holds):
+        parser.error("--segments-only has no lights or holds")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     if args.threads:
         torch.set_num_threads(args.threads)
@@ -176,6 +197,10 @@ def main() -> None:
         sys.exit("no positions in the database")
     start = args.start if args.start is not None else data_range[0]
     end = args.end if args.end is not None else data_range[1]
+    version = code_version()
+    print(f"command: {shlex.join(sys.argv)}")
+    print(f"code: {version}; data: {datetime.fromtimestamp(start, LOCAL_TZ).isoformat()} to "
+          f"{datetime.fromtimestamp(end, LOCAL_TZ).isoformat()}")
     static = StaticGtfs(session)
     resolver = GeometryResolver(session, static, args.data_path)
     trajectories = reconstruct_from_db(session, resolver, start, end).trajectories
@@ -187,14 +212,16 @@ def main() -> None:
     layout, trips = max(groups, key=lambda g: len(g[1]))
     if args.trim_terminals:
         trips = trim_terminal_waits(trips, end_ft=layout.n_cells * layout.cell_ft)
+    if args.segments_only:
+        layout, trips = segments_only(layout, trips)
     order = np.random.default_rng(args.seed).permutation(len(trips))
     n_test = round(args.holdout * len(trips))
     test = [trips[i] for i in order[:n_test]]
     train = [trips[i] for i in order[n_test:]][: args.max_trips]
     if not train or not test:
         sys.exit(f"{len(trips)} trips: too few to split")
-    print(f"{layout.key}: {layout.n_cells} cells of {layout.cell_ft:g} ft, {len(layout.stops)} stops, "
-          f"{len(layout.lights)} lights")
+    print(f"{layout.key}: {layout.n_cells} cells of {layout.cell_ft:g} ft, {layout.n_segments} segments, "
+          f"{len(layout.stops)} stops, {len(layout.lights)} lights")
     print(f"{len(train)} training trips ({sum(len(t.steps) for t in train)} observations), "
           f"{len(test)} held out ({sum(len(t.steps) for t in test)})")
 
@@ -260,6 +287,9 @@ def main() -> None:
             arrays[f"{prefix}_trip_id"] = np.array([t.trip_id or "" for t in part])
             arrays[f"{prefix}_service_date"] = np.array([t.service_date or "" for t in part])
         arrays["layout_key"] = np.array(layout.key)
+        arrays["command"] = np.array(shlex.join(sys.argv))
+        arrays["code_version"] = np.array(version)
+        arrays["data_range"] = np.array([start, end])
         arrays["history"] = np.array(history)
         np.savez(args.out, allow_pickle=False, **arrays)
         print(f"saved the parameters and split to {args.out}")

@@ -1,0 +1,57 @@
+2026-10-27 01:08:11,977 evaluation 0: mean log-lik -10.3227
+2026-10-27 01:09:13,511 evaluation 10: mean log-lik -7.2987
+2026-10-27 01:10:15,141 evaluation 20: mean log-lik -7.0306
+2026-10-27 01:11:18,694 evaluation 30: mean log-lik -6.9932
+2026-10-27 01:12:21,314 evaluation 40: mean log-lik -6.9777
+2026-10-27 01:13:23,264 evaluation 50: mean log-lik -6.9695
+2026-10-27 01:14:24,746 evaluation 60: mean log-lik -6.9637
+2026-10-27 01:15:26,118 evaluation 70: mean log-lik -6.9610
+2026-10-27 01:16:27,791 evaluation 80: mean log-lik -6.9594
+2026-10-27 01:17:30,441 evaluation 90: mean log-lik -6.9583
+2026-10-27 01:18:33,620 evaluation 100: mean log-lik -6.9580
+2026-10-27 01:19:35,406 evaluation 110: mean log-lik -6.9578
+2026-10-27 01:20:37,225 evaluation 120: mean log-lik -6.9577
+2026-10-27 01:21:41,120 evaluation 130: mean log-lik -6.9576
+2026-10-27 01:22:44,740 evaluation 140: mean log-lik -6.9575
+2026-10-27 01:23:46,359 evaluation 150: mean log-lik -6.9574
+2026-10-27 01:24:49,667 evaluation 160: mean log-lik -6.9573
+2026-10-27 01:25:51,946 evaluation 170: mean log-lik -6.9573
+2026-10-27 01:26:54,816 evaluation 180: mean log-lik -6.9572
+2026-10-27 01:27:57,038 evaluation 190: mean log-lik -6.9571
+2026-10-27 01:28:59,301 evaluation 200: mean log-lik -6.9548
+2026-10-27 01:30:01,378 evaluation 210: mean log-lik -6.9532
+static:18b3288bc4f1:shp-25-52: 927 cells of 25 ft, 16 stops, 17 lights
+25 training trips (1217 observations), 8 held out (372)
+start: noise σ 20.0 ft, outliers 1.00%; segment speed (mph) median 13.6, range 6.5–26.5
+  lights: P(red) median 0.40, mean wait | red median 30 s, delay per pass median 12.0 s
+  stops: P(stop) median 0.50, mean dwell | stop median 15 s, delay per pass median 7.5 s
+fit: 213 evaluations in 1330 s
+
+mean log-likelihood per observation   train   held-out
+  start                              -10.323   -10.897
+  fitted                              -6.953    -7.616
+
+fitted: noise σ 117.2 ft, outliers 1.60%; segment speed (mph) median 26.5, range 6.1–51.1
+  lights: P(red) median 0.27, mean wait | red median 28 s, delay per pass median 12.1 s
+  stops: P(stop) median 0.79, mean dwell | stop median 24 s, delay per pass median 14.0 s
+
+held-out forecasts (10 s); constant-speed baseline 10.7 mph (median over training trips)
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    372        618 (0.45)     587       1162 (0.40)    1091          0 ( nan)       0
+    60    342        879 (0.42)     781       1458 (0.28)    1333        550 ( nan)     550
+   120    334       1096 (0.43)     945       1630 (0.31)    1486        883 ( nan)     883
+   180    335       1182 (0.44)    1010       1786 (0.28)    1615       1237 ( nan)    1237
+   240    329       1255 (0.42)    1064       1914 (0.27)    1735       1470 ( nan)    1470
+   300    331       1323 (0.43)    1110       2066 (0.27)    1873       1655 ( nan)    1655
+   360    332       1359 (0.45)    1163       2153 (0.27)    1952       1745 ( nan)    1745
+   420    330       1350 (0.49)    1171       2209 (0.30)    2004       1866 ( nan)    1866
+   480    323       1333 (0.54)    1147       2198 (0.33)    2008       1935 ( nan)    1935
+   540    324       1342 (0.57)    1149       2228 (0.34)    2037       2008 ( nan)    2008
+   600    321       1254 (0.62)    1070       2172 (0.36)    1973       1963 ( nan)    1963
+   660    317       1202 (0.65)    1006       2139 (0.38)    1936       1901 ( nan)    1901
+   720    314       1100 (0.68)     899       2051 (0.42)    1844       1747 ( nan)    1747
+   780    311        978 (0.71)     805       1961 (0.44)    1757       1580 ( nan)    1580
+   840    304        815 (0.73)     663       1786 (0.48)    1587       1389 ( nan)    1389
+   900    301        647 (0.75)     528       1600 (0.51)    1408       1216 ( nan)    1216
+saved the parameters and split to /tmp/claude-114463282/-scratch4-home-adempst-projects-AAATA-GTFS/d1544a52-31b8-4439-9489-7fdd0e52f3f5/scratchpad/others/shp-25-52-base-trim.npz

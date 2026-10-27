@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from aaata_gtfs.model.chain import NO_HOLD, ReferenceChain, State, default_params
-from aaata_gtfs.model.data import TripObservations, make_batch
+from aaata_gtfs.model.data import TripObservations, make_batch, segments_only
 from aaata_gtfs.model.layout import Layout, build_layout
 from aaata_gtfs.model.simulate import (
     Error, random_params, recovery_errors, segment_speeds_mph, simulate_trips, straight_geometry,
@@ -402,3 +402,27 @@ def test_trim_terminal_waits_near_the_end() -> None:
     assert len(trim_terminal_waits([trip])[0].steps) == 5
     (trimmed,) = trim_terminal_waits([trip], end_ft=1000.0)
     assert trimmed.dist_ft.tolist() == [0.0, 400.0, 850.0]
+
+
+def test_segments_only_forward_matches_reference() -> None:
+    pytest.importorskip("torch")
+    from aaata_gtfs.model.forward import ForwardModel, Parameters
+
+    full = tiny_layout()
+    trips = simulated_trips(full, 7, 4, seed=8)
+    layout, trips = segments_only(full, trips)
+    assert not layout.elements and layout.n_segments == full.n_segments
+    np.testing.assert_array_equal(layout.segment_of_cell(), full.segment_of_cell())
+    dest, arrival = layout.moves()
+    assert (arrival < 0).all() and (dest[:-1] == np.minimum(np.arange(full.n_cells - 1)[:, None]
+                                                            + np.arange(full.max_advance + 1), full.end_cell)).all()
+    for params in (default_params(layout, n_phases=3, seed=7), queued_params(layout, 7)):
+        chain = ReferenceChain(layout, params)
+        assert {s.kind for s in chain.states} == {"move", "queue"}
+        expected = [chain.log_likelihood(t.steps, t.dist_ft, t.sched_steps) for t in trips]
+        theta = Parameters(layout, n_phases=3, queue=params.queue_entry is not None).set_from(params)
+        got = ForwardModel(layout).log_likelihood(theta, make_batch(trips))
+        np.testing.assert_allclose(got.detach().numpy(), expected, rtol=1e-9)
+        # Forecasts run too (no elements to wait at).
+        fc = ForwardModel(layout).forecast(theta, make_batch(trips), [0, 30])
+        np.testing.assert_allclose(fc.probs.sum(-1), 1.0)

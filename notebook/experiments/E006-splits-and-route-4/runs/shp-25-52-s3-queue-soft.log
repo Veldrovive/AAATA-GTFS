@@ -1,0 +1,60 @@
+2026-10-27 02:27:36,450 evaluation 0: mean log-lik -7.9811
+2026-10-27 02:28:30,338 evaluation 10: mean log-lik -6.8154
+2026-10-27 02:29:24,536 evaluation 20: mean log-lik -6.7529
+2026-10-27 02:30:19,162 evaluation 30: mean log-lik -6.7356
+2026-10-27 02:31:14,877 evaluation 40: mean log-lik -6.7267
+2026-10-27 02:32:10,358 evaluation 50: mean log-lik -6.7213
+2026-10-27 02:33:04,257 evaluation 60: mean log-lik -6.7179
+2026-10-27 02:33:58,274 evaluation 70: mean log-lik -6.7162
+2026-10-27 02:34:52,814 evaluation 80: mean log-lik -6.7148
+2026-10-27 02:35:48,117 evaluation 90: mean log-lik -6.7128
+2026-10-27 02:36:41,986 evaluation 100: mean log-lik -6.7111
+2026-10-27 02:37:36,452 evaluation 110: mean log-lik -6.7107
+2026-10-27 02:38:30,698 evaluation 120: mean log-lik -6.7102
+2026-10-27 02:39:24,947 evaluation 130: mean log-lik -6.7099
+2026-10-27 02:40:19,228 evaluation 140: mean log-lik -6.7097
+2026-10-27 02:41:14,637 evaluation 150: mean log-lik -6.7095
+2026-10-27 02:42:09,429 evaluation 160: mean log-lik -6.7095
+2026-10-27 02:43:04,285 evaluation 170: mean log-lik -6.7094
+2026-10-27 02:43:58,581 evaluation 180: mean log-lik -6.7093
+2026-10-27 02:44:53,023 evaluation 190: mean log-lik -6.7092
+2026-10-27 02:45:47,196 evaluation 200: mean log-lik -6.7088
+static:18b3288bc4f1:shp-25-52: 927 cells of 25 ft, 16 stops, 17 lights
+25 training trips (1021 observations), 8 held out (342)
+start: noise σ 20.0 ft, outliers 1.00%; segment speed (mph) median 18.8, range 12.3–26.6
+  queue: entered on 2.0% of moving steps (median over segments), mean queue 10 s
+  holds: P(hold | early) [0.8, 0.8] at the timepoints
+  lights: P(red) median 0.40, mean wait | red median 30 s, delay per pass median 12.0 s
+  stops: P(stop) median 0.50, mean dwell | stop median 15 s, delay per pass median 7.5 s
+fit: 205 evaluations in 1120 s
+
+mean log-likelihood per observation   train   held-out
+  start                               -7.981    -8.095
+  fitted                              -6.709    -7.060
+
+fitted: noise σ 30.7 ft, outliers 0.00%; segment speed (mph) median 25.9, range 7.5–51.1
+  queue: entered on 0.9% of moving steps (median over segments), mean queue 24 s
+  holds: P(hold | early) [1.0, 0.39] at the timepoints
+  lights: P(red) median 0.00, mean wait | red median 3 s, delay per pass median 0.0 s
+  stops: P(stop) median 0.45, mean dwell | stop median 18 s, delay per pass median 6.8 s
+
+held-out forecasts (11 s); constant-speed baseline 12.2 mph (median over training trips)
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    342         16 (0.88)      14         54 (0.85)      43          0 ( nan)       0
+    60    313        405 (0.77)     288        417 (0.62)     315        516 ( nan)     516
+   120    305        588 (0.81)     417        593 (0.63)     442        728 ( nan)     728
+   180    304        679 (0.82)     496        708 (0.69)     529        896 ( nan)     896
+   240    301        832 (0.83)     598        809 (0.69)     617       1055 ( nan)    1055
+   300    302        933 (0.84)     657        849 (0.70)     661       1122 ( nan)    1122
+   360    296       1001 (0.83)     721        904 (0.74)     718       1256 ( nan)    1256
+   420    292       1121 (0.86)     793        965 (0.75)     771       1333 ( nan)    1333
+   480    292       1097 (0.84)     795        966 (0.79)     767       1408 ( nan)    1408
+   540    290       1090 (0.84)     815        976 (0.80)     786       1458 ( nan)    1458
+   600    285       1097 (0.88)     807        986 (0.80)     792       1463 ( nan)    1463
+   660    285       1055 (0.90)     779        926 (0.82)     747       1396 ( nan)    1396
+   720    280        978 (0.92)     713        854 (0.85)     691       1233 ( nan)    1233
+   780    280        911 (0.94)     650        790 (0.86)     624       1098 ( nan)    1098
+   840    274        808 (0.96)     558        673 (0.89)     534        941 ( nan)     941
+   900    269        718 (0.98)     473        576 (0.91)     445        786 ( nan)     786
+saved the parameters and split to /tmp/claude-114463282/-scratch4-home-adempst-projects-AAATA-GTFS/d1544a52-31b8-4439-9489-7fdd0e52f3f5/scratchpad/cv/shp-25-52-s3-queue-soft.npz

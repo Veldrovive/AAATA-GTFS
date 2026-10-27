@@ -97,6 +97,16 @@ def trim_terminal_waits(
     return out
 
 
+def segments_only(
+    layout: Layout, trips: Sequence[TripObservations],
+) -> tuple[Layout, list[TripObservations]]:
+    """The layout without its stops and lights (`Layout.without_elements`:
+    the same segments), and the trips without timepoint holds, for the
+    segments-only baseline model."""
+    no_stops = np.zeros(0, dtype=int)
+    return layout.without_elements(), [replace(t, sched_steps=no_stops) for t in trips]
+
+
 @dataclass(frozen=True)
 class ObservationBatch:
     """Trips on one layout, padded to a common number of steps."""

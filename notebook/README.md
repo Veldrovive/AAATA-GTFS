@@ -1,0 +1,91 @@
+# Lab notebook
+
+Every experiment we run (by hand or by an agent) gets an entry here: what we expected,
+exactly what ran, what came out, and what we concluded. This file is the summary: the
+current state of our hypotheses, then one row per experiment. The details are in
+`experiments/<id>-<name>/README.md`, with that experiment's logs and saved fits in its
+`runs/` folder.
+
+## How to record an experiment
+
+1. **Before running:** create `experiments/E<NNN>-<short-name>/README.md` from the
+   template below, with the question, the hypothesis (what you expect and why), and the
+   exact commands. Add its row to the index here (status *planned*). **Commit** the code
+   and the entry together, so the run's commit is exactly the code it ran.
+2. **Run** from that clean commit. `scripts/fit_shape.py` prints the command, the
+   commit (`-dirty` if the tree had changes: don't record such a run as reproducible)
+   and the data range at the top of its log, and saves them in its `--out` file. Write
+   logs and `--out` files to the experiment's `runs/` folder.
+3. **After:** fill in the results and conclusions, update the index row and the
+   hypotheses below, and commit (with `runs/`: logs and `.npz` fits are small).
+
+To recover a run: check out its commit, use the same data (the entry gives the range;
+pass it as `--start` / `--end`), and rerun its command. Splits are seeded (`--seed`), so
+the same data gives the same held-out trips.
+
+Entries E001–E009 were written up afterwards from the logs of the overnight runs of
+2026-10-26/27 (before this notebook existed); their commits are the last commit before
+each launch, and a few ran with uncommitted edits to `fit_shape.py` (noted).
+
+### Template
+
+```markdown
+# E<NNN>: <title>
+
+- **Date:** YYYY-MM-DD
+- **Status:** planned | running | done | abandoned
+- **Commit:** <hash> (the code that ran)
+- **Data:** <first> to <last> (local), <n> trajectories; shapes ...
+- **Machine:** ...
+
+## Question
+## Hypothesis
+## Setup
+(what changed since the last experiment and why; exact commands)
+## Results
+## Conclusions
+(what we now believe, and what to try next)
+```
+
+## Current hypotheses (2026-10-27)
+
+What we believe now, and the evidence (experiment ids). Revise this section after
+every experiment.
+
+1. **Buses alternate between moving freely and standing still**, within a segment and
+   over a 30 s ping interval. A model whose only randomness is independent per-second
+   advances can't produce that spread: it has to explain the spread with ~150–200 ft of
+   observation noise (E001). A queued state with geometric durations explains it
+   (σ ≈ 10 ft, calibrated intervals) and is the largest single gain (E002).
+2. **Terminal layovers must be filtered out** before fitting, or they dominate the queue
+   duration (E004).
+3. **Drivers often don't hold at timepoints when early** (P(hold) 0–0.5 mid-route,
+   about 1 at the first stop), so holds must be probabilistic (E005, E006).
+4. **Lights are not where OSM puts them**: buses wait 100–300 ft upstream. With a
+   per-segment queue, P(red) fits to about 0; approach zones don't change that (E003,
+   E009). It's open what lights (and stop dwells) add beyond the per-segment queue:
+   E010 measures it from the other side.
+5. **Speed has little memory** from one ping interval to the next (correlation 0.12),
+   so a persistent speed state isn't needed yet (analysis behind E001–E002).
+6. **The likelihood has several local optima.** Minibatch Adam before L-BFGS finds
+   better ones than L-BFGS alone (E008); warm starts help nested models (E003).
+7. **Held-out sets of ~8 trips are too small to rank models** on long-horizon forecasts
+   (E006). We need weeks of data and a held-out split by day.
+
+## Experiments
+
+Held-out log-likelihood is per observation (higher is better); CRPS in ft at 60 / 600 s
+(lower is better). Trimmed and untrimmed held-out sets differ, so compare within one.
+
+| id | date | question | result | status |
+|---|---|---|---|---|
+| [E001](experiments/E001-first-fits/README.md) | 10-26 | Does the original model fit real trips? | Fits, but σ 145–210 ft, coverage 0.55–0.70; route 4 held out −7.60 / −7.38 | done |
+| [E002](experiments/E002-queued-state/README.md) | 10-27 | Does a queued state (stopped in traffic) help? | Yes, on all 5 shapes (+0.3 to +1.0 per observation); σ ≈ 10 ft. 4 cells/s instead of 3: worse optimum | done |
+| [E003](experiments/E003-light-approach-zones/README.md) | 10-27 | Do queue zones before lights help? | Only warm-started, slightly (−6.83 vs −6.85); P(red) → 0 | done |
+| [E004](experiments/E004-trim-terminals/README.md) | 10-27 | Do terminal layovers distort the fit? | Yes; trimming them is a filtering stage; the queue still lagged until soft holds | done |
+| [E005](experiments/E005-soft-holds-and-crawl/README.md) | 10-27 | Probabilistic holds; crawling in queues? | Soft holds: big gain (−7.51 → −6.96 on `shp-25-52`); crawl: nothing | done |
+| [E006](experiments/E006-splits-and-route-4/README.md) | 10-27 | Does queue + soft holds hold up across splits and on route 4? | Better held-out likelihood on all 10 splits; forecasts mixed on 25-trip shapes | done |
+| [E007](experiments/E007-cell-size/README.md) | 10-27 | 12.5 ft cells instead of 25? | Worse likelihood, same forecasts; probably unconverged | done |
+| [E008](experiments/E008-adam-then-lbfgs/README.md) | 10-27 | Minibatch Adam before L-BFGS? | Better optima (−6.80 vs −6.90 held out) | done |
+| [E009](experiments/E009-route-4-best-recipe/README.md) | 10-27 | The best recipe on all of route 4 | `shp-4-55` −6.77, CRPS 304 / 1,130; `shp-4-06` −6.93, 323 / 1,065 | done |
+| [E010](experiments/E010-segments-only/README.md) | 10-27 | A segments-only baseline: what do stops, lights and holds add? | | planned |

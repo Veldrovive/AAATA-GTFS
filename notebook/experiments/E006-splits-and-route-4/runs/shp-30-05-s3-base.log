@@ -1,0 +1,56 @@
+2026-10-27 02:27:40,388 evaluation 0: mean log-lik -10.5351
+2026-10-27 02:28:55,233 evaluation 10: mean log-lik -7.5344
+2026-10-27 02:30:10,062 evaluation 20: mean log-lik -7.3306
+2026-10-27 02:31:25,519 evaluation 30: mean log-lik -7.3122
+2026-10-27 02:32:41,319 evaluation 40: mean log-lik -7.3006
+2026-10-27 02:33:57,575 evaluation 50: mean log-lik -7.2929
+2026-10-27 02:35:14,714 evaluation 60: mean log-lik -7.2873
+2026-10-27 02:36:31,413 evaluation 70: mean log-lik -7.2835
+2026-10-27 02:37:48,089 evaluation 80: mean log-lik -7.2811
+2026-10-27 02:39:04,604 evaluation 90: mean log-lik -7.2792
+2026-10-27 02:40:22,306 evaluation 100: mean log-lik -7.2772
+2026-10-27 02:41:39,164 evaluation 110: mean log-lik -7.2756
+2026-10-27 02:42:56,204 evaluation 120: mean log-lik -7.2750
+2026-10-27 02:44:12,899 evaluation 130: mean log-lik -7.2743
+2026-10-27 02:45:30,957 evaluation 140: mean log-lik -7.2741
+2026-10-27 02:46:49,714 evaluation 150: mean log-lik -7.2739
+2026-10-27 02:48:07,296 evaluation 160: mean log-lik -7.2738
+2026-10-27 02:49:24,363 evaluation 170: mean log-lik -7.2737
+2026-10-27 02:50:41,513 evaluation 180: mean log-lik -7.2737
+2026-10-27 02:51:59,326 evaluation 190: mean log-lik -7.2734
+2026-10-27 02:53:15,213 evaluation 200: mean log-lik -7.2734
+static:18b3288bc4f1:shp-30-05: 1279 cells of 25 ft, 23 stops, 20 lights
+25 training trips (1114 observations), 8 held out (373)
+start: noise σ 20.0 ft, outliers 1.00%; segment speed (mph) median 18.0, range 5.3–36.6
+  lights: P(red) median 0.40, mean wait | red median 30 s, delay per pass median 12.0 s
+  stops: P(stop) median 0.50, mean dwell | stop median 15 s, delay per pass median 7.5 s
+fit: 208 evaluations in 1598 s
+
+mean log-likelihood per observation   train   held-out
+  start                              -10.535   -10.090
+  fitted                              -7.273    -9.512
+
+fitted: noise σ 205.6 ft, outliers 0.00%; segment speed (mph) median 34.1, range 2.6–51.1
+  lights: P(red) median 0.04, mean wait | red median 21 s, delay per pass median 6.2 s
+  stops: P(stop) median 0.74, mean dwell | stop median 17 s, delay per pass median 8.4 s
+
+held-out forecasts (14 s); constant-speed baseline 16.5 mph (median over training trips)
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    373        188 (0.74)     165        608 (0.64)     534          0 ( nan)       0
+    60    321        528 (0.69)     385        984 (0.43)     827        757 ( nan)     757
+   120    312        795 (0.66)     592       1264 (0.45)    1042       1316 ( nan)    1316
+   180    312        950 (0.63)     714       1497 (0.41)    1220       1789 ( nan)    1789
+   240    301       1139 (0.63)     841       1685 (0.41)    1369       2107 ( nan)    2107
+   300    295       1369 (0.64)     981       1837 (0.38)    1472       2467 ( nan)    2467
+   360    289       1592 (0.65)    1140       1971 (0.41)    1584       2663 ( nan)    2663
+   420    279       1807 (0.67)    1302       2057 (0.42)    1644       2875 ( nan)    2875
+   480    274       1898 (0.63)    1408       2032 (0.46)    1640       2986 ( nan)    2986
+   540    264       2089 (0.64)    1541       2109 (0.51)    1686       3072 ( nan)    3072
+   600    263       2142 (0.60)    1589       2092 (0.52)    1693       3068 ( nan)    3068
+   660    243       2330 (0.58)    1716       2147 (0.53)    1735       2998 ( nan)    2998
+   720    240       2358 (0.59)    1711       2128 (0.57)    1725       3022 ( nan)    3022
+   780    232       2308 (0.59)    1675       2275 (0.57)    1835       2822 ( nan)    2822
+   840    229       2336 (0.60)    1715       2283 (0.62)    1852       2727 ( nan)    2727
+   900    222       2176 (0.64)    1597       2269 (0.61)    1809       2429 ( nan)    2429
+saved the parameters and split to /tmp/claude-114463282/-scratch4-home-adempst-projects-AAATA-GTFS/d1544a52-31b8-4439-9489-7fdd0e52f3f5/scratchpad/cv/shp-30-05-s3-base.npz

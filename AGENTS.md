@@ -21,6 +21,12 @@ version of the bus position model
 decisions with the user before implementing them**, and clean data in explicit filtering
 stages rather than flags every consumer must check.
 
+**Keep the lab notebook** ([notebook/README.md](notebook/README.md)) for every experiment
+anyone runs (not only yours): before running, write the entry (question, hypothesis,
+exact commands) and **commit it with the code**, so each run's commit is exactly what it
+ran; after, record the results and conclusions, update the notebook's hypotheses and
+index, and commit with the logs and fits. See "Experiments" under Workflow.
+
 ## Layout
 
 - `src/aaata_gtfs/` — the package (uv build backend, `src` layout, `py.typed`).
@@ -120,7 +126,8 @@ stages rather than flags every consumer must check.
     within 60 ft, merged within 150 ft) → `LightPosition`s. Credit `OSM_CREDIT` on displays.
   - `model/` — the bus position model (see its `__init__` docstring and
     tasks/bus-position-model.md): `layout.py` (`Layout`, `build_layout`: cells and
-    stop/light elements; `light_zone_of_cell`), `chain.py` (`ModelParams`, `default_params`,
+    stop/light elements; `light_zone_of_cell`; `without_elements`: the same segments with
+    no stops or lights, as plain `boundaries`), `chain.py` (`ModelParams`, `default_params`,
     `advance_probs` (mph → advance probabilities), `State`, and `ReferenceChain`: the
     readable state-by-state definition, simulator and dense exact likelihood). Optional
     parts of the chain, each nesting the plain model (`None` in `ModelParams`, a flag on
@@ -128,7 +135,9 @@ stages rather than flags every consumer must check.
     light approach zones (per-light queue entry upstream of the signal), crawling
     (queued buses creep) and probabilistic timepoint holds (`p_hold`). `data.py`
     (`TripObservations`, `make_batch`, `by_layout`, the filtering stage
-    `trim_terminal_waits` (terminal layovers), and `observed_segment_speeds` /
+    `trim_terminal_waits` (terminal layovers), `segments_only` (the layout without
+    elements and the trips without timepoints: the segments-only baseline), and
+    `observed_segment_speeds` /
     `starting_params` for starting values), `forward.py`
     (torch `Parameters`, `ForwardModel.log_likelihood` batched over trips sharing a
     layout, and `ForwardModel.forecast`: position distributions h steps after every ping),
@@ -165,7 +174,9 @@ stages rather than flags every consumer must check.
   `fit_shape.py` (fits the model to one shape's training trips and scores held-out
   log-likelihood and forecasts against later pings; `--device cuda:N`, `--trim-terminals`,
   `--queue`, `--soft-holds`, `--light-queue-ft`, `--crawl`, `--init` to warm-start from a
-  saved fit; results in tasks/real-data-fits.md), `simulation_study.py` (parameter
+  saved fit; `--segments-only` for the baseline with no stops, lights or holds; it prints
+  and saves its command, git commit and data range; results in tasks/real-data-fits.md
+  and the notebook), `simulation_study.py` (parameter
   recovery on simulated trips), `fisher_information.py` (standard errors for a study run)
   and `prediction_study.py` (forecast error against horizon; `--score-arrived` to
   compare with the baseline fairly), all needing the `model`
@@ -189,11 +200,29 @@ stages rather than flags every consumer must check.
   `continuous-position-model.md` is the planned V1 of a continuous-position version of
   the model (log-normal speeds, a queued mode, computed on a fine numerical grid), with
   its open questions; settle those with the user before implementing it.
+- `notebook/` — the lab notebook: `README.md` (current hypotheses and one row per
+  experiment) and `experiments/E<NNN>-<name>/` (`README.md` with question, hypothesis,
+  commit, data, commands, results, conclusions; `runs/` with the logs and `--out` fits).
 - `data/` — collected data (gitignored).
 - `Dockerfile`, `docker-compose.yml`, `docker-entrypoint.sh`, `.dockerignore` — the
   containerized collector, running as the host user.
 
 ## Workflow
+
+### Experiments
+
+Every experiment (a model fit, a study, a diagnostic run whose result we'll rely on)
+goes in the lab notebook, following [notebook/README.md](notebook/README.md):
+
+1. Write `notebook/experiments/E<NNN>-<name>/README.md` (the next number) with the
+   question, the hypothesis *before* seeing results, and the exact commands, and add a
+   *planned* row to the index. Commit it together with the code it needs.
+2. Run from that clean commit (`fit_shape.py` logs the commit, `-dirty` if not), with
+   logs and `--out` files in the entry's `runs/` folder and the data range recorded.
+3. Fill in results and conclusions, update the index and "Current hypotheses", and
+   commit with `runs/`. Abandoned or failed runs are recorded too.
+
+### Checks
 
 Dependencies are managed with **uv** (Python ≥ 3.13). `uv sync --extra model` installs
 everything: the dev group (pytest, pyrefly) and torch and matplotlib for the model

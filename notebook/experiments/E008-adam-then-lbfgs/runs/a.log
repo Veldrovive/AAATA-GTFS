@@ -1,0 +1,66 @@
+2026-10-27 03:44:44,216 iter 0: mean log-lik -8.5635
+2026-10-27 03:45:47,841 iter 10: mean log-lik -7.4077
+2026-10-27 03:46:51,004 iter 20: mean log-lik -7.1318
+2026-10-27 03:47:53,144 iter 30: mean log-lik -6.9817
+2026-10-27 03:48:56,277 iter 40: mean log-lik -6.9757
+2026-10-27 03:49:56,551 iter 50: mean log-lik -6.9675
+2026-10-27 03:50:58,379 iter 60: mean log-lik -6.8781
+2026-10-27 03:51:59,508 iter 70: mean log-lik -6.8430
+2026-10-27 03:53:02,780 iter 80: mean log-lik -7.0116
+2026-10-27 03:54:02,730 iter 90: mean log-lik -7.0697
+2026-10-27 03:55:03,661 iter 100: mean log-lik -6.8360
+2026-10-27 03:56:03,964 iter 110: mean log-lik -6.9124
+2026-10-27 03:57:05,532 iter 120: mean log-lik -7.0628
+2026-10-27 03:58:08,680 iter 130: mean log-lik -6.8258
+2026-10-27 03:59:09,288 iter 140: mean log-lik -6.8883
+2026-10-27 04:00:10,362 iter 150: mean log-lik -6.8628
+2026-10-27 04:01:12,705 iter 160: mean log-lik -6.9520
+2026-10-27 04:02:16,701 iter 170: mean log-lik -6.8783
+2026-10-27 04:03:19,147 iter 180: mean log-lik -6.9096
+2026-10-27 04:04:20,953 iter 190: mean log-lik -6.8140
+2026-10-27 04:05:30,851 evaluation 0: mean log-lik -6.8805
+2026-10-27 04:07:03,808 evaluation 10: mean log-lik -6.8733
+2026-10-27 04:08:36,652 evaluation 20: mean log-lik -6.8612
+2026-10-27 04:10:10,109 evaluation 30: mean log-lik -6.8523
+2026-10-27 04:11:43,034 evaluation 40: mean log-lik -6.8353
+2026-10-27 04:13:16,371 evaluation 50: mean log-lik -6.8113
+static:18b3288bc4f1:shp-4-55: 1816 cells of 25 ft, 34 stops, 38 lights
+40 training trips (3154 observations), 20 held out (1591)
+start: noise σ 20.0 ft, outliers 1.00%; segment speed (mph) median 18.2, range 10.7–32.5
+  queue: entered on 2.0% of moving steps (median over segments), mean queue 10 s
+  holds: P(hold | early) [0.8, 0.8, 0.8, 0.8, 0.8] at the timepoints
+  lights: P(red) median 0.40, mean wait | red median 30 s, delay per pass median 12.0 s
+  stops: P(stop) median 0.50, mean dwell | stop median 15 s, delay per pass median 7.5 s
+Adam: 200 minibatches of 8 trips in 1242 s; mean log-lik -6.8805
+fit: 51 L-BFGS evaluations, 1720 s in all
+
+mean log-likelihood per observation   train   held-out
+  start                               -8.423    -8.338
+  fitted                              -6.811    -6.822
+
+fitted: noise σ 10.5 ft, outliers 0.60%; segment speed (mph) median 32.3, range 2.6–51.0
+  queue: entered on 2.4% of moving steps (median over segments), mean queue 30 s
+  holds: P(hold | early) [0.99, 0.03, 0.33, 0.42, 0.51] at the timepoints
+  lights: P(red) median 0.08, mean wait | red median 5 s, delay per pass median 0.2 s
+  stops: P(stop) median 0.09, mean dwell | stop median 15 s, delay per pass median 1.4 s
+
+held-out forecasts (49 s); constant-speed baseline 12.6 mph (median over training trips)
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1591          8 (0.56)      10        180 (0.84)     155          0 ( nan)       0
+    60   1415        438 (0.83)     307        646 (0.50)     508        630 ( nan)     630
+   120   1404        633 (0.82)     471        928 (0.48)     731       1017 ( nan)    1017
+   180   1361        794 (0.83)     580       1145 (0.46)     897       1356 ( nan)    1356
+   240   1372        935 (0.84)     676       1340 (0.45)    1056       1698 ( nan)    1698
+   300   1345       1052 (0.83)     766       1517 (0.45)    1203       2000 ( nan)    2000
+   360   1323       1203 (0.83)     864       1710 (0.44)    1357       2257 ( nan)    2257
+   420   1326       1304 (0.83)     939       1832 (0.45)    1451       2457 ( nan)    2457
+   480   1294       1450 (0.82)    1026       1968 (0.46)    1561       2580 ( nan)    2580
+   540   1300       1543 (0.83)    1083       2062 (0.47)    1631       2688 ( nan)    2688
+   600   1291       1657 (0.82)    1159       2190 (0.48)    1736       2778 ( nan)    2778
+   660   1273       1756 (0.82)    1222       2261 (0.49)    1799       2782 ( nan)    2782
+   720   1265       1831 (0.82)    1271       2366 (0.49)    1881       2790 ( nan)    2790
+   780   1242       1894 (0.82)    1331       2464 (0.50)    1969       2802 ( nan)    2802
+   840   1230       1956 (0.83)    1368       2540 (0.50)    2023       2761 ( nan)    2761
+   900   1228       1945 (0.84)    1371       2568 (0.52)    2040       2734 ( nan)    2734
+saved the parameters and split to /tmp/claude-114463282/-scratch4-home-adempst-projects-AAATA-GTFS/d1544a52-31b8-4439-9489-7fdd0e52f3f5/scratchpad/adam/a.npz

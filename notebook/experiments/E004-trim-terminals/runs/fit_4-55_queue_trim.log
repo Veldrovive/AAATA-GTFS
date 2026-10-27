@@ -1,0 +1,58 @@
+2026-10-27 01:25:26,856 evaluation 0: mean log-lik -8.4538
+2026-10-27 01:27:08,046 evaluation 10: mean log-lik -7.1027
+2026-10-27 01:28:49,376 evaluation 20: mean log-lik -6.9878
+2026-10-27 01:30:35,136 evaluation 30: mean log-lik -6.9612
+2026-10-27 01:32:15,223 evaluation 40: mean log-lik -6.9516
+2026-10-27 01:33:55,647 evaluation 50: mean log-lik -6.9456
+2026-10-27 01:35:35,604 evaluation 60: mean log-lik -6.9403
+2026-10-27 01:37:15,200 evaluation 70: mean log-lik -6.9351
+2026-10-27 01:38:54,996 evaluation 80: mean log-lik -6.9327
+2026-10-27 01:40:34,439 evaluation 90: mean log-lik -6.9315
+2026-10-27 01:42:15,140 evaluation 100: mean log-lik -6.9307
+2026-10-27 01:43:58,083 evaluation 110: mean log-lik -6.9299
+2026-10-27 01:45:40,527 evaluation 120: mean log-lik -6.9290
+2026-10-27 01:47:22,621 evaluation 130: mean log-lik -6.9285
+2026-10-27 01:49:05,217 evaluation 140: mean log-lik -6.9282
+2026-10-27 01:50:48,023 evaluation 150: mean log-lik -6.9280
+2026-10-27 01:52:30,290 evaluation 160: mean log-lik -6.9277
+2026-10-27 01:54:11,718 evaluation 170: mean log-lik -6.9275
+2026-10-27 01:55:53,198 evaluation 180: mean log-lik -6.9274
+2026-10-27 01:57:34,316 evaluation 190: mean log-lik -6.9271
+2026-10-27 01:59:15,807 evaluation 200: mean log-lik -6.9268
+static:18b3288bc4f1:shp-4-55: 1816 cells of 25 ft, 34 stops, 38 lights
+62 training trips (4923 observations), 20 held out (1594)
+start: noise σ 20.0 ft, outliers 1.00%; segment speed (mph) median 17.9, range 10.6–32.8
+  queue: entered on 2.0% of moving steps (median over segments), mean queue 10 s
+  lights: P(red) median 0.40, mean wait | red median 30 s, delay per pass median 12.0 s
+  stops: P(stop) median 0.50, mean dwell | stop median 15 s, delay per pass median 7.5 s
+fit: 208 evaluations in 2114 s
+
+mean log-likelihood per observation   train   held-out
+  start                               -8.454    -8.512
+  fitted                              -6.927    -7.079
+
+fitted: noise σ 33.4 ft, outliers 0.92%; segment speed (mph) median 34.1, range 4.1–51.1
+  queue: entered on 1.3% of moving steps (median over segments), mean queue 37 s
+  lights: P(red) median 0.06, mean wait | red median 10 s, delay per pass median 1.4 s
+  stops: P(stop) median 0.50, mean dwell | stop median 14 s, delay per pass median 8.7 s
+
+held-out forecasts (47 s); constant-speed baseline 12.6 mph (median over training trips)
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1594        178 (0.85)     167        370 (0.82)     337          0 ( nan)       0
+    60   1418        593 (0.79)     450        844 (0.49)     699        628 ( nan)     628
+   120   1407        779 (0.79)     604       1120 (0.46)     919       1015 ( nan)    1015
+   180   1363        915 (0.81)     711       1343 (0.44)    1094       1354 ( nan)    1354
+   240   1375       1014 (0.81)     778       1515 (0.43)    1230       1695 ( nan)    1695
+   300   1347       1114 (0.82)     857       1697 (0.43)    1383       1998 ( nan)    1998
+   360   1326       1241 (0.81)     941       1885 (0.41)    1535       2255 ( nan)    2255
+   420   1328       1311 (0.80)     991       1992 (0.42)    1609       2455 ( nan)    2455
+   480   1297       1398 (0.79)    1054       2124 (0.43)    1714       2581 ( nan)    2581
+   540   1303       1470 (0.81)    1099       2211 (0.43)    1777       2690 ( nan)    2690
+   600   1294       1555 (0.80)    1158       2324 (0.44)    1873       2783 ( nan)    2783
+   660   1276       1631 (0.80)    1211       2398 (0.44)    1942       2792 ( nan)    2792
+   720   1268       1689 (0.80)    1253       2508 (0.44)    2025       2800 ( nan)    2800
+   780   1245       1767 (0.80)    1311       2602 (0.44)    2115       2814 ( nan)    2814
+   840   1233       1833 (0.80)    1345       2683 (0.45)    2170       2774 ( nan)    2774
+   900   1231       1810 (0.82)    1336       2704 (0.46)    2187       2746 ( nan)    2746
+saved the parameters and split to /tmp/claude-114463282/-scratch4-home-adempst-projects-AAATA-GTFS/d1544a52-31b8-4439-9489-7fdd0e52f3f5/scratchpad/fit_4-55_queue_trim.npz

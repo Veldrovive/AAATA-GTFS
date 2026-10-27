@@ -1,0 +1,61 @@
+2026-10-27 01:25:27,996 evaluation 0: mean log-lik -6.8198
+2026-10-27 01:27:12,581 evaluation 10: mean log-lik -6.7472
+2026-10-27 01:28:55,842 evaluation 20: mean log-lik -6.7317
+2026-10-27 01:30:38,409 evaluation 30: mean log-lik -6.7268
+2026-10-27 01:32:20,609 evaluation 40: mean log-lik -6.7136
+2026-10-27 01:34:02,819 evaluation 50: mean log-lik -6.7108
+2026-10-27 01:35:44,508 evaluation 60: mean log-lik -6.7095
+2026-10-27 01:37:26,328 evaluation 70: mean log-lik -6.7086
+2026-10-27 01:39:08,172 evaluation 80: mean log-lik -6.7080
+2026-10-27 01:40:50,167 evaluation 90: mean log-lik -6.7076
+2026-10-27 01:42:34,289 evaluation 100: mean log-lik -6.7072
+2026-10-27 01:44:19,821 evaluation 110: mean log-lik -6.7070
+2026-10-27 01:46:05,813 evaluation 120: mean log-lik -6.7070
+2026-10-27 01:47:55,670 evaluation 130: mean log-lik -6.7068
+2026-10-27 01:49:58,252 evaluation 140: mean log-lik -6.7068
+2026-10-27 01:51:51,257 evaluation 150: mean log-lik -6.7067
+2026-10-27 01:53:43,360 evaluation 160: mean log-lik -6.7066
+2026-10-27 01:55:36,092 evaluation 170: mean log-lik -6.7066
+2026-10-27 01:57:27,951 evaluation 180: mean log-lik -6.7065
+2026-10-27 01:59:19,473 evaluation 190: mean log-lik -6.7064
+2026-10-27 02:01:11,503 evaluation 200: mean log-lik -6.7063
+static:18b3288bc4f1:shp-4-55: 1816 cells of 25 ft, 34 stops, 38 lights
+62 training trips (5149 observations), 20 held out (1695)
+starting from /tmp/claude-114463282/-scratch4-home-adempst-projects-AAATA-GTFS/d1544a52-31b8-4439-9489-7fdd0e52f3f5/scratchpad/fit_4-55_queue.npz: dwell_pi, dwell_q, light_pi, light_q, move_probs, outlier, p_red, p_stop, queue_entry, queue_exit, sigma_ft
+start: noise σ 9.7 ft, outliers 1.58%; segment speed (mph) median 32.4, range 4.9–50.6
+  queue: entered on 2.9% of moving steps (median over segments), mean queue 29 s
+  light approaches (300 ft): queue entered on 5.0% of steps (median over lights; range 5.0%–5.0%), mean queue 20 s
+  lights: P(red) median 0.02, mean wait | red median 7 s, delay per pass median 0.2 s
+  stops: P(stop) median 0.05, mean dwell | stop median 10 s, delay per pass median 0.4 s
+fit: 203 evaluations in 2181 s
+
+mean log-likelihood per observation   train   held-out
+  start                               -6.820    -6.938
+  fitted                              -6.706    -6.826
+
+fitted: noise σ 9.5 ft, outliers 1.54%; segment speed (mph) median 29.5, range 0.4–51.1
+  queue: entered on 2.0% of moving steps (median over segments), mean queue 28 s
+  light approaches (300 ft): queue entered on 4.4% of steps (median over lights; range 0.0%–21.1%), mean queue 28 s
+  lights: P(red) median 0.00, mean wait | red median 4 s, delay per pass median 0.0 s
+  stops: P(stop) median 0.00, mean dwell | stop median 9 s, delay per pass median 0.0 s
+
+held-out forecasts (52 s); constant-speed baseline 11.8 mph (median over training trips)
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1695        167 (0.41)     159        172 (0.43)     163          0 ( nan)       0
+    60   1512        567 (0.77)     431        596 (0.74)     457        634 ( nan)     634
+   120   1499        756 (0.78)     582        794 (0.74)     616       1043 ( nan)    1043
+   180   1452        883 (0.78)     683        941 (0.76)     718       1395 ( nan)    1395
+   240   1465       1003 (0.79)     760       1051 (0.77)     792       1748 ( nan)    1748
+   300   1433       1118 (0.79)     852       1159 (0.77)     875       2069 ( nan)    2069
+   360   1414       1240 (0.78)     936       1281 (0.76)     958       2343 ( nan)    2343
+   420   1416       1302 (0.78)     978       1327 (0.77)     990       2570 ( nan)    2570
+   480   1386       1410 (0.78)    1047       1414 (0.76)    1053       2737 ( nan)    2737
+   540   1394       1481 (0.79)    1090       1461 (0.77)    1087       2864 ( nan)    2864
+   600   1382       1553 (0.78)    1151       1537 (0.76)    1142       3005 ( nan)    3005
+   660   1362       1630 (0.77)    1201       1595 (0.77)    1186       3084 ( nan)    3084
+   720   1359       1702 (0.78)    1247       1655 (0.77)    1224       3120 ( nan)    3120
+   780   1335       1761 (0.77)    1302       1720 (0.77)    1273       3186 ( nan)    3186
+   840   1321       1814 (0.78)    1335       1751 (0.77)    1298       3172 ( nan)    3172
+   900   1320       1811 (0.80)    1333       1740 (0.77)    1293       3163 ( nan)    3163
+saved the parameters and split to /tmp/claude-114463282/-scratch4-home-adempst-projects-AAATA-GTFS/d1544a52-31b8-4439-9489-7fdd0e52f3f5/scratchpad/fit_4-55_lq300_warm.npz

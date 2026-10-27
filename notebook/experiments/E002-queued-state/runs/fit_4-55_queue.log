@@ -1,0 +1,48 @@
+2026-10-26 23:53:39,146 evaluation 0: mean log-lik -8.3331
+2026-10-26 23:55:25,236 evaluation 10: mean log-lik -7.0198
+2026-10-26 23:57:13,865 evaluation 20: mean log-lik -6.8998
+2026-10-26 23:59:01,666 evaluation 30: mean log-lik -6.8642
+2026-10-27 00:00:51,176 evaluation 40: mean log-lik -6.8487
+2026-10-27 00:02:41,615 evaluation 50: mean log-lik -6.8338
+2026-10-27 00:04:31,700 evaluation 60: mean log-lik -6.8227
+2026-10-27 00:06:22,343 evaluation 70: mean log-lik -6.8116
+2026-10-27 00:08:14,342 evaluation 80: mean log-lik -6.7960
+2026-10-27 00:10:01,374 evaluation 90: mean log-lik -6.7642
+2026-10-27 00:11:50,668 evaluation 100: mean log-lik -6.7539
+static:18b3288bc4f1:shp-4-55: 1816 cells of 25 ft, 34 stops, 38 lights
+62 training trips (5149 observations), 20 held out (1695)
+start: noise σ 20.0 ft, outliers 1.00%; segment speed (mph) median 17.9, range 10.6–32.8
+  queue: entered on 2.0% of moving steps (median over segments), mean queue 10 s
+  lights: P(red) median 0.40, mean wait | red median 30 s, delay per pass median 12.0 s
+  stops: P(stop) median 0.50, mean dwell | stop median 15 s, delay per pass median 7.5 s
+fit: 105 evaluations in 1149 s
+
+mean log-likelihood per observation   train   held-out
+  start                               -8.333    -8.384
+  fitted                              -6.749    -6.853
+
+fitted: noise σ 9.7 ft, outliers 1.58%; segment speed (mph) median 32.4, range 4.9–50.6
+  queue: entered on 2.9% of moving steps (median over segments), mean queue 29 s
+  lights: P(red) median 0.02, mean wait | red median 7 s, delay per pass median 0.2 s
+  stops: P(stop) median 0.05, mean dwell | stop median 10 s, delay per pass median 0.4 s
+
+held-out forecasts (52 s); constant-speed baseline 11.8 mph (median over training trips)
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1695        166 (0.43)     158        378 (0.78)     343          0 ( nan)       0
+    60   1512        570 (0.76)     434        819 (0.46)     678        634 ( nan)     634
+   120   1499        762 (0.77)     589       1084 (0.44)     889       1043 ( nan)    1043
+   180   1452        893 (0.78)     689       1292 (0.43)    1050       1395 ( nan)    1395
+   240   1465       1011 (0.79)     766       1461 (0.43)    1184       1748 ( nan)    1748
+   300   1433       1126 (0.79)     856       1643 (0.42)    1336       2069 ( nan)    2069
+   360   1414       1252 (0.79)     941       1813 (0.42)    1472       2343 ( nan)    2343
+   420   1416       1304 (0.79)     981       1898 (0.43)    1529       2570 ( nan)    2570
+   480   1386       1406 (0.78)    1048       2018 (0.44)    1625       2737 ( nan)    2737
+   540   1394       1477 (0.79)    1090       2099 (0.45)    1684       2864 ( nan)    2864
+   600   1382       1553 (0.78)    1151       2210 (0.45)    1779       3005 ( nan)    3005
+   660   1362       1627 (0.78)    1199       2275 (0.45)    1837       3084 ( nan)    3084
+   720   1359       1695 (0.78)    1244       2379 (0.46)    1917       3120 ( nan)    3120
+   780   1335       1758 (0.78)    1297       2474 (0.46)    2007       3186 ( nan)    3186
+   840   1321       1800 (0.79)    1329       2557 (0.47)    2062       3172 ( nan)    3172
+   900   1320       1802 (0.80)    1328       2591 (0.47)    2087       3163 ( nan)    3163
+saved the parameters and split to /tmp/claude-114463282/-scratch4-home-adempst-projects-AAATA-GTFS/d1544a52-31b8-4439-9489-7fdd0e52f3f5/scratchpad/fit_4-55_queue.npz

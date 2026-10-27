@@ -4,7 +4,9 @@ The model's state space is built on this (see `chain.py`). The shape is cut
 into cells of `cell_ft`; cell `c` covers `[c * cell_ft, (c + 1) * cell_ft)`
 and the last cell is the end of the trip (absorbing). Point elements (stops
 and traffic lights) each sit in one cell, at most one per cell; the cells
-between consecutive elements form a road segment with its own pace.
+between consecutive elements form a road segment with its own pace. A
+layout can also have plain segment boundaries with no element
+(`Layout.without_elements`: the same segments, nothing to stop at).
 
 The trip's last stop isn't an element: arriving at the end cell ends the trip.
 """
@@ -12,7 +14,7 @@ The trip's last stop isn't an element: arriving at the end cell ends the trip.
 import logging
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 import numpy as np
@@ -48,6 +50,8 @@ class Layout:
     n_cells: int
     max_advance: int
     elements: tuple[Element, ...]  # sorted by cell
+    #: Cells that start a new segment without an element there.
+    boundaries: tuple[int, ...] = ()
 
     @property
     def stops(self) -> list[Element]:
@@ -59,7 +63,7 @@ class Layout:
 
     @property
     def n_segments(self) -> int:
-        return len(self.elements) + 1
+        return len(self.elements) + len(self.boundaries) + 1
 
     @property
     def end_cell(self) -> int:
@@ -74,8 +78,14 @@ class Layout:
     def segment_of_cell(self) -> np.ndarray:
         """Each cell's segment: the number of elements at or before it, so a
         bus leaving an element is on the segment after it."""
-        cells = np.array([e.cell for e in self.elements], dtype=int)
+        cells = np.array([e.cell for e in self.elements] + list(self.boundaries), dtype=int)
         return np.searchsorted(np.sort(cells), np.arange(self.n_cells), side="right")
+
+    def without_elements(self) -> "Layout":
+        """The same segments with no stops or lights: each element's cell
+        becomes a plain boundary, so a bus only ever moves (or queues)."""
+        cells = sorted([e.cell for e in self.elements] + list(self.boundaries))
+        return replace(self, elements=(), boundaries=tuple(cells))
 
     def light_zone_of_cell(self, zone_ft: float) -> np.ndarray:
         """Each cell's light approach zone: the index (in `lights`) of the light

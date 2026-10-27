@@ -1,0 +1,60 @@
+2026-10-27 02:27:37,361 evaluation 0: mean log-lik -8.0326
+2026-10-27 02:28:32,143 evaluation 10: mean log-lik -6.8784
+2026-10-27 02:29:26,110 evaluation 20: mean log-lik -6.8155
+2026-10-27 02:30:20,375 evaluation 30: mean log-lik -6.7913
+2026-10-27 02:31:14,602 evaluation 40: mean log-lik -6.7802
+2026-10-27 02:32:08,662 evaluation 50: mean log-lik -6.7719
+2026-10-27 02:33:02,810 evaluation 60: mean log-lik -6.7666
+2026-10-27 02:33:56,787 evaluation 70: mean log-lik -6.7650
+2026-10-27 02:34:50,352 evaluation 80: mean log-lik -6.7636
+2026-10-27 02:35:44,433 evaluation 90: mean log-lik -6.7620
+2026-10-27 02:36:38,959 evaluation 100: mean log-lik -6.7606
+2026-10-27 02:37:33,883 evaluation 110: mean log-lik -6.7600
+2026-10-27 02:38:28,977 evaluation 120: mean log-lik -6.7595
+2026-10-27 02:39:23,520 evaluation 130: mean log-lik -6.7591
+2026-10-27 02:40:17,756 evaluation 140: mean log-lik -6.7588
+2026-10-27 02:41:11,984 evaluation 150: mean log-lik -6.7587
+2026-10-27 02:42:06,704 evaluation 160: mean log-lik -6.7587
+2026-10-27 02:43:01,031 evaluation 170: mean log-lik -6.7586
+2026-10-27 02:43:55,734 evaluation 180: mean log-lik -6.7585
+2026-10-27 02:44:50,124 evaluation 190: mean log-lik -6.7585
+2026-10-27 02:45:44,190 evaluation 200: mean log-lik -6.7585
+static:18b3288bc4f1:shp-25-52: 927 cells of 25 ft, 16 stops, 17 lights
+25 training trips (1003 observations), 8 held out (360)
+start: noise σ 20.0 ft, outliers 1.00%; segment speed (mph) median 18.6, range 12.2–27.8
+  queue: entered on 2.0% of moving steps (median over segments), mean queue 10 s
+  holds: P(hold | early) [0.8, 0.8] at the timepoints
+  lights: P(red) median 0.40, mean wait | red median 30 s, delay per pass median 12.0 s
+  stops: P(stop) median 0.50, mean dwell | stop median 15 s, delay per pass median 7.5 s
+fit: 205 evaluations in 1116 s
+
+mean log-likelihood per observation   train   held-out
+  start                               -8.033    -7.966
+  fitted                              -6.758    -6.978
+
+fitted: noise σ 29.1 ft, outliers 0.00%; segment speed (mph) median 24.9, range 7.2–51.1
+  queue: entered on 0.5% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [1.0, 0.34] at the timepoints
+  lights: P(red) median 0.00, mean wait | red median 5 s, delay per pass median 0.0 s
+  stops: P(stop) median 0.35, mean dwell | stop median 20 s, delay per pass median 5.9 s
+
+held-out forecasts (11 s); constant-speed baseline 12.2 mph (median over training trips)
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    360         18 (0.77)      17         75 (0.76)      62          0 ( nan)       0
+    60    332        344 (0.76)     255        384 (0.58)     296        580 ( nan)     580
+   120    326        460 (0.86)     356        504 (0.63)     396        846 ( nan)     846
+   180    322        534 (0.85)     426        640 (0.61)     491       1057 ( nan)    1057
+   240    331        615 (0.87)     481        727 (0.66)     565       1199 ( nan)    1199
+   300    330        637 (0.87)     507        769 (0.66)     597       1272 ( nan)    1272
+   360    334        670 (0.88)     529        785 (0.69)     606       1316 ( nan)    1316
+   420    336        708 (0.90)     556        806 (0.69)     640       1401 ( nan)    1401
+   480    344        693 (0.92)     556        793 (0.72)     629       1421 ( nan)    1421
+   540    343        728 (0.92)     572        821 (0.73)     645       1434 ( nan)    1434
+   600    340        715 (0.95)     566        832 (0.74)     641       1368 ( nan)    1368
+   660    341        708 (0.97)     552        845 (0.77)     643       1212 ( nan)    1212
+   720    345        674 (0.98)     519        824 (0.81)     618       1024 ( nan)    1024
+   780    349        602 (0.99)     464        811 (0.83)     596        849 ( nan)     849
+   840    345        547 (1.00)     406        738 (0.86)     536        665 ( nan)     665
+   900    347        485 (1.00)     359        673 (0.89)     479        522 ( nan)     522
+saved the parameters and split to /tmp/claude-114463282/-scratch4-home-adempst-projects-AAATA-GTFS/d1544a52-31b8-4439-9489-7fdd0e52f3f5/scratchpad/cv/shp-25-52-s2-queue-soft.npz

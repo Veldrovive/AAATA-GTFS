@@ -1,0 +1,83 @@
+2026-10-27 04:35:45,630 iter 0: mean log-lik -8.2443
+2026-10-27 04:37:00,773 iter 10: mean log-lik -7.3792
+2026-10-27 04:38:13,479 iter 20: mean log-lik -7.0897
+2026-10-27 04:39:25,845 iter 30: mean log-lik -6.9387
+2026-10-27 04:40:40,713 iter 40: mean log-lik -6.9662
+2026-10-27 04:41:55,240 iter 50: mean log-lik -6.9638
+2026-10-27 04:43:08,850 iter 60: mean log-lik -6.9454
+2026-10-27 04:44:23,712 iter 70: mean log-lik -6.8988
+2026-10-27 04:45:37,443 iter 80: mean log-lik -6.9266
+2026-10-27 04:46:51,414 iter 90: mean log-lik -6.8568
+2026-10-27 04:48:05,476 iter 100: mean log-lik -6.9085
+2026-10-27 04:49:21,118 iter 110: mean log-lik -6.9316
+2026-10-27 04:50:35,837 iter 120: mean log-lik -6.9960
+2026-10-27 04:51:46,993 iter 130: mean log-lik -6.8703
+2026-10-27 04:53:02,624 iter 140: mean log-lik -6.8894
+2026-10-27 04:54:18,539 iter 150: mean log-lik -6.8367
+2026-10-27 04:55:31,588 iter 160: mean log-lik -6.8686
+2026-10-27 04:56:47,280 iter 170: mean log-lik -6.8622
+2026-10-27 04:58:01,387 iter 180: mean log-lik -6.9468
+2026-10-27 04:59:14,942 iter 190: mean log-lik -6.8773
+2026-10-27 05:00:32,629 iter 200: mean log-lik -6.8699
+2026-10-27 05:01:46,197 iter 210: mean log-lik -6.8876
+2026-10-27 05:02:59,895 iter 220: mean log-lik -6.8234
+2026-10-27 05:04:14,084 iter 230: mean log-lik -6.8224
+2026-10-27 05:05:28,428 iter 240: mean log-lik -6.7734
+2026-10-27 05:06:41,305 iter 250: mean log-lik -6.8264
+2026-10-27 05:07:55,941 iter 260: mean log-lik -6.8098
+2026-10-27 05:09:09,064 iter 270: mean log-lik -6.8630
+2026-10-27 05:10:23,498 iter 280: mean log-lik -6.8134
+2026-10-27 05:11:35,750 iter 290: mean log-lik -6.7984
+2026-10-27 05:12:56,512 evaluation 0: mean log-lik -6.8442
+2026-10-27 05:14:40,499 evaluation 10: mean log-lik -6.8409
+2026-10-27 05:16:24,807 evaluation 20: mean log-lik -6.8369
+2026-10-27 05:18:08,762 evaluation 30: mean log-lik -6.8266
+2026-10-27 05:19:52,809 evaluation 40: mean log-lik -6.8082
+2026-10-27 05:21:37,051 evaluation 50: mean log-lik -6.7859
+2026-10-27 05:23:20,996 evaluation 60: mean log-lik -6.7726
+2026-10-27 05:25:05,006 evaluation 70: mean log-lik -6.7650
+2026-10-27 05:26:49,192 evaluation 80: mean log-lik -6.7581
+2026-10-27 05:28:33,271 evaluation 90: mean log-lik -6.7530
+2026-10-27 05:30:17,687 evaluation 100: mean log-lik -6.7517
+static:18b3288bc4f1:shp-4-55: 1816 cells of 25 ft, 34 stops, 38 lights
+62 training trips (4915 observations), 20 held out (1591)
+start: noise σ 20.0 ft, outliers 1.00%; segment speed (mph) median 17.9, range 10.6–32.8
+  queue: entered on 2.0% of moving steps (median over segments), mean queue 10 s
+  holds: P(hold | early) [0.8, 0.8, 0.8, 0.8, 0.8] at the timepoints
+  light approaches (300 ft): queue entered on 5.0% of steps (median over lights; range 5.0%–5.0%), mean queue 20 s
+  lights: P(red) median 0.40, mean wait | red median 30 s, delay per pass median 12.0 s
+  stops: P(stop) median 0.50, mean dwell | stop median 15 s, delay per pass median 7.5 s
+Adam: 300 minibatches of 16 trips in 2225 s; mean log-lik -6.8442
+fit: 106 L-BFGS evaluations, 3333 s in all
+
+mean log-likelihood per observation   train   held-out
+  start                               -8.299    -8.248
+  fitted                              -6.751    -6.779
+
+fitted: noise σ 9.3 ft, outliers 0.59%; segment speed (mph) median 31.6, range 2.6–51.1
+  queue: entered on 2.0% of moving steps (median over segments), mean queue 28 s
+  holds: P(hold | early) [1.0, 0.01, 0.19, 0.52, 0.32] at the timepoints
+  light approaches (300 ft): queue entered on 6.1% of steps (median over lights; range 0.0%–24.2%), mean queue 24 s
+  lights: P(red) median 0.01, mean wait | red median 3 s, delay per pass median 0.0 s
+  stops: P(stop) median 0.03, mean dwell | stop median 13 s, delay per pass median 0.3 s
+
+held-out forecasts (49 s); constant-speed baseline 12.6 mph (median over training trips)
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1591          7 (0.47)      10        215 (0.85)     186          0 ( nan)       0
+    60   1415        430 (0.82)     301        710 (0.49)     558        630 ( nan)     630
+   120   1404        627 (0.82)     462       1060 (0.45)     834       1017 ( nan)    1017
+   180   1361        760 (0.83)     569       1329 (0.40)    1050       1356 ( nan)    1356
+   240   1372        900 (0.83)     664       1590 (0.38)    1272       1699 ( nan)    1699
+   300   1345       1007 (0.82)     752       1857 (0.39)    1489       2002 ( nan)    2002
+   360   1323       1145 (0.82)     847       2120 (0.36)    1704       2260 ( nan)    2260
+   420   1326       1242 (0.82)     922       2316 (0.37)    1860       2462 ( nan)    2462
+   480   1294       1360 (0.81)    1005       2529 (0.38)    2041       2587 ( nan)    2587
+   540   1300       1442 (0.82)    1059       2696 (0.38)    2183       2697 ( nan)    2697
+   600   1291       1521 (0.81)    1130       2929 (0.38)    2361       2789 ( nan)    2789
+   660   1273       1612 (0.81)    1189       3090 (0.38)    2494       2798 ( nan)    2798
+   720   1265       1693 (0.82)    1234       3243 (0.39)    2653       2807 ( nan)    2807
+   780   1242       1753 (0.82)    1292       3435 (0.39)    2809       2821 ( nan)    2821
+   840   1230       1806 (0.82)    1327       3586 (0.39)    2937       2781 ( nan)    2781
+   900   1228       1796 (0.83)    1329       3695 (0.40)    3019       2753 ( nan)    2753
+saved the parameters and split to /tmp/claude-114463282/-scratch4-home-adempst-projects-AAATA-GTFS/d1544a52-31b8-4439-9489-7fdd0e52f3f5/scratchpad/final/shp-4-55-best-lq.npz
