@@ -15,7 +15,10 @@ One step is one second. The latent state is one of:
   the `light_queue_ft` before each light is its approach zone, with its own
   entry probability (`light_queue_entry`, per light) and a shared exit
   probability (`light_queue_exit`): red-light queues, which form upstream of
-  the signal rather than at it.
+  the signal rather than at it. With `crawl_probs`, a queued bus that doesn't
+  leave still creeps forward, advancing `j` cells with these (shared)
+  probabilities: stop-and-go traffic. Creeping into an element is an arrival,
+  as for a moving bus, after which it moves on.
 - `State("light", i, k)`: waiting at red light `i`, in phase `k` of its wait.
 - `State("dwell", j, k)`: dwelling at stop `j`, in phase `k`.
 - `State("hold", j)`: held at timepoint stop `j` until its scheduled departure.
@@ -85,6 +88,7 @@ class ModelParams:
     light_queue_entry: np.ndarray | None = None  # [n_lights]; None: no approach zones
     light_queue_exit: float = 1.0
     light_queue_ft: float = 0.0
+    crawl_probs: np.ndarray | None = None  # [max_advance + 1]; None: a queued bus stays put
 
     @property
     def n_phases(self) -> int:
@@ -189,7 +193,10 @@ class ReferenceChain:
             out += self._advance(c, step, sched_steps, 1 - a)
         elif kind == "queue":
             c, r = state.index, float(self.queue_exit[state.index])
-            out.append((state, 1 - r))
+            if p.crawl_probs is None:
+                out.append((state, 1 - r))
+            else:
+                out += self._advance(c, step, sched_steps, 1 - r, p.crawl_probs, "queue")
             out += self._advance(c, step, sched_steps, r)
         elif kind == "light":
             i, k = state.index, state.phase
@@ -209,14 +216,20 @@ class ReferenceChain:
             merged[s] = merged.get(s, 0.0) + float(prob)
         return list(merged.items())
 
-    def _advance(self, c: int, step: int, sched_steps: Ints, weight: float) -> list[tuple[State, float]]:
-        """Where a bus advancing from cell `c` goes, with probabilities times `weight`."""
+    def _advance(
+        self, c: int, step: int, sched_steps: Ints, weight: float, probs: np.ndarray | None = None,
+        kind: str = "move",
+    ) -> list[tuple[State, float]]:
+        """Where a bus advancing from cell `c` goes, with probabilities times
+        `weight`: by `probs` (default: its segment's), staying in `kind` unless
+        it arrives at an element."""
         p = self.params
         out: list[tuple[State, float]] = []
-        for j, pj in enumerate(p.move_probs[self.segment[c]] * weight):
+        probs = p.move_probs[self.segment[c]] if probs is None else probs
+        for j, pj in enumerate(probs * weight):
             d, e = int(self.dest[c, j]), int(self.arrival[c, j])
             if e < 0:
-                out.append((State("move", d), pj))
+                out.append((State(kind, d), pj))
             elif d in self.light_index:
                 i = self.light_index[d]
                 out.append((State("move", d), pj * (1 - p.p_red[i])))

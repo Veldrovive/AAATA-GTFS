@@ -44,13 +44,17 @@ class Parameters(nn.Module):
 
     def __init__(
         self, layout: Layout, n_phases: int = N_PHASES, dtype: torch.dtype = torch.float64, queue: bool = False,
-        light_queue_ft: float = 0.0,
+        light_queue_ft: float = 0.0, crawl: bool = False,
     ) -> None:
-        """`queue` adds the queued state; `light_queue_ft` > 0 (which needs
-        `queue`) gives each light an approach zone with its own queue entry."""
+        """`queue` adds the queued state; `light_queue_ft` > 0 gives each light
+        an approach zone with its own queue entry, and `crawl` lets queued buses
+        creep forward (both need `queue`)."""
         super().__init__()
+        if (light_queue_ft > 0 or crawl) and not queue:
+            raise ValueError("light approach zones and crawling need the queued state")
         self.queue = queue
         self.light_queue_ft = light_queue_ft
+        self.crawl = crawl
         self.zone: Tensor
         self.register_buffer("zone", torch.as_tensor(layout.light_zone_of_cell(light_queue_ft)))
         n_lights, n_stops = len(layout.lights), len(layout.stops)
@@ -70,9 +74,10 @@ class Parameters(nn.Module):
         if queue:
             self.queue_logit = nn.Parameter(torch.full((layout.n_segments,), float(_logit(0.02)), dtype=dtype))
             self.queue_exit_logit = nn.Parameter(torch.tensor(float(_logit(0.1)), dtype=dtype))
+        if crawl:
+            init = np.array([0.7] + [0.3 / layout.max_advance] * layout.max_advance)
+            self.crawl_logits = nn.Parameter(torch.as_tensor(np.log(init), dtype=dtype))
         if light_queue_ft > 0:
-            if not queue:
-                raise ValueError("light approach zones need the queued state")
             self.light_queue_logit = nn.Parameter(torch.full((n_lights,), float(_logit(0.02)), dtype=dtype))
             self.light_queue_exit_logit = nn.Parameter(torch.tensor(float(_logit(0.05)), dtype=dtype))
 
@@ -96,6 +101,7 @@ class Parameters(nn.Module):
             "queue_exit": exit_,
             **({"light_queue_entry": torch.sigmoid(self.light_queue_logit),
                 "light_queue_exit": torch.sigmoid(self.light_queue_exit_logit)} if self.light_queue_ft > 0 else {}),
+            **({"crawl_probs": torch.softmax(self.crawl_logits, -1)} if self.crawl else {}),
         }
 
     def to_params(self) -> ModelParams:
@@ -105,6 +111,7 @@ class Parameters(nn.Module):
             float(c["sigma_ft"]), float(c["outlier"]),
             c["queue_entry"] if self.queue else None, float(c["queue_exit"]),
             c.get("light_queue_entry"), float(c.get("light_queue_exit", 1.0)), self.light_queue_ft,
+            c.get("crawl_probs"),
         )
 
     @torch.no_grad()
@@ -130,6 +137,8 @@ class Parameters(nn.Module):
                 raise ValueError("the parameters' approach zones differ from these")
             put(self.light_queue_logit, _logit(params.light_queue_entry))
             put(self.light_queue_exit_logit, _logit(params.light_queue_exit))
+        if self.crawl and params.crawl_probs is not None:
+            put(self.crawl_logits, np.log(np.clip(params.crawl_probs, 1e-12, None)))
         return self
 
 
@@ -300,12 +309,19 @@ class ForwardModel:
         # `queue_exit` and advance. Then scatter each cell's advancing mass.
         a, r = p["queue_cell"], p["queue_exit_cell"]
         advancing = move * (1 - a) + queue * r
-        new_queue = move * a + queue * (1 - r)
         flow = (advancing[:, :, None] * w[None]).reshape(b, -1)
         new_move = torch.zeros(b, self.n_cells, dtype=dtype, device=dev).index_add(
             1, self.move_dest, flow[:, self.move_pos])
         arrivals = torch.zeros(b, self.n_elements, dtype=dtype, device=dev).index_add(
             1, self.arrive_elem, flow[:, self.arrive_pos])
+        if "crawl_probs" in p:
+            # Queued buses that stay creep forward, arriving at elements as moving ones do.
+            creep = (queue * (1 - r))[:, :, None] * p["crawl_probs"][None, None]
+            creep = creep.reshape(b, -1)
+            new_queue = (move * a).index_add(1, self.move_dest, creep[:, self.move_pos])
+            arrivals = arrivals.index_add(1, self.arrive_elem, creep[:, self.arrive_pos])
+        else:
+            new_queue = move * a + queue * (1 - r)
         at_light = arrivals[:, self.light_elem]
         at_stop = arrivals[:, self.stop_elem]
 

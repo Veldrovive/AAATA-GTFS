@@ -95,6 +95,9 @@ def summarise(name: str, params: ModelParams, model: ForwardModel) -> None:
     if params.queue_entry is not None:
         print(f"  queue: entered on {np.median(params.queue_entry):.1%} of moving steps (median over segments), "
               f"mean queue {1 / params.queue_exit:.0f} s")
+    if params.crawl_probs is not None:
+        print(f"  crawl: {params.crawl_probs.round(3).tolist()} (cells per step), "
+              f"{params.crawl_probs @ np.arange(len(params.crawl_probs)) * layout.cell_ft / FTPS_PER_MPH:.1f} mph")
     if params.light_queue_entry is not None:
         print(f"  light approaches ({params.light_queue_ft:g} ft): queue entered on "
               f"{np.median(params.light_queue_entry):.1%} of steps (median over lights; range "
@@ -126,6 +129,7 @@ def main() -> None:
     parser.add_argument("--queue", action="store_true", help="Add the queued state (stopped in traffic)")
     parser.add_argument("--light-queue-ft", type=float, default=0.0,
                         help="With --queue: each light's approach zone (ft) gets its own queue entry (default: 0, none)")
+    parser.add_argument("--crawl", action="store_true", help="With --queue: queued buses creep forward")
     parser.add_argument("--start-min-mph", type=float, default=0.0,
                         help="Start segment speeds from ping intervals at least this fast (default: 0, all)")
     parser.add_argument("--max-iter", type=int, default=100, help="L-BFGS iterations (default: 100)")
@@ -174,10 +178,10 @@ def main() -> None:
 
     model = ForwardModel(layout, device=args.device)
     initial = starting_params(layout, train, min_speed_mph=args.start_min_mph, queue=args.queue,
-                              light_queue_ft=args.light_queue_ft)
+                              light_queue_ft=args.light_queue_ft, crawl=args.crawl)
 
     def parameters(params: ModelParams) -> Parameters:
-        theta = Parameters(layout, queue=args.queue, light_queue_ft=args.light_queue_ft)
+        theta = Parameters(layout, queue=args.queue, light_queue_ft=args.light_queue_ft, crawl=args.crawl)
         return theta.set_from(params).to(args.device)
 
     theta = parameters(initial)

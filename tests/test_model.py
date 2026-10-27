@@ -328,3 +328,26 @@ def test_light_zones_and_forward_matches_reference() -> None:
     assert theta.light_queue_logit.grad is not None and theta.light_queue_logit.grad.abs().sum() > 0
     back = theta.to_params()
     assert back.light_queue_entry == pytest.approx([0.4]) and back.light_queue_ft == 100.0
+
+
+def test_crawl_forward_matches_reference() -> None:
+    pytest.importorskip("torch")
+    from dataclasses import replace
+
+    from aaata_gtfs.model.forward import ForwardModel, Parameters
+
+    layout = tiny_layout()
+    params = replace(queued_params(layout, 5), crawl_probs=np.array([0.5, 0.3, 0.2]), light_queue_entry=np.array([0.3]),
+                     light_queue_exit=0.1, light_queue_ft=100.0)
+    chain = ReferenceChain(layout, params)
+    path = chain.simulate(300, [5, NO_HOLD], np.random.default_rng(1))
+    assert any(a.kind == b.kind == "queue" and b.index > a.index for a, b in zip(path, path[1:]))
+    trips = simulate_trips(chain, 4, np.random.default_rng(2), cadence=(3, 8), first_hold_s=(0, 19),
+                           max_steps=400, linger=20)
+    expected = [chain.log_likelihood(t.steps, t.dist_ft, t.sched_steps) for t in trips]
+    theta = Parameters(layout, n_phases=3, queue=True, light_queue_ft=100.0, crawl=True).set_from(params)
+    got = ForwardModel(layout).log_likelihood(theta, make_batch(trips))
+    np.testing.assert_allclose(got.detach().numpy(), expected, rtol=1e-9)
+    got.sum().backward()
+    assert theta.crawl_logits.grad is not None and theta.crawl_logits.grad.abs().sum() > 0
+    assert theta.to_params().crawl_probs == pytest.approx([0.5, 0.3, 0.2])
