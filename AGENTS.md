@@ -216,8 +216,8 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   `continuous-position-model.md` is the planned V1 of a continuous-position version of
   the model (log-normal speeds, a queued mode, computed on a fine numerical grid), with
   its open questions; settle those with the user before implementing it.
-- `notebook/` — the lab notebook: `README.md` (current hypotheses and one row per
-  experiment) and `experiments/E<NNN>-<name>/` (`README.md` with question, hypothesis,
+- `notebook/` — the lab notebook: `README.md` (current hypotheses, plans, and one row per
+  experiment), `plans/P<NNN>-<name>.md` (planned work waiting on data or a decision) and `experiments/E<NNN>-<name>/` (`README.md` with question, hypothesis,
   commit, data, commands, results, conclusions; `runs/` with the logs and `--out` fits).
 - `data/` — collected data (gitignored).
 - `Dockerfile`, `docker-compose.yml`, `docker-entrypoint.sh`, `.dockerignore` — the

@@ -67,3 +67,4 @@ CUDA_VISIBLE_DEVICES=6 uv run python notebook/experiments/E013-between-trip-erro
   movement or queue parameters on the mid-route segments. That is a modelling decision
   for the user. It also needs more data: this is one Sunday evening and one Monday, so
   time of day and day are confounded, and each held-out set is 20 trips.
+  Planned as [P001](../../plans/P001-time-of-day.md), once there are weeks of data.

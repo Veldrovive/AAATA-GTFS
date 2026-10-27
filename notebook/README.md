@@ -86,7 +86,14 @@ every experiment.
     E010 was this, not holds; mid-route timepoints rarely bind (buses are late).
 11. **A trip's recent pace doesn't predict its next 10 minutes** (E013: using it makes
     forecasts worse). Between-trip differences are a third to a half of the error
-    variance at 10 min. The candidate fix is exogenous: time of day per segment.
+    variance at 10 min. The candidate fix is exogenous: time of day per segment (plan P001; needs more data).
+
+## Plans
+
+Work planned but not started, usually waiting on data or a decision:
+
+- [P001: Time of day in the model](plans/P001-time-of-day.md): per-segment rush-hour
+  effects (E012–E013). Waits for 2–3+ weeks of data, split by day.
 
 ## Experiments
 
