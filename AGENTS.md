@@ -120,12 +120,16 @@ stages rather than flags every consumer must check.
     within 60 ft, merged within 150 ft) → `LightPosition`s. Credit `OSM_CREDIT` on displays.
   - `model/` — the bus position model (see its `__init__` docstring and
     tasks/bus-position-model.md): `layout.py` (`Layout`, `build_layout`: cells and
-    stop/light elements), `chain.py` (`ModelParams`, `default_params`, `advance_probs` (mph → advance
-    probabilities), `State`, and
-    `ReferenceChain`: the readable state-by-state definition, simulator and dense exact
-    likelihood), `data.py` (`TripObservations`, `make_batch`, `by_layout`, and
-    `observed_segment_speeds` / `starting_params`: segment speeds from the pings, for
-    starting values), `forward.py`
+    stop/light elements; `light_zone_of_cell`), `chain.py` (`ModelParams`, `default_params`,
+    `advance_probs` (mph → advance probabilities), `State`, and `ReferenceChain`: the
+    readable state-by-state definition, simulator and dense exact likelihood). Optional
+    parts of the chain, each nesting the plain model (`None` in `ModelParams`, a flag on
+    `Parameters`): a queued state (stopped in traffic: per-segment entry, shared exit),
+    light approach zones (per-light queue entry upstream of the signal), crawling
+    (queued buses creep) and probabilistic timepoint holds (`p_hold`). `data.py`
+    (`TripObservations`, `make_batch`, `by_layout`, the filtering stage
+    `trim_terminal_waits` (terminal layovers), and `observed_segment_speeds` /
+    `starting_params` for starting values), `forward.py`
     (torch `Parameters`, `ForwardModel.log_likelihood` batched over trips sharing a
     layout, and `ForwardModel.forecast`: position distributions h steps after every ping),
     `fit.py` (`fit_adam`, `fit_lbfgs`, `mean_log_likelihood`, `observed_information`),
@@ -159,7 +163,9 @@ stages rather than flags every consumer must check.
   `compare_with_old.py`, `check_geometry.py`, `check_trips.py` (reconstruction summary and
   agency cross-check), `fetch_osm_signals.py` (run rarely, by hand; writes a blob),
   `fit_shape.py` (fits the model to one shape's training trips and scores held-out
-  log-likelihood and forecasts against later pings; `--device cuda:N`), `simulation_study.py` (parameter
+  log-likelihood and forecasts against later pings; `--device cuda:N`, `--trim-terminals`,
+  `--queue`, `--soft-holds`, `--light-queue-ft`, `--crawl`, `--init` to warm-start from a
+  saved fit; results in tasks/real-data-fits.md), `simulation_study.py` (parameter
   recovery on simulated trips), `fisher_information.py` (standard errors for a study run)
   and `prediction_study.py` (forecast error against horizon; `--score-arrived` to
   compare with the baseline fairly), all needing the `model`
@@ -344,3 +350,15 @@ rather than pytest-asyncio.
   take over 20 s; retry once, politely, with the longer timeout.
 - Displays of the data must credit: "Transit scheduling, geographic, and real-time data
   provided by permission of AAATA/TheRide" (`THERIDE_CREDIT`).
+- **Fitting real trips** (tasks/real-data-fits.md): trajectories include terminal layovers
+  (minutes at the start, often past the scheduled departure, and short of the shape's end),
+  which the model can only explain as long queues: fit with `--trim-terminals`. Drivers
+  often don't hold at timepoints when early (P(hold) 0.07–1 per stop), so a forced hold
+  loses the bus: use `--soft-holds`. Buses wait 100–300 ft *before* an OSM signal node,
+  not at it. The likelihood has several local optima (how waits split between queues
+  and elements): warm-start a bigger model from a smaller one's fit (`--init`), and
+  don't trust one small held-out set (8 trips) to rank models.
+- **GPU:** `fit_shape.py --device cuda:N` runs float64 on an H100 ~4.5× faster than 8 CPU
+  threads at 80 trips (8.7 vs 39 s per evaluation of route 4), with a ~4.5 s floor from
+  the per-second time loop; autograd memory is ~0.6 GB per trip, so ~100 trips fit on
+  80 GB. Check `nvidia-smi` first: the GPUs are shared.
