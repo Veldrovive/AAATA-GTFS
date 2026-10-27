@@ -129,7 +129,18 @@ also put P(red) at 0.
 
 ## Cell size
 
-<!-- filled in when the 12.5 ft runs finish -->
+Route 4, 40 training trips, trimmed, queue + soft holds, 200 L-BFGS iterations: 25 ft
+cells with ≤ 3 cells/s against 12.5 ft with ≤ 6 (the same top speed, ~4× the cost).
+
+| | `shp-4-55` held out | `shp-4-06` held out | σ | CRPS 60 / 600 s (`shp-4-55`) |
+|---|---|---|---|---|
+| 25 ft | **−6.896** | **−6.992** | 33 ft | 298 / 1,170 |
+| 12.5 ft | −7.048 | −7.168 | 49–67 ft | 309 / 1,168 |
+
+Finer cells were worse on likelihood and the same on forecasts, but probably
+unconverged: twice the movement parameters, a top fitted speed of 42.6 mph, and
+starting movement distributions half as wide in feet (`advance_probs` uses a 0.7-cell
+spread). Inconclusive; a finer grid belongs with the continuous model anyway.
 
 ## Next (for discussion)
 

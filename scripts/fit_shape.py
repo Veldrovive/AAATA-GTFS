@@ -28,7 +28,7 @@ from aaata_gtfs import db
 from aaata_gtfs.config import DATA_PATH, LOCAL_TZ, db_path
 from aaata_gtfs.model.chain import FTPS_PER_MPH, NO_HOLD, ModelParams
 from aaata_gtfs.model.data import TripObservations, by_layout, make_batch, starting_params, trim_terminal_waits
-from aaata_gtfs.model.fit import fit_lbfgs, mean_log_likelihood
+from aaata_gtfs.model.fit import fit_adam, fit_lbfgs, mean_log_likelihood
 from aaata_gtfs.model.forward import ForwardModel, Parameters
 from aaata_gtfs.model.layout import CELL_FT, MAX_ADVANCE
 from aaata_gtfs.model.simulate import (
@@ -145,6 +145,10 @@ def main() -> None:
     parser.add_argument("--start-min-mph", type=float, default=0.0,
                         help="Start segment speeds from ping intervals at least this fast (default: 0, all)")
     parser.add_argument("--max-iter", type=int, default=100, help="L-BFGS iterations (default: 100)")
+    parser.add_argument("--adam-iters", type=int, default=0,
+                        help="Minibatch Adam steps before L-BFGS (default: 0, L-BFGS only)")
+    parser.add_argument("--batch-size", type=int, default=8, help="Trips per Adam minibatch (default: 8)")
+    parser.add_argument("--lr", type=float, default=0.05, help="Adam learning rate (default: 0.05)")
     parser.add_argument("--device", default="cpu", help="torch device, e.g. cuda:0 (default: cpu)")
     parser.add_argument("--threads", type=int, help="torch CPU threads")
     parser.add_argument("--max-horizon", type=int, default=900, help="Longest forecast horizon, s (default: 900)")
@@ -218,8 +222,12 @@ def main() -> None:
     summarise("start", initial, model, timepoints)
     lls = {"start": (mean_log_likelihood(model, theta, train), mean_log_likelihood(model, theta, test))}
     t0 = time.time()
-    history = fit_lbfgs(model, theta, train, max_iter=args.max_iter)
-    print(f"fit: {len(history)} evaluations in {time.time() - t0:.0f} s")
+    if args.adam_iters:
+        fit_adam(model, theta, train, n_iter=args.adam_iters, lr=args.lr, batch_size=args.batch_size, seed=args.seed)
+        print(f"Adam: {args.adam_iters} minibatches of {args.batch_size} trips in {time.time() - t0:.0f} s; "
+              f"mean log-lik {mean_log_likelihood(model, theta, train):.4f}")
+    history = fit_lbfgs(model, theta, train, max_iter=args.max_iter) if args.max_iter else []
+    print(f"fit: {len(history)} L-BFGS evaluations, {time.time() - t0:.0f} s in all")
     lls["fitted"] = (mean_log_likelihood(model, theta, train), mean_log_likelihood(model, theta, test))
     print("\nmean log-likelihood per observation   train   held-out")
     for name, (a, b) in lls.items():
