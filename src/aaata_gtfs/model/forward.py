@@ -4,6 +4,7 @@ Implements the chain defined in `chain.py` without building a transition
 matrix. The state is kept as four tensors per batch of trips sharing a layout:
 
 - `move`  `[B, n_cells]`
+- `queue` `[B, n_cells]` (stays 0 without a queued state)
 - `light` `[B, n_lights, P]`
 - `dwell` `[B, n_stops, P]`
 - `hold`  `[B, n_stops]`
@@ -18,6 +19,7 @@ the exact `log p(y_1 … y_m | y_0)`.
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import NamedTuple
 
 import numpy as np
 import torch
@@ -40,8 +42,11 @@ class Parameters(nn.Module):
     """Unconstrained parameters for one layout; `constrained()` maps them to
     probabilities (logistic / softmax) and the noise scale."""
 
-    def __init__(self, layout: Layout, n_phases: int = N_PHASES, dtype: torch.dtype = torch.float64) -> None:
+    def __init__(
+        self, layout: Layout, n_phases: int = N_PHASES, dtype: torch.dtype = torch.float64, queue: bool = False,
+    ) -> None:
         super().__init__()
+        self.queue = queue
         n_lights, n_stops = len(layout.lights), len(layout.stops)
 
         def zeros(*shape: int) -> nn.Parameter:
@@ -56,8 +61,16 @@ class Parameters(nn.Module):
         self.dwell_q_logit = zeros(n_stops)
         self.log_sigma = nn.Parameter(torch.tensor(math.log(20.0), dtype=dtype))
         self.outlier_logit = nn.Parameter(torch.tensor(float(_logit(0.01)), dtype=dtype))
+        if queue:
+            self.queue_logit = nn.Parameter(torch.full((layout.n_segments,), float(_logit(0.02)), dtype=dtype))
+            self.queue_exit_logit = nn.Parameter(torch.tensor(float(_logit(0.1)), dtype=dtype))
 
     def constrained(self) -> dict[str, Tensor]:
+        if self.queue:
+            entry, exit_ = torch.sigmoid(self.queue_logit), torch.sigmoid(self.queue_exit_logit)
+        else:
+            entry = torch.zeros_like(self.move_logits[:, 0])
+            exit_ = torch.ones_like(self.log_sigma)
         return {
             "move_probs": torch.softmax(self.move_logits, -1),
             "p_red": torch.sigmoid(self.red_logit),
@@ -68,6 +81,8 @@ class Parameters(nn.Module):
             "dwell_q": torch.sigmoid(self.dwell_q_logit),
             "sigma_ft": MIN_SIGMA_FT + torch.exp(self.log_sigma),
             "outlier": torch.sigmoid(self.outlier_logit),
+            "queue_entry": entry,
+            "queue_exit": exit_,
         }
 
     def to_params(self) -> ModelParams:
@@ -75,6 +90,7 @@ class Parameters(nn.Module):
         return ModelParams(
             c["move_probs"], c["p_red"], c["light_pi"], c["light_q"], c["p_stop"], c["dwell_pi"], c["dwell_q"],
             float(c["sigma_ft"]), float(c["outlier"]),
+            c["queue_entry"] if self.queue else None, float(c["queue_exit"]),
         )
 
     @torch.no_grad()
@@ -92,7 +108,20 @@ class Parameters(nn.Module):
         put(self.dwell_q_logit, _logit(params.dwell_q))
         put(self.log_sigma, math.log(max(params.sigma_ft - MIN_SIGMA_FT, 1e-6)))
         put(self.outlier_logit, _logit(params.outlier))
+        if self.queue and params.queue_entry is not None:
+            put(self.queue_logit, _logit(params.queue_entry))
+            put(self.queue_exit_logit, _logit(params.queue_exit))
         return self
+
+
+class State(NamedTuple):
+    """The forward variables for a batch of trips."""
+
+    move: Tensor  # [B, n_cells]
+    queue: Tensor  # [B, n_cells]
+    light: Tensor  # [B, n_lights, P]
+    dwell: Tensor  # [B, n_stops, P]
+    hold: Tensor  # [B, n_stops]
 
 
 @dataclass(frozen=True)
@@ -145,6 +174,8 @@ class ForwardModel:
         p = params.constrained()
         w = p["move_probs"][self.segment]  # [n_cells, k]
         p["move_weights"] = torch.cat([w[:-1], self._end_row[None]], 0)
+        # Queue entry per cell; none at the (absorbing) end cell.
+        p["queue_cell"] = torch.cat([p["queue_entry"][self.segment[:-1]], torch.zeros(1, dtype=self.dtype, device=self.device)])
         p["light_entry"] = p["p_red"][:, None] * p["light_pi"]  # [n_lights, P]
         p["dwell_entry"] = p["p_stop"][:, None] * p["dwell_pi"]
         return p
@@ -167,13 +198,13 @@ class ForwardModel:
         observed_steps = set(np.flatnonzero(batch.mask.any(0)).tolist())
 
         # Step 0: the prior of `ReferenceChain.initial`, times the first observation.
-        move, light, dwell, hold = self._initial(p, sched)
-        move, light, dwell, hold, _ = self._observe(p, move, light, dwell, hold, y[:, 0], mask[:, 0])
+        state = self._initial(p, sched)
+        state, _ = self._observe(p, state, y[:, 0], mask[:, 0])
         total = torch.zeros(y.shape[0], dtype=dtype, device=dev)
         for n in range(1, n_steps + 1):
-            move, light, dwell, hold = self._step(p, move, light, dwell, hold, n, sched)
+            state = self._step(p, state, n, sched)
             if n in observed_steps:
-                move, light, dwell, hold, log_c = self._observe(p, move, light, dwell, hold, y[:, n], mask[:, n])
+                state, log_c = self._observe(p, state, y[:, n], mask[:, n])
                 total = total + log_c
         return total
 
@@ -191,33 +222,33 @@ class ForwardModel:
 
         # Filter, keeping the state of each trip at each of its observations.
         origins: list[tuple[Tensor, int]] = []
-        saved: list[tuple[Tensor, Tensor, Tensor, Tensor]] = []
-        move, light, dwell, hold = self._initial(p, sched)
+        saved: list[State] = []
+        state = self._initial(p, sched)
         for n in range(y.shape[1]):
             if n:
-                move, light, dwell, hold = self._step(p, move, light, dwell, hold, n, sched)
+                state = self._step(p, state, n, sched)
             if batch.mask[:, n].any():
-                move, light, dwell, hold, _ = self._observe(p, move, light, dwell, hold, y[:, n], mask[:, n])
+                state, _ = self._observe(p, state, y[:, n], mask[:, n])
                 rows = torch.nonzero(mask[:, n]).reshape(-1)
                 origins.append((rows, n))
-                saved.append((move[rows], light[rows], dwell[rows], hold[rows]))
+                saved.append(State(*(part[rows] for part in state)))
 
         # Roll every saved state forward with no observations, all at once.
         trip = torch.cat([rows for rows, _ in origins])
         start = torch.cat([torch.full((len(rows),), n, dtype=torch.long, device=dev) for rows, n in origins])
-        move, light, dwell, hold = (torch.cat([s[i] for s in saved]) for i in range(4))
+        state = State(*(torch.cat([s[i] for s in saved]) for i in range(len(State._fields))))
         row_sched = sched[trip]
         out = torch.zeros(len(trip), len(horizons), self.n_cells, dtype=dtype, device=dev)
         k = 0
         for h in range(horizons[-1] + 1):
             if h:
-                move, light, dwell, hold = self._step(p, move, light, dwell, hold, (start + h)[:, None], row_sched)
+                state = self._step(p, state, (start + h)[:, None], row_sched)
             if h == horizons[k]:
-                out[:, k] = self._positions(move, light, dwell, hold)
+                out[:, k] = self._positions(state)
                 k += 1
         return Forecast(trip.cpu().numpy(), start.cpu().numpy(), np.array(horizons), out.cpu().numpy())
 
-    def _initial(self, p: dict[str, Tensor], sched: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    def _initial(self, p: dict[str, Tensor], sched: Tensor) -> "State":
         """The prior of `ReferenceChain.initial` (unnormalised)."""
         dtype, dev = self.dtype, self.device
         b, n_phases = sched.shape[0], p["light_pi"].shape[-1]
@@ -228,21 +259,23 @@ class ForwardModel:
         hold = early.to(dtype)
         light = torch.zeros(b, len(self.light_cells), n_phases, dtype=dtype, device=dev)
         dwell = torch.zeros(b, len(self.stop_cells), n_phases, dtype=dtype, device=dev)
-        return move, light, dwell, hold
+        return State(move, torch.zeros_like(move), light, dwell, hold)
 
-    def _step(
-        self, p: dict[str, Tensor], move: Tensor, light: Tensor, dwell: Tensor, hold: Tensor,
-        n: int | Tensor, sched: Tensor,
-    ) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    def _step(self, p: dict[str, Tensor], state: "State", n: int | Tensor, sched: Tensor) -> "State":
         """One 1 s transition to step `n` (an int, or `[B, 1]` per trip)."""
+        move, queue, light, dwell, hold = state
         dtype, dev = self.dtype, self.device
         b, n_lights, n_stops = move.shape[0], light.shape[1], dwell.shape[1]
         w, light_entry, dwell_entry = p["move_weights"], p["light_entry"], p["dwell_entry"]
         lq, dq = p["light_q"][:, None], p["dwell_q"][:, None]
         zeros_phase = torch.zeros(b, 1, dtype=dtype, device=dev)
 
-        # Moving: scatter each cell's mass by advance.
-        flow = (move[:, :, None] * w[None]).reshape(b, -1)
+        # Queueing: moving buses enter with `queue_cell`, queued ones leave with
+        # `queue_exit` and advance. Then scatter each cell's advancing mass.
+        a, r = p["queue_cell"], p["queue_exit"]
+        advancing = move * (1 - a) + queue * r
+        new_queue = move * a + queue * (1 - r)
+        flow = (advancing[:, :, None] * w[None]).reshape(b, -1)
         new_move = torch.zeros(b, self.n_cells, dtype=dtype, device=dev).index_add(
             1, self.move_dest, flow[:, self.move_pos])
         arrivals = torch.zeros(b, self.n_elements, dtype=dtype, device=dev).index_add(
@@ -263,29 +296,31 @@ class ForwardModel:
         early = n < sched
         hold = torch.where(early, done, torch.zeros_like(done))
         new_move = new_move.index_add(1, self.stop_cells, torch.where(early, torch.zeros_like(done), done))
-        return new_move, new_light, new_dwell, hold
+        return State(new_move, new_queue, new_light, new_dwell, hold)
 
-    def _positions(self, move: Tensor, light: Tensor, dwell: Tensor, hold: Tensor) -> Tensor:
+    def _positions(self, state: "State") -> Tensor:
         """The distribution over cells, `[B, n_cells]`, whatever the bus is doing there."""
-        pos = move.index_add(1, self.light_cells, light.sum(-1))
+        move, queue, light, dwell, hold = state
+        pos = (move + queue).index_add(1, self.light_cells, light.sum(-1))
         return pos.index_add(1, self.stop_cells, dwell.sum(-1) + hold)
 
-    def _observe(
-        self, p: dict[str, Tensor], move: Tensor, light: Tensor, dwell: Tensor, hold: Tensor, y: Tensor, mask: Tensor,
-    ) -> tuple[Tensor, Tensor, Tensor, Tensor, Tensor]:
+    def _observe(self, p: dict[str, Tensor], state: "State", y: Tensor, mask: Tensor) -> tuple["State", Tensor]:
         """Weight by the observation where `mask`, normalise; returns the log normalisers (0 where unobserved)."""
+        move, queue, light, dwell, hold = state
         y = torch.where(mask, y, torch.zeros_like(y))
         one = torch.ones((), dtype=self.dtype, device=self.device)
 
         def lik(centers: Tensor) -> Tensor:
             return torch.where(mask[:, None], self._obs(p, y, centers), one)
 
-        move = move * lik(self.centers)
+        cell_lik = lik(self.centers)
+        move, queue = move * cell_lik, queue * cell_lik
         light = light * lik(self.light_centers)[:, :, None]
         stop_lik = lik(self.stop_centers)
         dwell = dwell * stop_lik[:, :, None]
         hold = hold * stop_lik
-        c = move.sum(1) + light.sum((1, 2)) + dwell.sum((1, 2)) + hold.sum(1)
+        c = move.sum(1) + queue.sum(1) + light.sum((1, 2)) + dwell.sum((1, 2)) + hold.sum(1)
         c = torch.where(mask, c, one)
         inv = (1 / c)[:, None]
-        return move * inv, light * inv[:, :, None], dwell * inv[:, :, None], hold * inv, torch.log(c)
+        state = State(move * inv, queue * inv, light * inv[:, :, None], dwell * inv[:, :, None], hold * inv)
+        return state, torch.log(c)

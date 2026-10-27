@@ -97,14 +97,17 @@ def by_layout(
     return list(groups.values())
 
 
-def observed_segment_speeds(layout: Layout, trips: Sequence[TripObservations], prior_s: float = 30.0) -> np.ndarray:
+def observed_segment_speeds(
+    layout: Layout, trips: Sequence[TripObservations], prior_s: float = 30.0, min_speed_ftps: float = 0.0,
+) -> np.ndarray:
     """Each segment's mean speed (ft/s) from the pings, for starting values.
 
     Between consecutive pings the bus is taken to move at a constant speed
     (distances made non-decreasing first), and each segment gets the distance
     and time spent on it. Intervals in which the bus moved less than a cell
     (dwells, reds, holds, layovers) are left out, since the model has states
-    for those; the rest still include parts of some waits. Each segment is
+    for those, as are intervals slower than `min_speed_ftps` (to estimate
+    speeds while moving freely); the rest still include parts of some waits. Each segment is
     shrunk towards the route's speed by `prior_s` seconds' worth of it, which
     also covers segments no interval crosses."""
     n, cell = layout.n_cells, layout.cell_ft
@@ -114,7 +117,7 @@ def observed_segment_speeds(layout: Layout, trips: Sequence[TripObservations], p
         y = np.maximum.accumulate(np.clip(trip.dist_ft, 0.0, n * cell))
         for t0, t1, y0, y1 in zip(trip.steps[:-1], trip.steps[1:], y[:-1], y[1:]):
             moved = y1 - y0
-            if moved < cell:
+            if moved < cell or moved < min_speed_ftps * (t1 - t0):
                 continue
             c0, c1 = int(y0 // cell), min(int(y1 // cell), n - 1)
             overlap = np.minimum(edges[c0 + 1:c1 + 2], y1) - np.maximum(edges[c0:c1 + 1], y0)
@@ -129,9 +132,12 @@ def observed_segment_speeds(layout: Layout, trips: Sequence[TripObservations], p
 
 def starting_params(
     layout: Layout, trips: Sequence[TripObservations], n_phases: int = N_PHASES, p_halt: float = 0.1,
+    min_speed_mph: float = 0.0, queue: bool = False,
 ) -> ModelParams:
     """`default_params` with each segment's movement set to its observed mean
-    speed (`observed_segment_speeds`, at least 1 mph)."""
-    speeds_mph = np.maximum(observed_segment_speeds(layout, trips) / FTPS_PER_MPH, 1.0)
-    move = np.stack([advance_probs(float(v), layout, p_halt) for v in speeds_mph])
-    return replace(default_params(layout, n_phases), move_probs=move)
+    speed (`observed_segment_speeds`, at least 1 mph), and with `queue` a
+    queued state (entered 2% of moving steps, left after 10 s on average)."""
+    speeds = observed_segment_speeds(layout, trips, min_speed_ftps=min_speed_mph * FTPS_PER_MPH)
+    move = np.stack([advance_probs(float(v), layout, p_halt) for v in np.maximum(speeds / FTPS_PER_MPH, 1.0)])
+    params = replace(default_params(layout, n_phases), move_probs=move)
+    return replace(params, queue_entry=np.full(layout.n_segments, 0.02), queue_exit=0.1) if queue else params

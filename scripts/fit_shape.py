@@ -91,6 +91,9 @@ def summarise(name: str, params: ModelParams, model: ForwardModel) -> None:
     speeds = segment_speeds_mph(params, layout)
     print(f"{name}: noise σ {params.sigma_ft:.1f} ft, outliers {params.outlier:.2%}; segment speed (mph) median "
           f"{np.median(speeds):.1f}, range {speeds.min():.1f}–{speeds.max():.1f}")
+    if params.queue_entry is not None:
+        print(f"  queue: entered on {np.median(params.queue_entry):.1%} of moving steps (median over segments), "
+              f"mean queue {1 / params.queue_exit:.0f} s")
     if len(layout.lights):
         wait = mean_phase_duration_s(params.light_pi, params.light_q)
         print(f"  lights: P(red) median {np.median(params.p_red):.2f}, mean wait | red median {np.median(wait):.0f} s, "
@@ -112,6 +115,9 @@ def main() -> None:
     parser.add_argument("--holdout", type=float, default=0.25, help="Share of trips held out (default: 0.25)")
     parser.add_argument("--seed", type=int, default=0, help="Seed for the train / held-out split (default: 0)")
     parser.add_argument("--max-trips", type=int, help="Use at most this many training trips (default: all)")
+    parser.add_argument("--queue", action="store_true", help="Add the queued state (stopped in traffic)")
+    parser.add_argument("--start-min-mph", type=float, default=0.0,
+                        help="Start segment speeds from ping intervals at least this fast (default: 0, all)")
     parser.add_argument("--max-iter", type=int, default=100, help="L-BFGS iterations (default: 100)")
     parser.add_argument("--device", default="cpu", help="torch device, e.g. cuda:0 (default: cpu)")
     parser.add_argument("--threads", type=int, help="torch CPU threads")
@@ -157,8 +163,8 @@ def main() -> None:
           f"{len(test)} held out ({sum(len(t.steps) for t in test)})")
 
     model = ForwardModel(layout, device=args.device)
-    initial = starting_params(layout, train)
-    theta = Parameters(layout).set_from(initial).to(args.device)
+    initial = starting_params(layout, train, min_speed_mph=args.start_min_mph, queue=args.queue)
+    theta = Parameters(layout, queue=args.queue).set_from(initial).to(args.device)
     summarise("start", initial, model)
     lls = {"start": (mean_log_likelihood(model, theta, train), mean_log_likelihood(model, theta, test))}
     t0 = time.time()
@@ -177,8 +183,8 @@ def main() -> None:
     horizons = np.arange(0, args.max_horizon + 1, args.horizon_step)
     t0 = time.time()
     results = {"fitted": model_scores(model, theta, test, horizons, args.chunk),
-               "start": model_scores(model, Parameters(layout).set_from(initial).to(args.device), test, horizons,
-                                     args.chunk),
+               "start": model_scores(model, Parameters(layout, queue=args.queue).set_from(initial).to(args.device),
+                                     test, horizons, args.chunk),
                "constant speed": constant_speed_scores(test, speed, horizons, end_ft)}
     print(f"\nheld-out forecasts ({time.time() - t0:.0f} s); constant-speed baseline {speed / FTPS_PER_MPH:.1f} mph "
           f"(median over training trips)")
@@ -192,7 +198,7 @@ def main() -> None:
     if args.out is not None:
         arrays: dict[str, np.ndarray] = {}
         for prefix, params in (("start", initial), ("fitted", fitted)):
-            arrays.update({f"{prefix}_{k}": np.asarray(v) for k, v in asdict(params).items()})
+            arrays.update({f"{prefix}_{k}": np.asarray(v) for k, v in asdict(params).items() if v is not None})
         for prefix, part in (("train", train), ("test", test)):
             arrays[f"{prefix}_trip_id"] = np.array([t.trip_id or "" for t in part])
             arrays[f"{prefix}_service_date"] = np.array([t.service_date or "" for t in part])

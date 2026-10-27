@@ -265,3 +265,40 @@ def test_ping_targets() -> None:
     assert lags[1].tolist() == [0, 37, 60, 120] and truth[1].tolist() == [200.0, 470.0, end_ft, end_ft]
     # A trip that didn't reach the end isn't scored after its last ping.
     assert scored[2].tolist() == [True, True, False, False]
+
+
+def queued_params(layout: Layout, seed: int):
+    from dataclasses import replace
+
+    params = default_params(layout, n_phases=3, seed=seed)
+    entry = np.random.default_rng(seed).uniform(0.05, 0.3, layout.n_segments)
+    return replace(params, queue_entry=entry, queue_exit=0.2)
+
+
+def test_forward_matches_reference_with_queue() -> None:
+    torch = pytest.importorskip("torch")
+    from aaata_gtfs.model.forward import ForwardModel, Parameters
+
+    layout = tiny_layout()
+    params = queued_params(layout, 4)
+    chain = ReferenceChain(layout, params)
+    trips = simulate_trips(chain, 4, np.random.default_rng(6), cadence=(3, 8), first_hold_s=(0, 19),
+                           max_steps=400, linger=20)
+    assert any(s.kind == "queue" for s in chain.simulate(200, [5, NO_HOLD], np.random.default_rng(0)))
+    expected = [chain.log_likelihood(t.steps, t.dist_ft, t.sched_steps) for t in trips]
+    theta = Parameters(layout, n_phases=3, queue=True).set_from(params)
+    got = ForwardModel(layout).log_likelihood(theta, make_batch(trips))
+    np.testing.assert_allclose(got.detach().numpy(), expected, rtol=1e-9)
+    got.sum().backward()
+    assert theta.queue_logit.grad is not None and torch.isfinite(theta.queue_logit.grad).all()
+    assert theta.to_params().queue_entry == pytest.approx(params.queue_entry)
+
+    # Without a queue, the queued parameters' model is the plain one.
+    plain = default_params(layout, n_phases=3, seed=4)
+    a = ForwardModel(layout).log_likelihood(Parameters(layout, n_phases=3).set_from(plain), make_batch(trips))
+    from dataclasses import replace
+    zero = replace(plain, queue_entry=np.full(layout.n_segments, 1e-12), queue_exit=0.5)
+    b = ForwardModel(layout).log_likelihood(Parameters(layout, n_phases=3, queue=True).set_from(zero),
+                                            make_batch(trips))
+    # (`set_from` clips probabilities at 1e-9, so the queue isn't quite empty.)
+    np.testing.assert_allclose(a.detach().numpy(), b.detach().numpy(), rtol=1e-6)

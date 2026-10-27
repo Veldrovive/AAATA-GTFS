@@ -6,6 +6,12 @@ One step is one second. The latent state is one of:
   cells (`j = 0 … max_advance`) with probabilities that depend on the road
   segment it's on, but never past the next element: a move that would cross
   one stops at its cell, as an *arrival*. The end cell is absorbing.
+- `State("queue", c)`: stopped in traffic in cell `c` (optional). Each step a
+  moving bus enters the queue with probability `queue_entry` (per segment)
+  instead of advancing; a queued bus leaves with probability `queue_exit` and
+  then advances as a moving bus would, else stays. Queue times are geometric,
+  so stops away from elements can last, unlike the moving state's independent
+  `j = 0` steps. Without `queue_entry` the queue is never entered.
 - `State("light", i, k)`: waiting at red light `i`, in phase `k` of its wait.
 - `State("dwell", j, k)`: dwelling at stop `j`, in phase `k`.
 - `State("hold", j)`: held at timepoint stop `j` until its scheduled departure.
@@ -70,10 +76,15 @@ class ModelParams:
     dwell_q: np.ndarray  # [n_stops]
     sigma_ft: float
     outlier: float
+    queue_entry: np.ndarray | None = None  # [n_segments]; None: no queued state
+    queue_exit: float = 1.0
 
     @property
     def n_phases(self) -> int:
         return self.light_pi.shape[1]
+
+    def entry_by_segment(self) -> np.ndarray:
+        return np.zeros(len(self.move_probs)) if self.queue_entry is None else self.queue_entry
 
 
 def advance_probs(speed_mph: float, layout: Layout, p_halt: float) -> np.ndarray:
@@ -128,6 +139,7 @@ class ReferenceChain:
         self.dest, self.arrival = layout.moves()
         self.states: list[State] = (
             [State("move", c) for c in range(layout.n_cells)]
+            + [State("queue", c) for c in range(layout.n_cells)]
             + [State("light", i, k) for i in range(len(self.light_cells)) for k in range(self.P)]
             + [State("dwell", j, k) for j in range(len(self.stop_cells)) for k in range(self.P)]
             + [State("hold", j) for j in range(len(self.stop_cells))]
@@ -135,7 +147,7 @@ class ReferenceChain:
         self.index = {s: n for n, s in enumerate(self.states)}
 
     def cell(self, state: State) -> int:
-        if state.kind == "move":
+        if state.kind in ("move", "queue"):
             return state.index
         if state.kind == "light":
             return self.light_cells[state.index]
@@ -154,19 +166,14 @@ class ReferenceChain:
             c = state.index
             if c == self.layout.end_cell:
                 return [(state, 1.0)]
-            probs = p.move_probs[self.segment[c]]
-            for j, pj in enumerate(probs):
-                d, e = int(self.dest[c, j]), int(self.arrival[c, j])
-                if e < 0:
-                    out.append((State("move", d), pj))
-                elif d in self.light_index:
-                    i = self.light_index[d]
-                    out.append((State("move", d), pj * (1 - p.p_red[i])))
-                    out += [(State("light", i, k), pj * p.p_red[i] * p.light_pi[i, k]) for k in range(self.P)]
-                else:
-                    js = self.stop_index[d]
-                    out.append((self._leave_stop(js, step, sched_steps), pj * (1 - p.p_stop[js])))
-                    out += [(State("dwell", js, k), pj * p.p_stop[js] * p.dwell_pi[js, k]) for k in range(self.P)]
+            a = float(p.entry_by_segment()[self.segment[c]])
+            if a > 0:
+                out.append((State("queue", c), a))
+            out += self._advance(c, step, sched_steps, 1 - a)
+        elif kind == "queue":
+            c, r = state.index, p.queue_exit
+            out.append((state, 1 - r))
+            out += self._advance(c, step, sched_steps, r)
         elif kind == "light":
             i, k = state.index, state.phase
             q = p.light_q[i]
@@ -184,6 +191,24 @@ class ReferenceChain:
         for s, prob in out:
             merged[s] = merged.get(s, 0.0) + float(prob)
         return list(merged.items())
+
+    def _advance(self, c: int, step: int, sched_steps: Ints, weight: float) -> list[tuple[State, float]]:
+        """Where a bus advancing from cell `c` goes, with probabilities times `weight`."""
+        p = self.params
+        out: list[tuple[State, float]] = []
+        for j, pj in enumerate(p.move_probs[self.segment[c]] * weight):
+            d, e = int(self.dest[c, j]), int(self.arrival[c, j])
+            if e < 0:
+                out.append((State("move", d), pj))
+            elif d in self.light_index:
+                i = self.light_index[d]
+                out.append((State("move", d), pj * (1 - p.p_red[i])))
+                out += [(State("light", i, k), pj * p.p_red[i] * p.light_pi[i, k]) for k in range(self.P)]
+            else:
+                js = self.stop_index[d]
+                out.append((self._leave_stop(js, step, sched_steps), pj * (1 - p.p_stop[js])))
+                out += [(State("dwell", js, k), pj * p.p_stop[js] * p.dwell_pi[js, k]) for k in range(self.P)]
+        return out
 
     def initial(self, sched_steps: Ints) -> np.ndarray:
         """The prior over states at step 0: every cell equally likely, free to
