@@ -9,6 +9,11 @@ anything) comes next.
 
 ## Why: what the discrete model gets wrong
 
+(Real-data evidence, 2026-10-27, in [real-data-fits.md](real-data-fits.md): with a queued
+state the discrete fits still collapse many segments onto whole-cell steady speeds,
+successive 30 s speed residuals correlate at only 0.12, and the queued mode is the
+biggest single improvement; timepoint holds need to be probabilistic.)
+
 In the current model (`model/chain.py`, `model/forward.py`) the bus advances
 `j ∈ {0 … 3}` whole 25 ft cells each 1 s step, drawn independently from a categorical
 distribution per segment.

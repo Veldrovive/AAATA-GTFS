@@ -213,8 +213,10 @@ discussed.
 4. ✅ Forward pass in PyTorch; checked against the dense reference likelihood on a tiny
    route and against simulated data.
 5. Fit one route, no covariates; compare simulated and observed distributions (time
-   between pings, dwell lengths, time stopped at lights). The fitting code and a smoke
-   test exist (`scripts/fit_shape.py`); a real fit waits for a few weeks of data.
+   between pings, dwell lengths, time stopped at lights). First fits on one day of data
+   (2026-10-27): [real-data-fits.md](real-data-fits.md). The original chain can't follow
+   real buses without ~200 ft of fake noise; an optional queued state, probabilistic
+   timepoint holds and trimming terminal layovers fix most of it (to be reviewed).
 6. Covariates and regularisation; then the deferred items if the residuals call for them.
 7. Arrival prediction: condition the forward pass on the observations so far and roll
    forward; evaluate on held-out days against the agency baseline.
