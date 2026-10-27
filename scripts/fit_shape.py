@@ -30,7 +30,7 @@ from aaata_gtfs.model.chain import FTPS_PER_MPH, NO_HOLD, ModelParams
 from aaata_gtfs.model.data import TripObservations, by_layout, make_batch, starting_params, trim_terminal_waits
 from aaata_gtfs.model.fit import fit_lbfgs, mean_log_likelihood
 from aaata_gtfs.model.forward import ForwardModel, Parameters
-from aaata_gtfs.model.layout import MAX_ADVANCE
+from aaata_gtfs.model.layout import CELL_FT, MAX_ADVANCE
 from aaata_gtfs.model.simulate import (
     HorizonScore, combine_scores, mean_phase_duration_s, ping_targets, score_forecasts, segment_speeds_mph,
 )
@@ -133,6 +133,7 @@ def main() -> None:
     parser.add_argument("--holdout", type=float, default=0.25, help="Share of trips held out (default: 0.25)")
     parser.add_argument("--seed", type=int, default=0, help="Seed for the train / held-out split (default: 0)")
     parser.add_argument("--max-trips", type=int, help="Use at most this many training trips (default: all)")
+    parser.add_argument("--cell-ft", type=float, default=CELL_FT, help=f"Cell length, ft (default: {CELL_FT:g})")
     parser.add_argument("--max-advance", type=int, default=MAX_ADVANCE,
                         help=f"Most cells advanced per second (default: {MAX_ADVANCE})")
     parser.add_argument("--queue", action="store_true", help="Add the queued state (stopped in traffic)")
@@ -174,7 +175,7 @@ def main() -> None:
     static = StaticGtfs(session)
     resolver = GeometryResolver(session, static, args.data_path)
     trajectories = reconstruct_from_db(session, resolver, start, end).trajectories
-    groups = by_layout(trajectories, load_signals(blob), static, max_advance=args.max_advance)
+    groups = by_layout(trajectories, load_signals(blob), static, cell_ft=args.cell_ft, max_advance=args.max_advance)
     if args.shape_id is not None:
         groups = [g for g in groups if g[0].key.endswith(f":{args.shape_id}")]
     if not groups:
