@@ -54,6 +54,39 @@ def trip_observations(trajectory: Trajectory, layout: Layout, static: StaticGtfs
     )
 
 
+
+def trim_terminal_waits(trips: Sequence[TripObservations], still_ft: float = 25.0) -> list[TripObservations]:
+    """A filtering stage: each trip without the stationary pings before it
+    first moves (keeping the last, so it starts at departure) and after it
+    comes to rest at the end of its pings (keeping the first). Layovers at the
+    terminals often run past the scheduled departure, which the model can only
+    explain as a long queue, and that misleads the queue's mean duration
+    elsewhere. Trips left with fewer than two pings are dropped.
+    """
+    out = []
+    for t in trips:
+        n = len(t.steps)
+        first = 0
+        while first + 1 < n and abs(t.dist_ft[first + 1] - t.dist_ft[0]) < still_ft:
+            first += 1
+        last = n - 1
+        while last - 1 > first and abs(t.dist_ft[last - 1] - t.dist_ft[-1]) < still_ft:
+            last -= 1
+        if last - first < 1:
+            continue
+        offset = int(t.steps[first])
+        sched = np.where(t.sched_steps == NO_HOLD, NO_HOLD, t.sched_steps - offset)
+        out.append(replace(
+            t,
+            steps=t.steps[first:last + 1] - offset,
+            dist_ft=t.dist_ft[first:last + 1],
+            sched_steps=np.where(sched < 0, NO_HOLD, sched),  # a hold already over is none
+            start_ts=t.start_ts + offset,
+            true_dist_ft=None if t.true_dist_ft is None else t.true_dist_ft[offset:],
+        ))
+    return out
+
+
 @dataclass(frozen=True)
 class ObservationBatch:
     """Trips on one layout, padded to a common number of steps."""

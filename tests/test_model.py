@@ -351,3 +351,16 @@ def test_crawl_forward_matches_reference() -> None:
     got.sum().backward()
     assert theta.crawl_logits.grad is not None and theta.crawl_logits.grad.abs().sum() > 0
     assert theta.to_params().crawl_probs == pytest.approx([0.5, 0.3, 0.2])
+
+
+def test_trim_terminal_waits() -> None:
+    from aaata_gtfs.model.data import trim_terminal_waits
+
+    trip = TripObservations(np.array([0, 30, 60, 90, 120, 150, 180]), np.array([0.0, 5.0, 10.0, 400.0, 900.0, 910.0, 905.0]),
+                            np.array([45, 200, NO_HOLD]), start_ts=1000)
+    (trimmed,) = trim_terminal_waits([trip])
+    # Starts at the last ping before it moves (step 60) and ends at the first at rest (step 120).
+    assert trimmed.steps.tolist() == [0, 30, 60] and trimmed.dist_ft.tolist() == [10.0, 400.0, 900.0]
+    assert trimmed.start_ts == 1060 and trimmed.sched_steps.tolist() == [NO_HOLD, 140, NO_HOLD]
+    still = TripObservations(np.array([0, 30, 60]), np.array([0.0, 1.0, 2.0]), np.array([NO_HOLD]))
+    assert trim_terminal_waits([still]) == []

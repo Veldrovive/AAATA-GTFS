@@ -16,9 +16,10 @@ import argparse
 import logging
 import sys
 import time
-from dataclasses import asdict
+from dataclasses import asdict, fields, replace
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
@@ -26,7 +27,7 @@ import torch
 from aaata_gtfs import db
 from aaata_gtfs.config import DATA_PATH, LOCAL_TZ, db_path
 from aaata_gtfs.model.chain import FTPS_PER_MPH, ModelParams
-from aaata_gtfs.model.data import TripObservations, by_layout, make_batch, starting_params
+from aaata_gtfs.model.data import TripObservations, by_layout, make_batch, starting_params, trim_terminal_waits
 from aaata_gtfs.model.fit import fit_lbfgs, mean_log_likelihood
 from aaata_gtfs.model.forward import ForwardModel, Parameters
 from aaata_gtfs.model.layout import MAX_ADVANCE
@@ -87,6 +88,12 @@ def constant_speed_scores(trips: list[TripObservations], speed_ftps: float, hori
     return out
 
 
+def load_params(path: Path, prefix: str = "fitted") -> dict[str, Any]:
+    """The `ModelParams` fields saved in an `--out` file (those present)."""
+    f = np.load(path)
+    return {field.name: f[f"{prefix}_{field.name}"] for field in fields(ModelParams) if f"{prefix}_{field.name}" in f}
+
+
 def summarise(name: str, params: ModelParams, model: ForwardModel) -> None:
     layout = model.layout
     speeds = segment_speeds_mph(params, layout)
@@ -139,6 +146,10 @@ def main() -> None:
     parser.add_argument("--horizon-step", type=int, default=60, help="Between forecast horizons, s (default: 60)")
     parser.add_argument("--chunk", type=int, default=2, help="Held-out trips forecast at once (default: 2)")
     parser.add_argument("--out", type=Path, help="Save the starting and fitted parameters and the split (.npz)")
+    parser.add_argument("--trim-terminals", action="store_true",
+                        help="Drop stationary pings before departure and after coming to rest (model.data.trim_terminal_waits)")
+    parser.add_argument("--init", type=Path,
+                        help="Start from a saved fit (--out file of the same shape); new parameters start as usual")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     if args.threads:
@@ -165,6 +176,8 @@ def main() -> None:
     if not groups:
         sys.exit("no trajectories for that shape")
     layout, trips = max(groups, key=lambda g: len(g[1]))
+    if args.trim_terminals:
+        trips = trim_terminal_waits(trips)
     order = np.random.default_rng(args.seed).permutation(len(trips))
     n_test = round(args.holdout * len(trips))
     test = [trips[i] for i in order[:n_test]]
@@ -179,6 +192,16 @@ def main() -> None:
     model = ForwardModel(layout, device=args.device)
     initial = starting_params(layout, train, min_speed_mph=args.start_min_mph, queue=args.queue,
                               light_queue_ft=args.light_queue_ft, crawl=args.crawl)
+    if args.init is not None:
+        saved = load_params(args.init)
+        floats = {"sigma_ft", "outlier", "queue_exit", "light_queue_exit", "light_queue_ft"}
+        saved = {k: float(v) if k in floats else v for k, v in saved.items()}
+        # Keep the new model's structure: only take what it has.
+        keep: dict[str, Any] = {k: v for k, v in saved.items() if getattr(initial, k) is not None and k != "light_queue_ft"}
+        if saved.get("light_queue_ft", 0.0) != initial.light_queue_ft:
+            keep = {k: v for k, v in keep.items() if not k.startswith("light_queue")}
+        initial = replace(initial, **keep)
+        print(f"starting from {args.init}: {', '.join(sorted(keep))}")
 
     def parameters(params: ModelParams) -> Parameters:
         theta = Parameters(layout, queue=args.queue, light_queue_ft=args.light_queue_ft, crawl=args.crawl)
