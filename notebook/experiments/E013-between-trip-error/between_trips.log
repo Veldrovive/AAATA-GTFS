@@ -1,0 +1,20 @@
+
+E009 shp-4-06-best
+   300 s: n  1082, mean |err|   1133 ft; between-trip share of variance 18.7%; oracle (per-trip mean removed)   1094 ft (-3%) | expected-time forecast, n 912: plain   1081 ft, paced   1118 ft (+3%); model median on these   1038 ft
+   600 s: n   952, mean |err|   1659 ft; between-trip share of variance 35.6%; oracle (per-trip mean removed)   1498 ft (-10%) | expected-time forecast, n 782: plain   1605 ft, paced   1764 ft (+10%); model median on these   1573 ft
+   900 s: n   760, mean |err|   2152 ft; between-trip share of variance 54.7%; oracle (per-trip mean removed)   1613 ft (-25%) | expected-time forecast, n 601: plain   2305 ft, paced   2608 ft (+13%); model median on these   2239 ft
+
+E009 shp-4-55-best
+   300 s: n  1230, mean |err|   1096 ft; between-trip share of variance 23.0%; oracle (per-trip mean removed)    966 ft (-12%) | expected-time forecast, n 1051: plain   1425 ft, paced   1499 ft (+5%); model median on these   1173 ft
+   600 s: n  1071, mean |err|   1807 ft; between-trip share of variance 47.4%; oracle (per-trip mean removed)   1296 ft (-28%) | expected-time forecast, n 890: plain   2338 ft, paced   2491 ft (+7%); model median on these   1825 ft
+   900 s: n   897, mean |err|   2367 ft; between-trip share of variance 64.8%; oracle (per-trip mean removed)   1315 ft (-44%) | expected-time forecast, n 714: plain   3194 ft, paced   3147 ft (-1%); model median on these   2211 ft
+
+E010 shp-4-06-segments-queue
+   300 s: n  1082, mean |err|   1199 ft; between-trip share of variance 17.1%; oracle (per-trip mean removed)   1151 ft (-4%) | expected-time forecast, n 912: plain   1107 ft, paced   1156 ft (+4%); model median on these   1101 ft
+   600 s: n   952, mean |err|   1721 ft; between-trip share of variance 34.0%; oracle (per-trip mean removed)   1555 ft (-10%) | expected-time forecast, n 782: plain   1628 ft, paced   1853 ft (+14%); model median on these   1629 ft
+   900 s: n   760, mean |err|   2214 ft; between-trip share of variance 53.1%; oracle (per-trip mean removed)   1674 ft (-24%) | expected-time forecast, n 601: plain   2311 ft, paced   2669 ft (+15%); model median on these   2315 ft
+
+E010 shp-4-55-segments-queue
+   300 s: n  1230, mean |err|   1310 ft; between-trip share of variance 19.6%; oracle (per-trip mean removed)   1216 ft (-7%) | expected-time forecast, n 1051: plain   1457 ft, paced   1510 ft (+4%); model median on these   1421 ft
+   600 s: n  1071, mean |err|   2277 ft; between-trip share of variance 40.7%; oracle (per-trip mean removed)   1833 ft (-19%) | expected-time forecast, n 890: plain   2406 ft, paced   2530 ft (+5%); model median on these   2380 ft
+   900 s: n   897, mean |err|   3164 ft; between-trip share of variance 57.7%; oracle (per-trip mean removed)   2071 ft (-35%) | expected-time forecast, n 714: plain   3178 ft, paced   3154 ft (-1%); model median on these   3160 ft

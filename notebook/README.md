@@ -80,9 +80,13 @@ every experiment.
    models on both. Which element kind carries that gain is open.
 9. **Without a queue, the segment speeds learned aren't physical**: all-or-nothing
    segments at top speed or near standstill (E010 A, and E001's collapsed segments).
-10. **Forecasts from early in a trip lag the buses** (−700 ft at 600 s on `shp-4-55`
-    when a timepoint is still ahead), with or without holds in the model (E010). Cause
-    unknown.
+10. **Long-horizon forecast error is mostly traffic that varies with time of day,
+    mid-route** (E012): crossing times double in the rush hour, in opposite directions
+    on the two shapes, and no model knows the time. The "lag from early origins" of
+    E010 was this, not holds; mid-route timepoints rarely bind (buses are late).
+11. **A trip's recent pace doesn't predict its next 10 minutes** (E013: using it makes
+    forecasts worse). Between-trip differences are a third to a half of the error
+    variance at 10 min. The candidate fix is exogenous: time of day per segment.
 
 ## Experiments
 
@@ -103,4 +107,4 @@ Held-out log-likelihood is per observation (higher is better); CRPS in ft at 60 
 | [E010](experiments/E010-segments-only/README.md) | 10-27 | A segments-only baseline: what do stops, lights and holds add? | Segments only: −7.46 / −7.58, σ ~200 ft, implausible speeds. Segments + queue: −6.762 / −6.929, the same as E009, but CRPS at 600 s 1,376 / 1,110 vs E009's 1,130 / 1,065 | done |
 | [E011](experiments/E011-element-ablation/README.md) | 10-27 | Which of stops, holds and lights gives E009's long-horizon gain over segments + queue? Is the gap real? | | planned |
 | [E012](experiments/E012-forecast-breakdown/README.md) | 10-27 | Where along the route do forecasts go wrong, and where does B lose to E009? | Mid-route (25–50% origins: CRPS 1,600–2,900 ft at 600 s). Rush-hour traffic doubles crossing times there, in opposite directions on the two shapes; no model knows the time | done |
-| [E013](experiments/E013-between-trip-error/README.md) | 10-27 | How much of the long-horizon error is between trips; is a trip's pace so far informative? | | planned |
+| [E013](experiments/E013-between-trip-error/README.md) | 10-27 | How much of the long-horizon error is between trips; is a trip's pace so far informative? | Between trips: 34–47% of error variance at 600 s, 53–65% at 900 s. Recent pace makes forecasts worse (+3 to +15%): not the fix; time of day is the candidate | done |
