@@ -13,7 +13,7 @@ The trip's last stop isn't an element: arriving at the end cell ends the trip.
 
 import logging
 import math
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -81,11 +81,16 @@ class Layout:
         cells = np.array([e.cell for e in self.elements] + list(self.boundaries), dtype=int)
         return np.searchsorted(np.sort(cells), np.arange(self.n_cells), side="right")
 
+    def keep_elements(self, kinds: Collection[str]) -> "Layout":
+        """The same segments with only the elements of these kinds ("stop",
+        "light"): each other element's cell becomes a plain boundary."""
+        dropped = [e.cell for e in self.elements if e.kind not in kinds]
+        return replace(self, elements=tuple(e for e in self.elements if e.kind in kinds),
+                       boundaries=tuple(sorted(dropped + list(self.boundaries))))
+
     def without_elements(self) -> "Layout":
-        """The same segments with no stops or lights: each element's cell
-        becomes a plain boundary, so a bus only ever moves (or queues)."""
-        cells = sorted([e.cell for e in self.elements] + list(self.boundaries))
-        return replace(self, elements=(), boundaries=tuple(cells))
+        """The same segments with no stops or lights, so a bus only ever moves (or queues)."""
+        return self.keep_elements(())
 
     def light_zone_of_cell(self, zone_ft: float) -> np.ndarray:
         """Each cell's light approach zone: the index (in `lights`) of the light

@@ -27,6 +27,10 @@ from aaata_gtfs.model.layout import CELL_FT, Layout
 from aaata_gtfs.model.simulate import mean_phase_duration_s
 
 
+#: `fit_shape.py --elements` values: the element kinds each keeps.
+KINDS = {"all": ("stop", "light"), "stops": ("stop",), "lights": ("light",), "none": ()}
+
+
 @dataclass(frozen=True)
 class SavedFit:
     """A `fit_shape.py --out` file."""
@@ -37,12 +41,18 @@ class SavedFit:
     #: The fit's cell size and whether it dropped stops and lights; from the
     #: file, else its command, else `None` (files saved before these were).
     cell_ft: float | None
-    segments_only: bool
+    #: The element kinds the model has, and whether its stops hold at timepoints.
+    kinds: tuple[str, ...]
+    holds: bool
     trim_terminals: bool | None
     command: str | None
     code_version: str | None
     n_train: int
     n_test: int
+
+    @property
+    def segments_only(self) -> bool:
+        return not self.kinds
 
     @property
     def max_advance(self) -> int:
@@ -82,8 +92,10 @@ def load_fit(path: Path, prefix: str = "fitted") -> SavedFit:
             params=params,
             layout_key=str(f["layout_key"]),
             cell_ft=cell_ft,
-            # A fit without stops or lights has none in its parameters.
-            segments_only=len(params.p_stop) == 0 and len(params.p_red) == 0,
+            # Else judged from the parameters: a model without stops or lights has none.
+            kinds=(KINDS[str(f["elements"])] if "elements" in f
+                   else tuple(k for k, n in (("stop", len(params.p_stop)), ("light", len(params.p_red))) if n)),
+            holds=bool(f["holds"]) if "holds" in f else len(params.p_stop) > 0,
             trim_terminals=trim,
             command=command,
             code_version=str(f["code_version"]) if "code_version" in f else None,

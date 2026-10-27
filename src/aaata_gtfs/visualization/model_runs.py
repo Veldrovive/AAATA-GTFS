@@ -68,7 +68,8 @@ class RunDrawing:
     def parts(self) -> str:
         """The model's optional parts, in words."""
         p = self.params
-        parts = ["segments only" if self.fit.segments_only else "stops + lights"]
+        kinds = self.fit.kinds
+        parts = [" + ".join(f"{k}s" for k in kinds) if kinds else "segments only"]
         if p.queue_entry is not None:
             parts.append("queue")
         if p.light_queue_entry is not None:
@@ -77,7 +78,7 @@ class RunDrawing:
             parts.append("crawl")
         if p.p_hold is not None:
             parts.append("soft holds")
-        elif not self.fit.segments_only:
+        elif self.fit.holds:
             parts.append("holds")
         if self.fit.trim_terminals:
             parts.append("trimmed")

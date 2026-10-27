@@ -1,7 +1,7 @@
 """Observations for the model: trajectories as (step, distance) series on a layout."""
 
 import math
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -97,14 +97,26 @@ def trim_terminal_waits(
     return out
 
 
+def keep_elements(
+    layout: Layout, trips: Sequence[TripObservations], kinds: Collection[str], holds: bool = True,
+) -> tuple[Layout, list[TripObservations]]:
+    """The layout with only the elements of these kinds ("stop", "light";
+    `Layout.keep_elements`: the same segments), and the trips' timepoint
+    schedules to match: none without stops, and none with `holds=False` (the
+    stops then never hold)."""
+    def sched(t: TripObservations) -> np.ndarray:
+        if "stop" not in kinds:
+            return np.zeros(0, dtype=int)
+        return t.sched_steps if holds else np.full_like(t.sched_steps, NO_HOLD)
+
+    return layout.keep_elements(kinds), [replace(t, sched_steps=sched(t)) for t in trips]
+
+
 def segments_only(
     layout: Layout, trips: Sequence[TripObservations],
 ) -> tuple[Layout, list[TripObservations]]:
-    """The layout without its stops and lights (`Layout.without_elements`:
-    the same segments), and the trips without timepoint holds, for the
-    segments-only baseline model."""
-    no_stops = np.zeros(0, dtype=int)
-    return layout.without_elements(), [replace(t, sched_steps=no_stops) for t in trips]
+    """The segments-only baseline: no stops, lights or holds (`keep_elements` of none)."""
+    return keep_elements(layout, trips, ())
 
 
 @dataclass(frozen=True)

@@ -30,7 +30,7 @@ from aaata_gtfs import db
 from aaata_gtfs.config import DATA_PATH, LOCAL_TZ, db_path
 from aaata_gtfs.model.chain import FTPS_PER_MPH, NO_HOLD, ModelParams
 from aaata_gtfs.model.data import (
-    TripObservations, by_layout, make_batch, segments_only, starting_params, trim_terminal_waits,
+    TripObservations, by_layout, keep_elements, make_batch, starting_params, trim_terminal_waits,
 )
 from aaata_gtfs.model.fit import fit_adam, fit_lbfgs, mean_log_likelihood
 from aaata_gtfs.model.forward import ForwardModel, Parameters
@@ -38,6 +38,7 @@ from aaata_gtfs.model.layout import CELL_FT, MAX_ADVANCE
 from aaata_gtfs.model.simulate import (
     HorizonScore, combine_scores, mean_phase_duration_s, ping_targets, score_forecasts, segment_speeds_mph,
 )
+from aaata_gtfs.model.summary import KINDS as ELEMENT_CHOICES
 from aaata_gtfs.osm import latest_signals_blob, load_signals
 from aaata_gtfs.queries import data_time_range
 from aaata_gtfs.shapes import GeometryResolver
@@ -149,12 +150,17 @@ def main() -> None:
     parser.add_argument("--shape-id", help="GTFS shape id (default: the one with the most trajectories)")
     parser.add_argument("--holdout", type=float, default=0.25, help="Share of trips held out (default: 0.25)")
     parser.add_argument("--seed", type=int, default=0, help="Seed for the train / held-out split (default: 0)")
+    parser.add_argument("--fit-seed", type=int,
+                        help="Seed for the Adam minibatches (default: --seed), to rerun a fit on the same split")
     parser.add_argument("--max-trips", type=int, help="Use at most this many training trips (default: all)")
     parser.add_argument("--cell-ft", type=float, default=CELL_FT, help=f"Cell length, ft (default: {CELL_FT:g})")
     parser.add_argument("--max-advance", type=int, default=MAX_ADVANCE,
                         help=f"Most cells advanced per second (default: {MAX_ADVANCE})")
-    parser.add_argument("--segments-only", action="store_true",
-                        help="No stops, lights or timepoint holds: only the segments' speeds (the same segments)")
+    parser.add_argument("--elements", choices=sorted(ELEMENT_CHOICES), default="all",
+                        help="Which elements the model has; the others become plain segment boundaries, so the "
+                        "segments stay the same (default: all)")
+    parser.add_argument("--segments-only", action="store_true", help="Same as --elements none")
+    parser.add_argument("--no-holds", action="store_true", help="Stops never hold at timepoints")
     parser.add_argument("--queue", action="store_true", help="Add the queued state (stopped in traffic)")
     parser.add_argument("--light-queue-ft", type=float, default=0.0,
                         help="With --queue: each light's approach zone (ft) gets its own queue entry (default: 0, none)")
@@ -179,8 +185,14 @@ def main() -> None:
     parser.add_argument("--init", type=Path,
                         help="Start from a saved fit (--out file of the same shape); new parameters start as usual")
     args = parser.parse_args()
-    if args.segments_only and (args.light_queue_ft > 0 or args.soft_holds):
-        parser.error("--segments-only has no lights or holds")
+    if args.segments_only:
+        args.elements = "none"
+    kinds = ELEMENT_CHOICES[args.elements]
+    holds = "stop" in kinds and not args.no_holds
+    if args.light_queue_ft > 0 and "light" not in kinds:
+        parser.error("--light-queue-ft needs lights")
+    if args.soft_holds and not holds:
+        parser.error("--soft-holds needs stops with holds")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     if args.threads:
         torch.set_num_threads(args.threads)
@@ -212,8 +224,8 @@ def main() -> None:
     layout, trips = max(groups, key=lambda g: len(g[1]))
     if args.trim_terminals:
         trips = trim_terminal_waits(trips, end_ft=layout.n_cells * layout.cell_ft)
-    if args.segments_only:
-        layout, trips = segments_only(layout, trips)
+    if args.elements != "all" or not holds:
+        layout, trips = keep_elements(layout, trips, kinds, holds)
     order = np.random.default_rng(args.seed).permutation(len(trips))
     n_test = round(args.holdout * len(trips))
     test = [trips[i] for i in order[:n_test]]
@@ -250,7 +262,8 @@ def main() -> None:
     lls = {"start": (mean_log_likelihood(model, theta, train), mean_log_likelihood(model, theta, test))}
     t0 = time.time()
     if args.adam_iters:
-        fit_adam(model, theta, train, n_iter=args.adam_iters, lr=args.lr, batch_size=args.batch_size, seed=args.seed)
+        fit_adam(model, theta, train, n_iter=args.adam_iters, lr=args.lr, batch_size=args.batch_size,
+                 seed=args.seed if args.fit_seed is None else args.fit_seed)
         print(f"Adam: {args.adam_iters} minibatches of {args.batch_size} trips in {time.time() - t0:.0f} s; "
               f"mean log-lik {mean_log_likelihood(model, theta, train):.4f}")
     history = fit_lbfgs(model, theta, train, max_iter=args.max_iter) if args.max_iter else []
@@ -292,7 +305,8 @@ def main() -> None:
         arrays["data_range"] = np.array([start, end])
         arrays["cell_ft"] = np.array(layout.cell_ft)
         arrays["trim_terminals"] = np.array(args.trim_terminals)
-        arrays["segments_only"] = np.array(args.segments_only)
+        arrays["elements"] = np.array(args.elements)
+        arrays["holds"] = np.array(holds)
         arrays["history"] = np.array(history)
         np.savez(args.out, allow_pickle=False, **arrays)
         print(f"saved the parameters and split to {args.out}")

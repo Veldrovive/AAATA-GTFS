@@ -127,7 +127,7 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   - `model/` — the bus position model (see its `__init__` docstring and
     tasks/bus-position-model.md): `layout.py` (`Layout`, `build_layout`: cells and
     stop/light elements; `light_zone_of_cell`; `without_elements`: the same segments with
-    no stops or lights, as plain `boundaries`), `chain.py` (`ModelParams`, `default_params`,
+    no stops or lights, as plain `boundaries`; `keep_elements(kinds)`), `chain.py` (`ModelParams`, `default_params`,
     `advance_probs` (mph → advance probabilities), `State`, and `ReferenceChain`: the
     readable state-by-state definition, simulator and dense exact likelihood). Optional
     parts of the chain, each nesting the plain model (`None` in `ModelParams`, a flag on
@@ -135,8 +135,8 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     light approach zones (per-light queue entry upstream of the signal), crawling
     (queued buses creep) and probabilistic timepoint holds (`p_hold`). `data.py`
     (`TripObservations`, `make_batch`, `by_layout`, the filtering stage
-    `trim_terminal_waits` (terminal layovers), `segments_only` (the layout without
-    elements and the trips without timepoints: the segments-only baseline), and
+    `trim_terminal_waits` (terminal layovers), `keep_elements` / `segments_only` (the
+    layout with only some kinds of element, and the trips' timepoints to match), and
     `observed_segment_speeds` /
     `starting_params` for starting values), `forward.py`
     (torch `Parameters`, `ForwardModel.log_likelihood` batched over trips sharing a
@@ -182,7 +182,9 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   `fit_shape.py` (fits the model to one shape's training trips and scores held-out
   log-likelihood and forecasts against later pings; `--device cuda:N`, `--trim-terminals`,
   `--queue`, `--soft-holds`, `--light-queue-ft`, `--crawl`, `--init` to warm-start from a
-  saved fit; `--segments-only` for the baseline with no stops, lights or holds; it prints
+  saved fit; `--elements {all,stops,lights,none}` / `--segments-only` / `--no-holds` to drop
+  parts (the segments stay the same), `--fit-seed` to refit the same split with other Adam
+  minibatches; it prints
   and saves its command, git commit and data range; results in tasks/real-data-fits.md
   and the notebook), `plot_model_runs.py` (map and speed / time profiles of fitted runs,
   given as fits, folders or notebook experiment ids like `E009`; compares runs with each

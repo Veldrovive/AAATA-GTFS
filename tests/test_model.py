@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from aaata_gtfs.model.chain import NO_HOLD, ReferenceChain, State, default_params
-from aaata_gtfs.model.data import TripObservations, make_batch, segments_only
+from aaata_gtfs.model.data import TripObservations, keep_elements, make_batch, segments_only
 from aaata_gtfs.model.layout import Layout, build_layout
 from aaata_gtfs.model.simulate import (
     Error, random_params, recovery_errors, segment_speeds_mph, simulate_trips, straight_geometry,
@@ -478,3 +478,22 @@ def test_segment_summary_and_observed_segments(tmp_path) -> None:
     scores = parse_fit_log(path.with_suffix(".log"))
     assert (scores.train_ll, scores.test_ll, scores.start_test_ll) == (-7.363, -7.621, -10.326)
     assert scores.crps_ft == {60: 491.0} and scores.constant_crps_ft == {60: 630.0}
+
+
+@pytest.mark.parametrize("kinds,holds", [(("stop",), True), (("stop",), False), (("light",), True)])
+def test_keep_elements_forward_matches_reference(kinds, holds) -> None:
+    pytest.importorskip("torch")
+    from aaata_gtfs.model.forward import ForwardModel, Parameters
+
+    full = tiny_layout()
+    layout, trips = keep_elements(full, simulated_trips(full, 7, 4, seed=8), kinds, holds)
+    assert {e.kind for e in layout.elements} == set(kinds) and layout.n_segments == full.n_segments
+    np.testing.assert_array_equal(layout.segment_of_cell(), full.segment_of_cell())
+    assert all(len(t.sched_steps) == len(layout.stops) for t in trips)
+    assert holds or all((t.sched_steps == NO_HOLD).all() for t in trips)
+    params = queued_params(layout, 7)
+    chain = ReferenceChain(layout, params)
+    expected = [chain.log_likelihood(t.steps, t.dist_ft, t.sched_steps) for t in trips]
+    theta = Parameters(layout, n_phases=3, queue=True).set_from(params)
+    got = ForwardModel(layout).log_likelihood(theta, make_batch(trips))
+    np.testing.assert_allclose(got.detach().numpy(), expected, rtol=1e-9)

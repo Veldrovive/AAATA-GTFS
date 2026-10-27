@@ -218,9 +218,9 @@ def main() -> None:
                 cell_ft = guess_cell_ft(fit, layout, trips)
                 print(f"{name}: {cell_ft:g} ft cells, judged from its starting speeds (the fit doesn't record it)")
         layout, trips = layout_for(fit.layout_key, cell_ft, fit.max_advance)
-        timepoints = frozenset(int(j) for t in trips for j in np.flatnonzero(t.sched_steps != NO_HOLD))
-        if fit.segments_only:
-            layout = layout.without_elements()
+        timepoints = frozenset(int(j) for t in trips for j in np.flatnonzero(t.sched_steps != NO_HOLD)
+                               if fit.holds)
+        layout = layout.keep_elements(fit.kinds)
         p = fit.params
         if p.move_probs.shape[0] != layout.n_segments or len(p.p_stop) != len(layout.stops):
             print(f"skipping {name}: its parameters don't fit the layout rebuilt from this data "
