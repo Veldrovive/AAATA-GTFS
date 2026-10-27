@@ -29,6 +29,7 @@ from aaata_gtfs.model.chain import FTPS_PER_MPH, ModelParams
 from aaata_gtfs.model.data import TripObservations, by_layout, make_batch, starting_params
 from aaata_gtfs.model.fit import fit_lbfgs, mean_log_likelihood
 from aaata_gtfs.model.forward import ForwardModel, Parameters
+from aaata_gtfs.model.layout import MAX_ADVANCE
 from aaata_gtfs.model.simulate import (
     HorizonScore, combine_scores, mean_phase_duration_s, ping_targets, score_forecasts, segment_speeds_mph,
 )
@@ -94,6 +95,11 @@ def summarise(name: str, params: ModelParams, model: ForwardModel) -> None:
     if params.queue_entry is not None:
         print(f"  queue: entered on {np.median(params.queue_entry):.1%} of moving steps (median over segments), "
               f"mean queue {1 / params.queue_exit:.0f} s")
+    if params.light_queue_entry is not None:
+        print(f"  light approaches ({params.light_queue_ft:g} ft): queue entered on "
+              f"{np.median(params.light_queue_entry):.1%} of steps (median over lights; range "
+              f"{params.light_queue_entry.min():.1%}–{params.light_queue_entry.max():.1%}), "
+              f"mean queue {1 / params.light_queue_exit:.0f} s")
     if len(layout.lights):
         wait = mean_phase_duration_s(params.light_pi, params.light_q)
         print(f"  lights: P(red) median {np.median(params.p_red):.2f}, mean wait | red median {np.median(wait):.0f} s, "
@@ -115,7 +121,11 @@ def main() -> None:
     parser.add_argument("--holdout", type=float, default=0.25, help="Share of trips held out (default: 0.25)")
     parser.add_argument("--seed", type=int, default=0, help="Seed for the train / held-out split (default: 0)")
     parser.add_argument("--max-trips", type=int, help="Use at most this many training trips (default: all)")
+    parser.add_argument("--max-advance", type=int, default=MAX_ADVANCE,
+                        help=f"Most cells advanced per second (default: {MAX_ADVANCE})")
     parser.add_argument("--queue", action="store_true", help="Add the queued state (stopped in traffic)")
+    parser.add_argument("--light-queue-ft", type=float, default=0.0,
+                        help="With --queue: each light's approach zone (ft) gets its own queue entry (default: 0, none)")
     parser.add_argument("--start-min-mph", type=float, default=0.0,
                         help="Start segment speeds from ping intervals at least this fast (default: 0, all)")
     parser.add_argument("--max-iter", type=int, default=100, help="L-BFGS iterations (default: 100)")
@@ -145,7 +155,7 @@ def main() -> None:
     static = StaticGtfs(session)
     resolver = GeometryResolver(session, static, args.data_path)
     trajectories = reconstruct_from_db(session, resolver, start, end).trajectories
-    groups = by_layout(trajectories, load_signals(blob), static)
+    groups = by_layout(trajectories, load_signals(blob), static, max_advance=args.max_advance)
     if args.shape_id is not None:
         groups = [g for g in groups if g[0].key.endswith(f":{args.shape_id}")]
     if not groups:
@@ -163,8 +173,14 @@ def main() -> None:
           f"{len(test)} held out ({sum(len(t.steps) for t in test)})")
 
     model = ForwardModel(layout, device=args.device)
-    initial = starting_params(layout, train, min_speed_mph=args.start_min_mph, queue=args.queue)
-    theta = Parameters(layout, queue=args.queue).set_from(initial).to(args.device)
+    initial = starting_params(layout, train, min_speed_mph=args.start_min_mph, queue=args.queue,
+                              light_queue_ft=args.light_queue_ft)
+
+    def parameters(params: ModelParams) -> Parameters:
+        theta = Parameters(layout, queue=args.queue, light_queue_ft=args.light_queue_ft)
+        return theta.set_from(params).to(args.device)
+
+    theta = parameters(initial)
     summarise("start", initial, model)
     lls = {"start": (mean_log_likelihood(model, theta, train), mean_log_likelihood(model, theta, test))}
     t0 = time.time()
@@ -183,8 +199,7 @@ def main() -> None:
     horizons = np.arange(0, args.max_horizon + 1, args.horizon_step)
     t0 = time.time()
     results = {"fitted": model_scores(model, theta, test, horizons, args.chunk),
-               "start": model_scores(model, Parameters(layout, queue=args.queue).set_from(initial).to(args.device),
-                                     test, horizons, args.chunk),
+               "start": model_scores(model, parameters(initial), test, horizons, args.chunk),
                "constant speed": constant_speed_scores(test, speed, horizons, end_ft)}
     print(f"\nheld-out forecasts ({time.time() - t0:.0f} s); constant-speed baseline {speed / FTPS_PER_MPH:.1f} mph "
           f"(median over training trips)")

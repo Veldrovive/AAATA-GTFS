@@ -132,12 +132,18 @@ def observed_segment_speeds(
 
 def starting_params(
     layout: Layout, trips: Sequence[TripObservations], n_phases: int = N_PHASES, p_halt: float = 0.1,
-    min_speed_mph: float = 0.0, queue: bool = False,
+    min_speed_mph: float = 0.0, queue: bool = False, light_queue_ft: float = 0.0,
 ) -> ModelParams:
     """`default_params` with each segment's movement set to its observed mean
-    speed (`observed_segment_speeds`, at least 1 mph), and with `queue` a
-    queued state (entered 2% of moving steps, left after 10 s on average)."""
+    speed (`observed_segment_speeds`, at least 1 mph); with `queue` a queued
+    state (entered 2% of moving steps, left after 10 s on average), and with
+    `light_queue_ft` light approach zones (5% per step, 20 s)."""
     speeds = observed_segment_speeds(layout, trips, min_speed_ftps=min_speed_mph * FTPS_PER_MPH)
     move = np.stack([advance_probs(float(v), layout, p_halt) for v in np.maximum(speeds / FTPS_PER_MPH, 1.0)])
     params = replace(default_params(layout, n_phases), move_probs=move)
-    return replace(params, queue_entry=np.full(layout.n_segments, 0.02), queue_exit=0.1) if queue else params
+    if queue:
+        params = replace(params, queue_entry=np.full(layout.n_segments, 0.02), queue_exit=0.1)
+    if light_queue_ft > 0:
+        params = replace(params, light_queue_entry=np.full(len(layout.lights), 0.05), light_queue_exit=0.05,
+                         light_queue_ft=light_queue_ft)
+    return params

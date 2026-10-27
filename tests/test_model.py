@@ -302,3 +302,29 @@ def test_forward_matches_reference_with_queue() -> None:
                                             make_batch(trips))
     # (`set_from` clips probabilities at 1e-9, so the queue isn't quite empty.)
     np.testing.assert_allclose(a.detach().numpy(), b.detach().numpy(), rtol=1e-6)
+
+
+def test_light_zones_and_forward_matches_reference() -> None:
+    pytest.importorskip("torch")
+    from dataclasses import replace
+
+    from aaata_gtfs.model.forward import ForwardModel, Parameters
+
+    layout = tiny_layout()  # the light is in cell 12
+    zone = layout.light_zone_of_cell(100.0)
+    assert (zone[8:12] == 0).all() and (zone[:8] == -1).all() and (zone[12:] == -1).all()
+    params = replace(queued_params(layout, 9), light_queue_entry=np.array([0.4]), light_queue_exit=0.15,
+                     light_queue_ft=100.0)
+    entry, exit_ = params.queue_by_cell(layout)
+    assert entry[10] == 0.4 and exit_[10] == 0.15 and exit_[5] == 0.2 and entry[layout.end_cell] == 0
+    chain = ReferenceChain(layout, params)
+    trips = simulate_trips(chain, 4, np.random.default_rng(8), cadence=(3, 8), first_hold_s=(0, 19),
+                           max_steps=400, linger=20)
+    expected = [chain.log_likelihood(t.steps, t.dist_ft, t.sched_steps) for t in trips]
+    theta = Parameters(layout, n_phases=3, queue=True, light_queue_ft=100.0).set_from(params)
+    got = ForwardModel(layout).log_likelihood(theta, make_batch(trips))
+    np.testing.assert_allclose(got.detach().numpy(), expected, rtol=1e-9)
+    got.sum().backward()
+    assert theta.light_queue_logit.grad is not None and theta.light_queue_logit.grad.abs().sum() > 0
+    back = theta.to_params()
+    assert back.light_queue_entry == pytest.approx([0.4]) and back.light_queue_ft == 100.0

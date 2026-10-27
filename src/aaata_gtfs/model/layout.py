@@ -77,6 +77,16 @@ class Layout:
         cells = np.array([e.cell for e in self.elements], dtype=int)
         return np.searchsorted(np.sort(cells), np.arange(self.n_cells), side="right")
 
+    def light_zone_of_cell(self, zone_ft: float) -> np.ndarray:
+        """Each cell's light approach zone: the index (in `lights`) of the light
+        within `zone_ft` ahead of it (not counting the light's own cell), or -1.
+        A cell in two zones belongs to the nearer light."""
+        zone = np.full(self.n_cells, -1, dtype=int)
+        n = math.ceil(zone_ft / self.cell_ft)
+        for i, light in sorted(enumerate(self.lights), key=lambda x: -x[1].cell):
+            zone[max(light.cell - n, 0):light.cell] = i
+        return zone
+
     def next_stop_cell(self) -> np.ndarray:
         """For each cell, the first element cell after it, else the end cell."""
         cells = np.array(sorted(e.cell for e in self.elements) + [self.end_cell], dtype=int)

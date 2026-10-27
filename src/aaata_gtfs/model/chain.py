@@ -11,7 +11,11 @@ One step is one second. The latent state is one of:
   instead of advancing; a queued bus leaves with probability `queue_exit` and
   then advances as a moving bus would, else stays. Queue times are geometric,
   so stops away from elements can last, unlike the moving state's independent
-  `j = 0` steps. Without `queue_entry` the queue is never entered.
+  `j = 0` steps. Without `queue_entry` the queue is never entered. Optionally,
+  the `light_queue_ft` before each light is its approach zone, with its own
+  entry probability (`light_queue_entry`, per light) and a shared exit
+  probability (`light_queue_exit`): red-light queues, which form upstream of
+  the signal rather than at it.
 - `State("light", i, k)`: waiting at red light `i`, in phase `k` of its wait.
 - `State("dwell", j, k)`: dwelling at stop `j`, in phase `k`.
 - `State("hold", j)`: held at timepoint stop `j` until its scheduled departure.
@@ -78,13 +82,25 @@ class ModelParams:
     outlier: float
     queue_entry: np.ndarray | None = None  # [n_segments]; None: no queued state
     queue_exit: float = 1.0
+    light_queue_entry: np.ndarray | None = None  # [n_lights]; None: no approach zones
+    light_queue_exit: float = 1.0
+    light_queue_ft: float = 0.0
 
     @property
     def n_phases(self) -> int:
         return self.light_pi.shape[1]
 
-    def entry_by_segment(self) -> np.ndarray:
-        return np.zeros(len(self.move_probs)) if self.queue_entry is None else self.queue_entry
+    def queue_by_cell(self, layout: Layout) -> tuple[np.ndarray, np.ndarray]:
+        """Queue entry and exit probabilities per cell (no entry at the end cell)."""
+        segment = layout.segment_of_cell()
+        entry = np.zeros(layout.n_cells) if self.queue_entry is None else self.queue_entry[segment].astype(float)
+        exit_ = np.full(layout.n_cells, self.queue_exit)
+        if self.light_queue_entry is not None:
+            zone = layout.light_zone_of_cell(self.light_queue_ft)
+            entry = np.where(zone >= 0, self.light_queue_entry[np.maximum(zone, 0)], entry)
+            exit_ = np.where(zone >= 0, self.light_queue_exit, exit_)
+        entry[layout.end_cell] = 0.0
+        return entry, exit_
 
 
 def advance_probs(speed_mph: float, layout: Layout, p_halt: float) -> np.ndarray:
@@ -137,6 +153,7 @@ class ReferenceChain:
         self.stop_cells = [e.cell for e in layout.stops]
         self.segment = layout.segment_of_cell()
         self.dest, self.arrival = layout.moves()
+        self.queue_entry, self.queue_exit = params.queue_by_cell(layout)
         self.states: list[State] = (
             [State("move", c) for c in range(layout.n_cells)]
             + [State("queue", c) for c in range(layout.n_cells)]
@@ -166,12 +183,12 @@ class ReferenceChain:
             c = state.index
             if c == self.layout.end_cell:
                 return [(state, 1.0)]
-            a = float(p.entry_by_segment()[self.segment[c]])
+            a = float(self.queue_entry[c])
             if a > 0:
                 out.append((State("queue", c), a))
             out += self._advance(c, step, sched_steps, 1 - a)
         elif kind == "queue":
-            c, r = state.index, p.queue_exit
+            c, r = state.index, float(self.queue_exit[state.index])
             out.append((state, 1 - r))
             out += self._advance(c, step, sched_steps, r)
         elif kind == "light":

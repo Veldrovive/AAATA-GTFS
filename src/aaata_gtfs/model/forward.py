@@ -44,9 +44,15 @@ class Parameters(nn.Module):
 
     def __init__(
         self, layout: Layout, n_phases: int = N_PHASES, dtype: torch.dtype = torch.float64, queue: bool = False,
+        light_queue_ft: float = 0.0,
     ) -> None:
+        """`queue` adds the queued state; `light_queue_ft` > 0 (which needs
+        `queue`) gives each light an approach zone with its own queue entry."""
         super().__init__()
         self.queue = queue
+        self.light_queue_ft = light_queue_ft
+        self.zone: Tensor
+        self.register_buffer("zone", torch.as_tensor(layout.light_zone_of_cell(light_queue_ft)))
         n_lights, n_stops = len(layout.lights), len(layout.stops)
 
         def zeros(*shape: int) -> nn.Parameter:
@@ -64,6 +70,11 @@ class Parameters(nn.Module):
         if queue:
             self.queue_logit = nn.Parameter(torch.full((layout.n_segments,), float(_logit(0.02)), dtype=dtype))
             self.queue_exit_logit = nn.Parameter(torch.tensor(float(_logit(0.1)), dtype=dtype))
+        if light_queue_ft > 0:
+            if not queue:
+                raise ValueError("light approach zones need the queued state")
+            self.light_queue_logit = nn.Parameter(torch.full((n_lights,), float(_logit(0.02)), dtype=dtype))
+            self.light_queue_exit_logit = nn.Parameter(torch.tensor(float(_logit(0.05)), dtype=dtype))
 
     def constrained(self) -> dict[str, Tensor]:
         if self.queue:
@@ -83,6 +94,8 @@ class Parameters(nn.Module):
             "outlier": torch.sigmoid(self.outlier_logit),
             "queue_entry": entry,
             "queue_exit": exit_,
+            **({"light_queue_entry": torch.sigmoid(self.light_queue_logit),
+                "light_queue_exit": torch.sigmoid(self.light_queue_exit_logit)} if self.light_queue_ft > 0 else {}),
         }
 
     def to_params(self) -> ModelParams:
@@ -91,6 +104,7 @@ class Parameters(nn.Module):
             c["move_probs"], c["p_red"], c["light_pi"], c["light_q"], c["p_stop"], c["dwell_pi"], c["dwell_q"],
             float(c["sigma_ft"]), float(c["outlier"]),
             c["queue_entry"] if self.queue else None, float(c["queue_exit"]),
+            c.get("light_queue_entry"), float(c.get("light_queue_exit", 1.0)), self.light_queue_ft,
         )
 
     @torch.no_grad()
@@ -111,6 +125,11 @@ class Parameters(nn.Module):
         if self.queue and params.queue_entry is not None:
             put(self.queue_logit, _logit(params.queue_entry))
             put(self.queue_exit_logit, _logit(params.queue_exit))
+        if self.light_queue_ft > 0 and params.light_queue_entry is not None:
+            if params.light_queue_ft != self.light_queue_ft:
+                raise ValueError("the parameters' approach zones differ from these")
+            put(self.light_queue_logit, _logit(params.light_queue_entry))
+            put(self.light_queue_exit_logit, _logit(params.light_queue_exit))
         return self
 
 
@@ -174,8 +193,15 @@ class ForwardModel:
         p = params.constrained()
         w = p["move_probs"][self.segment]  # [n_cells, k]
         p["move_weights"] = torch.cat([w[:-1], self._end_row[None]], 0)
-        # Queue entry per cell; none at the (absorbing) end cell.
-        p["queue_cell"] = torch.cat([p["queue_entry"][self.segment[:-1]], torch.zeros(1, dtype=self.dtype, device=self.device)])
+        # Queue entry and exit per cell (as `ModelParams.queue_by_cell`); no entry at the end cell.
+        entry = p["queue_entry"][self.segment]
+        exit_ = p["queue_exit"].expand(self.n_cells)
+        if "light_queue_entry" in p:
+            in_zone = params.zone >= 0
+            entry = torch.where(in_zone, p["light_queue_entry"][params.zone.clamp(min=0)], entry)
+            exit_ = torch.where(in_zone, p["light_queue_exit"], exit_)
+        p["queue_cell"] = torch.cat([entry[:-1], torch.zeros(1, dtype=self.dtype, device=self.device)])
+        p["queue_exit_cell"] = exit_
         p["light_entry"] = p["p_red"][:, None] * p["light_pi"]  # [n_lights, P]
         p["dwell_entry"] = p["p_stop"][:, None] * p["dwell_pi"]
         return p
@@ -272,7 +298,7 @@ class ForwardModel:
 
         # Queueing: moving buses enter with `queue_cell`, queued ones leave with
         # `queue_exit` and advance. Then scatter each cell's advancing mass.
-        a, r = p["queue_cell"], p["queue_exit"]
+        a, r = p["queue_cell"], p["queue_exit_cell"]
         advancing = move * (1 - a) + queue * r
         new_queue = move * a + queue * (1 - r)
         flow = (advancing[:, :, None] * w[None]).reshape(b, -1)
