@@ -426,3 +426,55 @@ def test_segments_only_forward_matches_reference() -> None:
         # Forecasts run too (no elements to wait at).
         fc = ForwardModel(layout).forecast(theta, make_batch(trips), [0, 30])
         np.testing.assert_allclose(fc.probs.sum(-1), 1.0)
+
+
+def test_segment_summary_and_observed_segments(tmp_path) -> None:
+    from dataclasses import replace
+
+    from aaata_gtfs.model.chain import FTPS_PER_MPH
+    from aaata_gtfs.model.summary import (
+        element_summary, load_fit, observed_segments, parse_fit_log, segment_bounds_ft, segment_summary,
+    )
+
+    layout = tiny_layout()  # stops at cells 0 and 6, a light at 12, end cell 19
+    starts, ends = segment_bounds_ft(layout)
+    np.testing.assert_allclose(starts, [0, 0, 150, 300])  # segment 0 is empty (a stop in cell 0)
+    np.testing.assert_allclose(ends, [0, 150, 300, 475])
+    params = default_params(layout, n_phases=3)
+    move = np.tile([0.0, 0.5, 0.5], (layout.n_segments, 1))  # 1.5 cells per step
+    params = replace(params, move_probs=move)
+    seg = segment_summary(params, layout)
+    elements = element_summary(params, layout)
+    assert [e.segment for e in elements] == [1, 2, 3] and elements[0].delay_s == 0.0
+    np.testing.assert_allclose(seg.moving_mph, 1.5 * 25 / FTPS_PER_MPH)
+    np.testing.assert_allclose(seg.time_s[1:], [6 / 1.5, 6 / 1.5 + elements[1].delay_s, 7 / 1.5 + elements[2].delay_s])
+    # A queue entered with a and left with r per step slows a bus to a share r / (a + r).
+    queued = segment_summary(replace(params, queue_entry=np.full(layout.n_segments, 0.1), queue_exit=0.3), layout)
+    np.testing.assert_allclose(queued.time_s - queued.element_delay_s, (seg.time_s - seg.element_delay_s) * 0.4 / 0.3)
+    np.testing.assert_allclose(queued.queue_share[1:], 0.25)
+
+    # A bus at 10 ft/s, pinged every 7 s, crosses each segment in its length / 10.
+    steps = np.arange(0, 45, 7)
+    trip = TripObservations(steps, 10.0 * steps, np.array([NO_HOLD, NO_HOLD]))
+    obs = observed_segments(layout, [trip])
+    np.testing.assert_allclose(obs.mean_time_s[1:3], [15.0, 15.0])
+    assert obs.n_trips.tolist() == [0, 1, 1, 0]  # the trip ends before the last segment's end
+
+    # Saved fits and their logs read back.
+    path = tmp_path / "fit.npz"
+    arrays: dict[str, np.ndarray] = {f"fitted_{k}": np.asarray(v) for k, v in vars(params).items() if v is not None}
+    arrays |= {"layout_key": np.array("k"), "command": np.array("fit_shape.py --cell-ft 12.5 --trim-terminals"),
+               "train_trip_id": np.array(["a", "b"]), "test_trip_id": np.array(["c"])}
+    np.savez(path, allow_pickle=False, **arrays)
+    fit = load_fit(path)
+    assert fit.params.sigma_ft == params.sigma_ft and fit.cell_ft == 12.5 and fit.trim_terminals
+    assert not fit.segments_only and (fit.n_train, fit.n_test) == (2, 1) and fit.max_advance == 2
+    path.with_suffix(".log").write_text(
+        "mean log-likelihood per observation   train   held-out\n"
+        "  start                               -10.308  -10.326\n"
+        "  fitted                               -7.363   -7.621\n"
+        " h (s)      n                    fitted                     start            constant speed\n"
+        "     60   1415      621 (0.64)     491      867 (0.40)     746      630 ( nan)     630\n")
+    scores = parse_fit_log(path.with_suffix(".log"))
+    assert (scores.train_ll, scores.test_ll, scores.start_test_ll) == (-7.363, -7.621, -10.326)
+    assert scores.crps_ft == {60: 491.0} and scores.constant_crps_ft == {60: 630.0}

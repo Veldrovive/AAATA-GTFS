@@ -7,6 +7,9 @@ holds) and the terminal filtering stage were **experiments chosen without discus
 review them before building on them. Everything nests the original model (each part is
 optional and off by default), so nothing earlier changed behaviour.
 
+These runs are recorded run by run, with their logs and fits, as E001–E009 in the lab
+notebook ([notebook/README.md](../notebook/README.md)); later experiments are only there.
+
 ## Data and setup
 
 - One collection run: 2026-10-25 19:16 to 2026-10-26 23:13 (about 28 h: a Sunday

@@ -142,6 +142,11 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     (torch `Parameters`, `ForwardModel.log_likelihood` batched over trips sharing a
     layout, and `ForwardModel.forecast`: position distributions h steps after every ping),
     `fit.py` (`fit_adam`, `fit_lbfgs`, `mean_log_likelihood`, `observed_information`),
+    `summary.py` (numpy only: `load_fit` / `saved_params` / `parse_fit_log` read back
+    `fit_shape.py --out` files and logs; `segment_summary` / `element_summary` turn
+    parameters into per-segment speeds and expected crossing times (queue included, holds
+    not) and per-element delays; `observed_segments` measures the same crossing times
+    from trips),
     `simulate.py` (`synthetic_layout`, `random_params`, `simulate_trips` (which keep the
     noise-free `true_dist_ft`), `study_setup` (a study seed's route and truth),
     `recovery_errors` in physical units, and `forecast_targets` / `score_forecasts`;
@@ -166,7 +171,10 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     detoured; stops once each) and `plot_route_paths` (port of the old map: same colors,
     CSS classes `route-shape`, `bus-ping`, `ping-raw`, `ping-snapped`, `bus-latest`,
     `detour-path`, `detour-regular`, `_OverlayToggle` template, TheRide credit in the
-    attribution). `serve.py`: localhost server for `--serve`.
+    attribution). `model_runs.py`: `plot_model_runs` (one layer per fitted run: segments
+    colored by mean speed with waits, stops and lights sized by delay, hover for numbers;
+    "observed" layers from the trips; a panel with each run's scores and a figure).
+    `serve.py`: localhost server for `--serve`.
   - `__init__.py` — re-exports the public API; **keep `__all__` current**.
 - `scripts/` — `collect.py`, `plot_route_paths.py`, `collector_status.py`,
   `compare_with_old.py`, `check_geometry.py`, `check_trips.py` (reconstruction summary and
@@ -176,7 +184,9 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   `--queue`, `--soft-holds`, `--light-queue-ft`, `--crawl`, `--init` to warm-start from a
   saved fit; `--segments-only` for the baseline with no stops, lights or holds; it prints
   and saves its command, git commit and data range; results in tasks/real-data-fits.md
-  and the notebook), `simulation_study.py` (parameter
+  and the notebook), `plot_model_runs.py` (map and speed / time profiles of fitted runs,
+  given as fits, folders or notebook experiment ids like `E009`; compares runs with each
+  other and with the pings), `simulation_study.py` (parameter
   recovery on simulated trips), `fisher_information.py` (standard errors for a study run)
   and `prediction_study.py` (forecast error against horizon; `--score-arrived` to
   compare with the baseline fairly), all needing the `model`

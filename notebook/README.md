@@ -19,6 +19,10 @@ current state of our hypotheses, then one row per experiment. The details are in
 3. **After:** fill in the results and conclusions, update the index row and the
    hypotheses below, and commit (with `runs/`: logs and `.npz` fits are small).
 
+To look at what runs learned, map them against each other and the pings:
+`uv run scripts/plot_model_runs.py E009 E010 --serve` (segment speeds, element delays,
+scores, and speed / time profiles along each route; see the script's `--help`).
+
 To recover a run: check out its commit, use the same data (the entry gives the range;
 pass it as `--start` / `--end`), and rerun its command. Splits are seeded (`--seed`), so
 the same data gives the same held-out trips.
