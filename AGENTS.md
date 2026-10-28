@@ -105,7 +105,9 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     service_date, t)` (the detour's RT shape while a modification selecting the trip is in
     effect, else the static shape; cached per key + stop list), `static_geometry`,
     `rt_geometry`, `modification_for`, `modifications_between`, `rt_shapes_between`, and
-    `pattern_for_trip` (BusTime pid: the detour's `pattern_id`, else the undetoured
+    `changes_path` (whether a detour moves a trip off its static shape: more than 1,000 ft of
+  either path over 100 ft from the other; reconstruction keeps trips whose detours don't), and
+  `pattern_for_trip` (BusTime pid: the detour's `pattern_id`, else the undetoured
     pattern whose stop ids equal the static trip's stop codes). Loads all modification and
     RT shape versions at construction; `refresh()` to reload.
   - `queries.py` — read helpers: `positions`, `data_time_range`, `latest_vehicles_snapshot`,
@@ -141,7 +143,7 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     `starting_params` for starting values), `forward.py`
     (torch `Parameters` and `parameters_for(layout, params)`, `ForwardModel.log_likelihood` batched over trips sharing a
     layout, and `ForwardModel.forecast`: position distributions h steps after every ping),
-    `fit.py` (`fit_adam`, `fit_lbfgs`, `mean_log_likelihood`, `observed_information`),
+    `fit.py` (`fit_adam`, `fit_lbfgs` (`chunk`: accumulate the gradient over that many trips at a time), `mean_log_likelihood`, `observed_information`),
     `summary.py` (numpy only: `load_fit` / `saved_params` / `parse_fit_log` read back
     `fit_shape.py --out` files and logs; `segment_summary` / `element_summary` turn
     parameters into per-segment speeds and expected crossing times (queue included, holds
@@ -184,7 +186,7 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   agency cross-check), `fetch_osm_signals.py` (run rarely, by hand; writes a blob),
   `fit_shape.py` (fits the model to one shape's training trips and scores held-out
   log-likelihood and forecasts against later pings; `--device cuda:N`, `--trim-terminals`,
-  `--queue`, `--soft-holds`, `--light-queue-ft`, `--crawl`, `--init` to warm-start from a
+  `--queue`, `--soft-holds`, `--lbfgs-chunk` (for over ~100 training trips on one GPU), `--light-queue-ft`, `--crawl`, `--init` to warm-start from a
   saved fit; `--elements {all,stops,lights,none}` / `--segments-only` / `--no-holds` to drop
   parts (the segments stay the same), `--fit-seed` to refit the same split with other Adam
   minibatches; it prints
@@ -324,6 +326,14 @@ rather than pytest-asyncio.
 - **Detours** are `trip_modifications`: the id's trailing digits are the BusTime pattern id
   (`trip_modifications_501393` → `501393`); `selected_trips` give the trips and the RT
   `shape_id`; shapes are encoded polylines (1e-5°, ~3.6 ft) without stop spurs.
+- **Detours are re-issued with date lists.** A long-running modification lists its service
+  dates (route 4's from Sep 14); when the list runs out, the feed shows the route undetoured
+  until a renewal appears (route 4: none on 10-26, renewed 00:32 on 10-27). Many only close
+  stops, sometimes jogging a block around one (stop selectors with start = end, an RT shape
+  matching the static one); `GeometryResolver.changes_path` tells those apart.
+- **Upstream outages** return HTTP 200 with the text `ERROR: no connectivity to BusTime
+  server!` instead of protobuf, for minutes at a time; they're archived as malformed and
+  skipped, leaving gaps in the data.
 - **Unannounced detours exist.** In the fixtures, bus 555 (route 22, trip 1511010, shape
   `shp-22-01`) is ~1,630 ft off its static shape but 14 ft from BusTime's Nixon detour
   path (pattern `501321`, in `getroutebyid_22.json`), which GTFS-RT carries no

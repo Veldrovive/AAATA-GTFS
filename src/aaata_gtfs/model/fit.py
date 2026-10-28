@@ -65,22 +65,30 @@ def fit_lbfgs(
     max_iter: int = 100,
     lr: float = 1.0,
     log_every: int = 10,
+    chunk: int | None = None,
 ) -> list[float]:
     """Full-batch L-BFGS (strong Wolfe line search). Returns the mean
-    log-likelihood per observation at each evaluation."""
-    batch = make_batch(trips)
+    log-likelihood per observation at each evaluation.
+
+    With `chunk`, each evaluation runs forward and backward over that many trips
+    at a time, accumulating the gradient: the same objective, in less memory."""
+    size = chunk or len(trips)
+    batches = [make_batch(trips[i:i + size]) for i in range(0, len(trips), size)]
     scale = max(n_scored(trips), 1)
     optimizer = torch.optim.LBFGS(params.parameters(), lr=lr, max_iter=max_iter, line_search_fn="strong_wolfe")
     history: list[float] = []
 
     def closure() -> torch.Tensor:
         optimizer.zero_grad()
-        loss = -model.log_likelihood(params, batch).sum() / scale
-        loss.backward()
-        history.append(-loss.item())
+        total = 0.0
+        for batch in batches:
+            loss = -model.log_likelihood(params, batch).sum() / scale
+            loss.backward()
+            total += loss.item()
+        history.append(-total)
         if log_every and len(history) % log_every == 1:
             log.info("evaluation %d: mean log-lik %.4f", len(history) - 1, history[-1])
-        return loss
+        return torch.tensor(total)
 
     optimizer.step(closure)  # pyrefly: ignore[bad-argument-type]
     return history

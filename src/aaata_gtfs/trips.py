@@ -14,7 +14,9 @@ reason) rather than flagging it:
    last trip (the trips feed often moves a bus on while it's still
    approaching the terminus).
 2. **Detours.** Trips that a trip modification selects at any time they're
-   observed are dropped whole (the model only uses static shapes for now).
+   observed are dropped whole (the model only uses static shapes for now),
+   unless the detour keeps them on their static shape
+   (`GeometryResolver.changes_path`): many of TheRide's only close stops.
 3. **Off-route.** Positions further than `max_offset_ft` from the shape are
    removed; a trajectory with a run of `max_off_route_run` or more of them
    between on-route ones (an unannounced detour) is dropped.
@@ -392,7 +394,7 @@ def _build_trajectory(
     # Stage 2: detours.
     first, last = labelled[0].sighting.fix_ts, labelled[-1].sighting.fix_ts
     if any(m.overlaps(first, last) and m.applies_on(service_date) and trip_id in m.trips
-           for m in resolver.modifications):
+           and resolver.changes_path(m, trip) for m in resolver.modifications):
         dropped["detoured"] += 1
         return None
     geometry = resolver.static_geometry(trip)

@@ -174,6 +174,9 @@ def main() -> None:
                         help="Minibatch Adam steps before L-BFGS (default: 0, L-BFGS only)")
     parser.add_argument("--batch-size", type=int, default=8, help="Trips per Adam minibatch (default: 8)")
     parser.add_argument("--lr", type=float, default=0.05, help="Adam learning rate (default: 0.05)")
+    parser.add_argument("--lbfgs-chunk", type=int,
+                        help="Trips per forward / backward pass in L-BFGS, accumulating the gradient (the same fit "
+                             "in less GPU memory: ~0.6 GB per trip; default: all at once)")
     parser.add_argument("--device", default="cpu", help="torch device, e.g. cuda:0 (default: cpu)")
     parser.add_argument("--threads", type=int, help="torch CPU threads")
     parser.add_argument("--max-horizon", type=int, default=900, help="Longest forecast horizon, s (default: 900)")
@@ -266,7 +269,7 @@ def main() -> None:
                  seed=args.seed if args.fit_seed is None else args.fit_seed)
         print(f"Adam: {args.adam_iters} minibatches of {args.batch_size} trips in {time.time() - t0:.0f} s; "
               f"mean log-lik {mean_log_likelihood(model, theta, train):.4f}")
-    history = fit_lbfgs(model, theta, train, max_iter=args.max_iter) if args.max_iter else []
+    history = fit_lbfgs(model, theta, train, max_iter=args.max_iter, chunk=args.lbfgs_chunk) if args.max_iter else []
     print(f"fit: {len(history)} L-BFGS evaluations, {time.time() - t0:.0f} s in all")
     lls["fitted"] = (mean_log_likelihood(model, theta, train), mean_log_likelihood(model, theta, test))
     print("\nmean log-likelihood per observation   train   held-out")

@@ -9,7 +9,7 @@ from sqlmodel import Session
 
 from aaata_gtfs.geometry import ShapeGeometry
 from aaata_gtfs.models import FeedSnapshot, TripUpdate
-from aaata_gtfs.queries import ModificationVersion
+from aaata_gtfs.queries import ModificationVersion, RtShapeVersion
 from aaata_gtfs.service_dates import schedule_ts
 from aaata_gtfs.shapes import GeometryResolver
 from aaata_gtfs.static_gtfs import StaticGtfs
@@ -138,6 +138,38 @@ def test_drops_detoured(resolver: GeometryResolver) -> None:
     ]
     result = reconstruct(sightings, resolver)
     assert not result.trajectories and result.dropped == {"detoured": 1}
+
+
+def encode_polyline(points: Sequence[tuple[float, float]]) -> str:
+    out, prev = [], (0, 0)
+    for lat, lon in points:
+        cur = (round(lat * 1e5), round(lon * 1e5))
+        for v in (cur[0] - prev[0], cur[1] - prev[1]):
+            v = ~(v << 1) if v < 0 else v << 1
+            while v >= 0x20:
+                out.append(chr((0x20 | (v & 0x1F)) + 63))
+                v >>= 5
+            out.append(chr(v + 63))
+        prev = cur
+    return "".join(out)
+
+
+@pytest.mark.parametrize(("moved_ft", "kept"), [(0.0, True), (300.0, True), (3000.0, False)])
+def test_detours_that_keep_the_path(resolver: GeometryResolver, moved_ft: float, kept: bool) -> None:
+    """A detour whose RT shape is the static shape, give or take a short jog,
+    only closes stops: the trip is kept."""
+    g = geometry_of(resolver, TRIP_A)
+    sightings = along(g, list(np.linspace(0, 12000, 20)), start_of(TRIP_A), TRIP_A)
+    t0 = sightings[5].fix_ts
+    # The RT path, moved a block (~330 ft) north from 20,000 ft along for `moved_ft`.
+    path = [(lat + (0.0009 if 20000 <= d < 20000 + moved_ft else 0.0), lon)
+            for d in np.arange(0.0, g.length_ft, 50.0) for lat, lon in [g.point_at(d)]]
+    resolver.modifications = [
+        ModificationVersion(1, "trip_modifications_1", "1", t0, t0 + 60, {TRIP_A: "rt-shape"}, frozenset())
+    ]
+    resolver._rt_shapes = {"rt-shape": [RtShapeVersion(1, "rt-shape", encode_polyline(path), t0, t0 + 60)]}
+    result = reconstruct(sightings, resolver)
+    assert (len(result.trajectories), result.dropped) == ((1, {}) if kept else (0, {"detoured": 1}))
 
 
 def test_stop_crossings(resolver: GeometryResolver) -> None:

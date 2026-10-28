@@ -10,6 +10,7 @@ import logging
 from bisect import bisect_right
 from pathlib import Path
 
+import numpy as np
 from sqlmodel import Session
 
 from aaata_gtfs import filestore
@@ -30,6 +31,22 @@ from aaata_gtfs.static_gtfs import StaticGtfs, StaticTrip
 
 log = logging.getLogger(__name__)
 
+#: A detour moves a trip off its static shape where either path is further than
+#: this from the other...
+DETOUR_OFF_PATH_FT = 100.0
+#: ...for more than this length. TheRide's long-running "detours" often only close
+#: stops, sometimes jogging a block around one (~330 ft off); those don't count.
+DETOUR_MIN_CHANGE_FT = 1_000.0
+_PATH_SAMPLE_FT = 25.0
+
+
+def off_path_ft(a: ShapeGeometry, b: ShapeGeometry, threshold_ft: float = DETOUR_OFF_PATH_FT) -> float:
+    """Length of path `a` that lies further than `threshold_ft` from path `b`."""
+    n = max(2, int(a.length_ft // _PATH_SAMPLE_FT) + 1)
+    points = [a.point_at(d) for d in np.linspace(0.0, a.length_ft, n)]
+    projections = b.project_many([p[0] for p in points], [p[1] for p in points])
+    return sum(p.offset_ft > threshold_ft for p in projections) * a.length_ft / (n - 1)
+
 
 class GeometryResolver:
     """`(trip_id, service_date, t) -> ShapeGeometry`, with geometries cached by key.
@@ -44,6 +61,7 @@ class GeometryResolver:
         self.data_path = data_path
         self._geometries: dict[tuple[str, tuple[str, ...]], ShapeGeometry | None] = {}
         self._shape_pids: dict[tuple[str, int], dict[str, str]] = {}
+        self._changes_path: dict[tuple[str, int], bool] = {}
         self.refresh()
 
     def refresh(self) -> None:
@@ -130,6 +148,30 @@ class GeometryResolver:
             f"rt:{shape.id}", shape.shape_id, trip.route_id if trip is not None else route_id,
             decode_polyline(shape.encoded_polyline), stops, RT_STOP_TOLERANCE_FT,
         )
+
+    def changes_path(self, mod: ModificationVersion, trip: StaticTrip) -> bool:
+        """Whether a detour moves the trip off its static shape: more than
+        `DETOUR_MIN_CHANGE_FT` of the static or RT path (any version of the RT
+        shape while the modification was seen) is further than
+        `DETOUR_OFF_PATH_FT` from the other. True when there's no RT shape to
+        compare."""
+        shape_id = mod.trips.get(trip.trip_id)
+        static = self.static_geometry(trip)
+        if shape_id is None or static is None:
+            return True
+        versions = self.rt_shapes_between(shape_id, mod.first_ts, mod.last_ts)
+        if not versions:
+            return True
+        for version in versions:
+            key = (static.key, version.id)
+            if key not in self._changes_path:
+                rt = self.rt_geometry(version, None, trip.route_id)
+                self._changes_path[key] = rt is None or max(off_path_ft(static, rt), off_path_ft(rt, static)) > (
+                    DETOUR_MIN_CHANGE_FT
+                )
+            if self._changes_path[key]:
+                return True
+        return False
 
     def for_trip(self, trip_id: str, service_date: str | None, t: float) -> ShapeGeometry | None:
         """The geometry a trip instance followed at `t`: its detour's RT shape

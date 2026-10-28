@@ -130,6 +130,22 @@ def test_fit_recovers_simulated_parameters() -> None:
     assert abs(fitted.sigma_ft - true.sigma_ft) < 5
 
 
+def test_lbfgs_chunks_give_the_same_fit() -> None:
+    """Accumulating the gradient over chunks of trips is the same objective."""
+    pytest.importorskip("torch")
+    from aaata_gtfs.model.fit import fit_lbfgs
+    from aaata_gtfs.model.forward import ForwardModel, Parameters
+
+    layout = tiny_layout()
+    trips = simulated_trips(layout, 11, 10, seed=12)
+    model = ForwardModel(layout)
+    histories = []
+    for chunk in (None, 3):
+        theta = Parameters(layout, n_phases=3).set_from(default_params(layout, n_phases=3))
+        histories.append(fit_lbfgs(model, theta, trips, max_iter=5, chunk=chunk))
+    assert np.allclose(histories[0], histories[1], rtol=1e-9)
+
+
 def test_observed_information_matches_autograd_hessian() -> None:
     torch = pytest.importorskip("torch")
     from aaata_gtfs.model.fit import observed_information
