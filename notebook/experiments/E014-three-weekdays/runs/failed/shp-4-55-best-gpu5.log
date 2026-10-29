@@ -1,0 +1,22 @@
+command: scripts/fit_shape.py --shape-id shp-4-55 --start 2026-10-25T19:00 --end 2026-10-28T12:20 --trim-terminals --queue --soft-holds --start-min-mph 8 --adam-iters 300 --batch-size 16 --max-iter 100 --lbfgs-chunk 40 --device cuda:0 --out notebook/experiments/E014-three-weekdays/runs/shp-4-55-best.npz
+code: 866594b; data: 2026-10-25T19:00:00-04:00 to 2026-10-28T12:20:00-04:00
+static:18b3288bc4f1:shp-4-55: 1816 cells of 25 ft, 73 segments, 34 stops, 38 lights
+147 training trips (11441 observations), 49 held out (3899)
+Traceback (most recent call last):
+  File "/tmp/claude-114463282/-scratch4-home-adempst-projects-AAATA-GTFS/32ebc232-24bf-41cc-9612-a24fdf8f673f/scratchpad/wt-e014/scripts/fit_shape.py", line 319, in <module>
+    main()
+    ~~~~^^
+  File "/tmp/claude-114463282/-scratch4-home-adempst-projects-AAATA-GTFS/32ebc232-24bf-41cc-9612-a24fdf8f673f/scratchpad/wt-e014/scripts/fit_shape.py", line 243, in main
+    model = ForwardModel(layout, device=args.device)
+  File "/tmp/claude-114463282/-scratch4-home-adempst-projects-AAATA-GTFS/32ebc232-24bf-41cc-9612-a24fdf8f673f/scratchpad/wt-e014/src/aaata_gtfs/model/forward.py", line 196, in __init__
+    self.segment = t(layout.segment_of_cell())
+                   ~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-114463282/-scratch4-home-adempst-projects-AAATA-GTFS/32ebc232-24bf-41cc-9612-a24fdf8f673f/scratchpad/wt-e014/src/aaata_gtfs/model/forward.py", line 192, in t
+    return torch.as_tensor(a, dtype=torch.long, device=self.device)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.AcceleratorError: CUDA error: CUDA-capable device(s) is/are busy or unavailable
+Search for `cudaErrorDevicesUnavailable' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+The CUDA driver logged these messages, which may provide useful details:
+Returning 999 (CUDA_ERROR_UNKNOWN) from cuDevicePrimaryCtxRetain
+
+

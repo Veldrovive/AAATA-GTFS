@@ -51,7 +51,7 @@ each launch, and a few ran with uncommitted edits to `fit_shape.py` (noted).
 (what we now believe, and what to try next)
 ```
 
-## Current hypotheses (2026-10-27, after E010)
+## Current hypotheses (2026-10-28, after E014)
 
 What we believe now, and the evidence (experiment ids). Revise this section after
 every experiment.
@@ -87,6 +87,10 @@ every experiment.
 11. **A trip's recent pace doesn't predict its next 10 minutes** (E013: using it makes
     forecasts worse). Between-trip differences are a third to a half of the error
     variance at 10 min. The candidate fix is exogenous: time of day per segment (plan P001; needs more data).
+12. **More trips per shape don't improve the model** (E014): 2.3× the trips (three weekdays)
+    gave the same parameters and, on the same 44–49 held-out trips, the same scores as
+    E009 (within 0.02 per observation and 1–4% CRPS). The rush-hour slowdowns of E012
+    repeat on every weekday (10-26 to 10-28), so they're traffic, not one day's incident.
 
 ## Plans
 
@@ -94,6 +98,9 @@ Work planned but not started, usually waiting on data or a decision:
 
 - [P001: Time of day in the model](plans/P001-time-of-day.md): per-segment rush-hour
   effects (E012–E013). Waits for 2–3+ weeks of data, split by day.
+- [P002: Segments shared between routes](plans/P002-shared-segments.md): parameters on a
+  street network instead of per shape, pooling every route that drives a stretch (E014).
+  An idea to discuss; not before P001's questions are settled.
 
 ## Experiments
 
@@ -115,4 +122,4 @@ Held-out log-likelihood is per observation (higher is better); CRPS in ft at 60 
 | [E011](experiments/E011-element-ablation/README.md) | 10-27 | Which of stops, holds and lights gives E009's long-horizon gain over segments + queue? Is the gap real? | | planned |
 | [E012](experiments/E012-forecast-breakdown/README.md) | 10-27 | Where along the route do forecasts go wrong, and where does B lose to E009? | Mid-route (25–50% origins: CRPS 1,600–2,900 ft at 600 s). Rush-hour traffic doubles crossing times there, in opposite directions on the two shapes; no model knows the time | done |
 | [E013](experiments/E013-between-trip-error/README.md) | 10-27 | How much of the long-horizon error is between trips; is a trip's pace so far informative? | Between trips: 34–47% of error variance at 600 s, 53–65% at 900 s. Recent pace makes forecasts worse (+3 to +15%): not the fix; time of day is the candidate | done |
-| [E014](experiments/E014-three-weekdays/README.md) | 10-28 | The E009 recipe on three weekdays of route 4 (stop-closure detours kept): same parameters? Better than E009's on the same held-out trips? | | planned |
+| [E014](experiments/E014-three-weekdays/README.md) | 10-28 | The E009 recipe on three weekdays of route 4 (stop-closure detours kept): same parameters? Better than E009's on the same held-out trips? | Same model: on the same held-out trips, `shp-4-55` −6.758 vs E009's −6.767, CRPS 600 s 1,204 vs 1,170; `shp-4-06` −7.022 vs −7.044, 881 vs 886 | done |

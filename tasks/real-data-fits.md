@@ -179,6 +179,15 @@ P(hold | early) is 1.0 at the first stop but 0.0–0.52 at the mid-route timepoi
 Adding 300 ft light approach zones is mixed (`shp-4-06` −6.880, better; `shp-4-55`
 −6.779, slightly worse), with P(red) still ~0.
 
+## Three weekdays (E014)
+
+With route 4's stop-closure detours kept (`GeometryResolver.changes_path`), 10-25 to 10-28
+gives 196 / 177 trips on `shp-4-55` / `shp-4-06`. The same recipe (with `--lbfgs-chunk 40`)
+learns the same model as on one Monday: on the same 49 / 44 held-out trips, held-out
+log-likelihood −6.758 / −7.022 against E009's parameters' −6.767 / −7.044, and CRPS at
+600 s 1,204 / 881 against 1,170 / 886 ft. More trips per shape don't help; see
+[notebook E014](../notebook/experiments/E014-three-weekdays/README.md).
+
 ## Next (for discussion)
 
 1. Collect a few weeks of data and redo the comparison with a held-out split by day.

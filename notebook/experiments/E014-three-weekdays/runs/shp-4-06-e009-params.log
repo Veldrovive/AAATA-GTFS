@@ -1,0 +1,42 @@
+command: scripts/fit_shape.py --shape-id shp-4-06 --start 2026-10-25T19:00 --end 2026-10-28T12:20 --trim-terminals --queue --soft-holds --start-min-mph 8 --init notebook/experiments/E009-route-4-best-recipe/runs/shp-4-06-best.npz --adam-iters 0 --max-iter 0 --device cuda:0 --out notebook/experiments/E014-three-weekdays/runs/shp-4-06-e009-params.npz
+code: 866594b; data: 2026-10-25T19:00:00-04:00 to 2026-10-28T12:20:00-04:00
+static:18b3288bc4f1:shp-4-06: 1794 cells of 25 ft, 71 segments, 33 stops, 37 lights
+133 training trips (9868 observations), 44 held out (3175)
+starting from notebook/experiments/E009-route-4-best-recipe/runs/shp-4-06-best.npz: dwell_pi, dwell_q, light_pi, light_q, light_queue_exit, move_probs, outlier, p_hold, p_red, p_stop, queue_entry, queue_exit, sigma_ft
+start: noise σ 31.4 ft, outliers 0.56%; segment speed (mph) median 39.6, range 0.1–51.1
+  queue: entered on 1.1% of moving steps (median over segments), mean queue 28 s
+  holds: P(hold | early) [1.0, 0.01, 1.0, 0.46, 0.23] at the timepoints
+  lights: P(red) median 0.01, mean wait | red median 2 s, delay per pass median 0.0 s
+  stops: P(stop) median 0.73, mean dwell | stop median 12 s, delay per pass median 8.8 s
+fit: 0 L-BFGS evaluations, 0 s in all
+
+mean log-likelihood per observation   train   held-out
+  start                               -6.981    -7.044
+  fitted                              -6.981    -7.044
+
+fitted: noise σ 31.4 ft, outliers 0.56%; segment speed (mph) median 39.6, range 0.1–51.1
+  queue: entered on 1.1% of moving steps (median over segments), mean queue 28 s
+  holds: P(hold | early) [1.0, 0.01, 1.0, 0.46, 0.23] at the timepoints
+  lights: P(red) median 0.01, mean wait | red median 2 s, delay per pass median 0.0 s
+  stops: P(stop) median 0.73, mean dwell | stop median 12 s, delay per pass median 8.8 s
+
+held-out forecasts (103 s); constant-speed baseline 13.2 mph (median over training trips)
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   3175         24 (0.80)      21         24 (0.80)      21          0 ( nan)       0
+    60   2773        479 (0.74)     340        479 (0.74)     340        617 ( nan)     617
+   120   2773        661 (0.74)     476        661 (0.74)     476        911 ( nan)     911
+   180   2744        785 (0.74)     568        785 (0.74)     568       1144 ( nan)    1144
+   240   2716        946 (0.72)     673        946 (0.72)     673       1377 ( nan)    1377
+   300   2681       1038 (0.71)     738       1038 (0.71)     738       1544 ( nan)    1544
+   360   2672       1103 (0.70)     783       1103 (0.70)     783       1652 ( nan)    1652
+   420   2656       1147 (0.69)     817       1147 (0.69)     817       1711 ( nan)    1711
+   480   2634       1191 (0.67)     843       1191 (0.67)     843       1731 ( nan)    1731
+   540   2604       1200 (0.67)     856       1200 (0.67)     856       1733 ( nan)    1733
+   600   2602       1235 (0.69)     886       1235 (0.69)     886       1752 ( nan)    1752
+   660   2558       1236 (0.70)     883       1236 (0.70)     883       1719 ( nan)    1719
+   720   2539       1273 (0.69)     907       1273 (0.69)     907       1723 ( nan)    1723
+   780   2537       1286 (0.70)     912       1286 (0.70)     912       1737 ( nan)    1737
+   840   2507       1285 (0.69)     909       1285 (0.69)     909       1706 ( nan)    1706
+   900   2480       1290 (0.69)     911       1290 (0.69)     911       1671 ( nan)    1671
+saved the parameters and split to notebook/experiments/E014-three-weekdays/runs/shp-4-06-e009-params.npz
