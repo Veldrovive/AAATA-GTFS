@@ -29,7 +29,7 @@ from xyzservices import providers
 
 from aaata_gtfs.config import THERIDE_CREDIT
 from aaata_gtfs.geometry import ShapeGeometry
-from aaata_gtfs.model.network import Network, ShapePath, stop_node_counts
+from aaata_gtfs.model.network import Network, ShapePath, duplicate_stops
 from aaata_gtfs.osm import OSM_CREDIT
 from aaata_gtfs.visualization.route_paths import ANN_ARBOR
 
@@ -210,14 +210,9 @@ def plot_network(
     for path in net.paths.values():
         for n, text in _path_problems(net, path):
             found[n].append(text)
-    stop_nodes: dict[str, list[int]] = defaultdict(list)
-    for node in net.nodes:
-        if node.stop_id is not None:
-            stop_nodes[node.stop_id].append(node.id)
-    for stop_id, count in stop_node_counts(net).items():
-        if count > 1:
-            for n in stop_nodes[stop_id]:
-                found[n].append(f"stop {stop_id} is on {count} nodes")
+    for stop_id, nodes in duplicate_stops(net).items():
+        for n in nodes:
+            found[n].append(f"stop {stop_id} is on {len(nodes)} nodes heading the same way")
     dropped: list[str] = []
     for path in net.paths.values():
         dropped += [f"route {path.route_id} {path.shape_id}: stop {s}" for s in path.dropped_stops]

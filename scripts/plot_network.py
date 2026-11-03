@@ -15,7 +15,7 @@ from pathlib import Path
 from aaata_gtfs import db
 from aaata_gtfs.config import DATA_PATH, db_path
 from aaata_gtfs.model.network import (
-    MATCH_ANGLE_DEG, MATCH_FT, NODE_FT, NetworkSettings, build_network, static_shapes, stop_node_counts,
+    MATCH_ANGLE_DEG, MATCH_FT, NODE_FT, NetworkSettings, build_network, duplicate_stops, static_shapes,
 )
 from aaata_gtfs.osm import latest_signals_blob, load_signals
 from aaata_gtfs.shapes import GeometryResolver
@@ -66,9 +66,10 @@ def main() -> None:
           f"built in {time.monotonic() - t0:.1f} s")
     for key, value in net.stats().items():
         print(f"  {key}: {value:,.1f}" if not float(value).is_integer() else f"  {key}: {int(value):,}")
-    multi = sorted(s for s, c in stop_node_counts(net).items() if c > 1)
+    multi = sorted(duplicate_stops(net))
     if multi:
-        print(f"  stops on more than one node: {len(multi)} ({', '.join(multi[:10])}{' …' if len(multi) > 10 else ''})")
+        print(f"  stops on more than one node heading the same way: {len(multi)} "
+              f"({', '.join(multi[:10])}{' …' if len(multi) > 10 else ''})")
 
     names = {stop_id: stop.name or "" for stop_id, stop in static.stops(version).items()}
     title = f"Street network: {'routes ' + args.routes if args.routes else 'all routes'} (static {version})"

@@ -133,6 +133,13 @@ the parameters are indexed by:
   of the map (`--routes 4,104`): short forks where shapes loop or turn tightly
   (Arborland, Golfside, Blake Transit Center, Ypsilanti), 150–500 ft distance jumps on a
   few shapes, and stops placed on two nodes (38 system-wide, 1 on 4/104).
+- 2026-11-03: the problems' causes (shapes driving a stretch twice, kinks one shape has,
+  shapes drawn up to ~50 ft apart, stops approached from several directions) and fixes:
+  a shape now reuses its own nodes on a revisit, node distances are projected locally
+  and by heading, and only same-direction duplicate stops are flagged. At 30 / 40 / 50 ft
+  tolerance: 535 / 520 / 502 junctions, 24–27 jumps over 75 ft (1 over 200), 17 / 12 / 10
+  duplicate stops, but 256 / 641 / 1,245 nodes over 30 ft from their shape. Maps at each
+  tolerance for the user to choose from.
 
 ## Steps
 

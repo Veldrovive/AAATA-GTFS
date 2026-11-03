@@ -139,3 +139,20 @@ def test_chevrons_point_along_the_line() -> None:
         assert left[1] == pytest.approx(10) and right[1] == pytest.approx(-10)
     assert chevrons(east[::-1], spacing_ft=250)[0][1][0] < chevrons(east[::-1], spacing_ft=250)[0][0][0]  # west
     assert len(chevrons(np.array([[0.0, 0.0], [100.0, 0.0]]), spacing_ft=250)) == 1
+
+
+def test_shape_driving_a_stretch_twice_reuses_its_nodes() -> None:
+    # East to 1,300 ft, back to 1,000, then east again over the same 300 ft and on.
+    loop = shape("L", "1", [(0, 0), (1300, 0), (1000, 2), (2000, 0)])
+    other = shape("O", "2", [(0, 5), (2000, 5)], trips=1)  # built after, on the same street
+    net = build_network([loop, other])
+    check_paths(net)
+    east = [n for n in net.nodes if np.cos(n.heading) > 0.9]
+    xy = np.array([[n.x, n.y] for n in east])
+    close = np.hypot(*(xy[:, None, :] - xy[None, :, :]).transpose(2, 0, 1))
+    np.fill_diagonal(close, np.inf)
+    assert close.min() > 15  # no second chain laid over the first
+    path = net.paths["static:v:L"]
+    assert np.diff(path.dist_ft).max() < 3 * net.settings.node_ft
+    # The other shape follows the one eastbound chain from end to end.
+    assert net.shared_fraction(net.paths["static:v:O"]) > 0.95

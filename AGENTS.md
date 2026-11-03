@@ -167,7 +167,12 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     one `ShapePath` per shape with each node's distance along and offset from it),
     `runs()` (edges chained for drawing), `stats()`, `shared_fraction`). A shape reuses
     a node within `match_ft` heading within `match_angle_deg`; between matches at most
-    `REUSE_GAP_FT` apart it follows the network, else it lays its own nodes.
+    `REUSE_GAP_FT` apart it follows the network, else it lays its own nodes (as it
+    goes, once past `REUSE_GAP_FT`, so a shape that drives a stretch twice reuses its
+    own); edges are added as a path grows. Node distances along a shape are projected
+    within `PROJECT_WINDOW_FT` of the walk's estimate, preferring segments heading the
+    node's way (shapes that pass a spot twice). `duplicate_stops`: stops on several
+    nodes heading the same way (one node per approach direction is expected).
     `forward` and `fit` need torch (the `model` extra); the rest only numpy. **`forward.py` must agree with
     `ReferenceChain`**: change both together; `test_model.py` checks they match.
   - `datasync.py` — copying the data between machines through an rclone remote (cloud

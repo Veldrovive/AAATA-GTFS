@@ -56,6 +56,9 @@ REUSE_GAP_FT = 200.0
 REUSE_LENGTH_RATIO = 1.5
 #: Nodes recently added to a path aren't matched again (a shape doesn't go backwards).
 RECENT_NODES = 12
+#: A path node's distance along its shape is found within this window around
+#: where the walk put it.
+PROJECT_WINDOW_FT = 150.0
 #: A stop or light already on a node within this many nodes of where a shape
 #: puts it is the same one.
 SAME_ELEMENT_NODES = 4
@@ -338,36 +341,47 @@ class _Builder:
         path: list[int] = []
         dists: list[float] = []
 
+        def push(n: int, d: float) -> None:
+            # Edges are added as the path grows, so a shape that comes back to a
+            # stretch it drove (a loop, an out-and-back into a lot) can follow them.
+            if path:
+                net.add_edge(path[-1], n, shape.route_id, shape.key)
+            path.append(n)
+            dists.append(d)
+
         def lay(d0: float, d1: float, end: int | None) -> None:
             """New nodes evenly along the shape from d0 (the last path node, or a
             new one if the path is empty) to d1, ending at `end` (or a new node)."""
             if not path:
-                path.append(self.add_node(at(d0), heading_at(d0)))
-                dists.append(d0)
+                push(self.add_node(at(d0), heading_at(d0)), d0)
             n = max(round((d1 - d0) / s.node_ft), 1)
             for k in range(1, n):
                 d = d0 + (d1 - d0) * k / n
-                path.append(self.add_node(at(d), heading_at(d)))
-                dists.append(d)
+                push(self.add_node(at(d), heading_at(d)), d)
             if end is None:
                 end = self.add_node(at(d1), heading_at(d1))
-            path.append(end)
-            dists.append(d1)
+            push(end, d1)
 
         samples = np.append(np.arange(0.0, length, step), length)
+        last_match = 0.0  # where along the shape it last matched a node
         for d in samples:
             d = float(d)
             m = self.match(at(d), heading_at(d), set(path[-RECENT_NODES:-1]) if path else set())
-            if m is None:
-                continue
             if path and m == path[-1]:
+                m = None  # still at the node it reached (possibly one it just laid)
+            if m is None:
+                # Too far from the last match to be the same street drawn differently:
+                # lay nodes as we go, so the shape can find them if it comes back.
+                if (d - last_match > REUSE_GAP_FT and length - d >= s.node_ft / 2
+                        and (not path or d - dists[-1] >= s.node_ft)):
+                    lay(dists[-1] if path else 0.0, d, None)
                 continue
+            last_match = d
             if not path:
                 if d > s.node_ft / 2:
                     lay(0.0, d, m)
                 else:
-                    path.append(m)
-                    dists.append(d)
+                    push(m, d)
                 continue
             gap = d - dists[-1]
             route = net.route_between(path[-1], m, ceil(gap / s.node_ft) + 2) if gap <= REUSE_GAP_FT else None
@@ -375,16 +389,13 @@ class _Builder:
                 # Follow the network; spread the distances over the route.
                 d_last = dists[-1]
                 for k, n in enumerate(route, 1):
-                    path.append(n)
-                    dists.append(d_last + (d - d_last) * k / len(route))
+                    push(n, d_last + (d - d_last) * k / len(route))
             else:
                 lay(dists[-1], d, m)
         if not path:
             lay(0.0, length, None)
         elif length - dists[-1] > s.node_ft / 2:
             lay(dists[-1], length, None)
-        for a, b in zip(path[:-1], path[1:]):
-            net.add_edge(a, b, shape.route_id, shape.key)
         return path, dists
 
 
@@ -412,6 +423,43 @@ def static_shapes(
     return out
 
 
+def _project_near(
+    xy: np.ndarray, cum: np.ndarray, points: np.ndarray, near: np.ndarray, window_ft: float,
+    headings: np.ndarray | None = None, cos_tol: float = 0.0, slack_ft: float = MATCH_FT,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Each point's (distance along, offset from) a polyline, looking only at the
+    part within `window_ft` of where it's expected (`near`): a shape can pass the
+    same spot several times, and its passes there touch, so the nearest pass
+    can't be told apart from the others any other way. With `headings`, among
+    segments within `slack_ft` of the nearest, those heading within the angle
+    whose cosine is `cos_tol` are preferred, so a node isn't put on the leg of a
+    turnaround heading back; at a corner, where none may be, the nearest wins."""
+    seg = np.diff(xy, axis=0)
+    seg_len2 = (seg ** 2).sum(1)
+    dist = np.empty(len(points))
+    offset = np.empty(len(points))
+    for i, (p, d) in enumerate(zip(points, near)):
+        lo = max(int(np.searchsorted(cum, d - window_ft)) - 1, 0)
+        hi = min(int(np.searchsorted(cum, d + window_ft)) + 1, len(seg))
+        idx = np.arange(lo, hi)
+        idx = idx[seg_len2[idx] > 0]
+        if len(idx) == 0:
+            dist[i], offset[i] = d, 0.0
+            continue
+        t = np.clip(((p - xy[idx]) * seg[idx]).sum(1) / seg_len2[idx], 0.0, 1.0)
+        foot = xy[idx] + t[:, None] * seg[idx]
+        off = np.hypot(*(p - foot).T)
+        j = int(off.argmin())
+        if headings is not None:
+            u = seg[idx] / np.sqrt(seg_len2[idx])[:, None]
+            ok = (off <= off[j] + slack_ft) & (u @ np.array([np.cos(headings[i]), np.sin(headings[i])]) >= cos_tol)
+            if ok.any():
+                j = int(np.where(ok, off, np.inf).argmin())
+        dist[i] = cum[idx[j]] + t[j] * np.sqrt(seg_len2[idx[j]])
+        offset[i] = off[j]
+    return dist, offset
+
+
 def _nearest_index(dist_ft: np.ndarray, d: float) -> int:
     return int(np.abs(dist_ft - d).argmin())
 
@@ -434,10 +482,12 @@ def build_network(
     for shape in shapes:
         path, approx = builder.add_shape(shape)
         g = shape.geometry
-        nodes = [net.nodes[n] for n in path]
-        proj = g.project_many([n.lat for n in nodes], [n.lon for n in nodes], near_ft=approx)
-        dist = np.maximum.accumulate(np.array([p.dist_along_ft for p in proj]))
-        offset = np.array([p.offset_ft for p in proj])
+        dist, offset = _project_near(net.to_xy(g.latitudes, g.longitudes), g.cum_dist_ft,
+                                     np.array([[net.nodes[n].x, net.nodes[n].y] for n in path]),
+                                     np.asarray(approx), PROJECT_WINDOW_FT,
+                                     np.array([net.nodes[n].heading for n in path]), builder.cos_tol,
+                                     settings.match_ft)
+        dist = np.maximum.accumulate(dist)
         raw[shape.key] = (shape, path, dist, offset)
 
     # Lights first: they're shared by every route.
@@ -484,6 +534,26 @@ def build_network(
             tuple(stops), tuple(j for j in lights[key] if net.nodes[path[j]].light is not None), tuple(dropped),
         )
     return net
+
+
+def duplicate_stops(net: Network, max_angle_deg: float | None = None) -> dict[str, list[int]]:
+    """Stops on more than one node heading the same way (within `max_angle_deg`,
+    default the match angle): shapes that disagreed on where the stop is, where
+    one node was expected. A stop approached from different directions (a
+    transit center, a terminus both directions use, a corner) rightly has a
+    node per approach and isn't listed."""
+    tol = cos(radians(net.settings.match_angle_deg if max_angle_deg is None else max_angle_deg))
+    nodes: dict[str, list[Node]] = defaultdict(list)
+    for node in net.nodes:
+        if node.stop_id is not None:
+            nodes[node.stop_id].append(node)
+    out: dict[str, list[int]] = {}
+    for stop_id, ns in nodes.items():
+        same = {a.id for a in ns for b in ns
+                if a.id != b.id and cos(a.heading - b.heading) >= tol}
+        if same:
+            out[stop_id] = sorted(same)
+    return out
 
 
 def stop_node_counts(net: Network) -> Counter[str]:
