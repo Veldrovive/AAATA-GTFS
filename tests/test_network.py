@@ -126,3 +126,16 @@ def test_fixture_shapes(static_session: Session, static: StaticGtfs, tmp_path) -
         assert path.offset_ft.max() < 2 * net.settings.match_ft
         assert path.dist_ft[-1] == pytest.approx(path.length_ft, abs=net.settings.node_ft)
         assert not path.dropped_stops
+
+
+def test_chevrons_point_along_the_line() -> None:
+    from aaata_gtfs.visualization.network_map import chevrons
+
+    east = np.array([[0.0, 0.0], [1000.0, 0.0]])
+    heads = chevrons(east, spacing_ft=250, length_ft=20, half_width_ft=10)
+    assert len(heads) == 4
+    for left, tip, right in heads:
+        assert tip[0] > left[0] and tip[0] > right[0]  # points east
+        assert left[1] == pytest.approx(10) and right[1] == pytest.approx(-10)
+    assert chevrons(east[::-1], spacing_ft=250)[0][1][0] < chevrons(east[::-1], spacing_ft=250)[0][0][0]  # west
+    assert len(chevrons(np.array([[0.0, 0.0], [100.0, 0.0]]), spacing_ft=250)) == 1

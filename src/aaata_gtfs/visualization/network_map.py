@@ -1,7 +1,8 @@
 """Map of the street network shared by routes (`model.network`), to check it by eye.
 
 - **Network:** edges joined into runs (between junctions, where the routes
-  driving them stay the same), colored by how many routes drive them. Each
+  driving them stay the same), colored by how many routes drive them, with
+  arrowheads every `ARROW_SPACING_FT` pointing the way buses drive. Each
   direction is drawn offset to the right of travel, so a two-way street shows
   two lines. Hover for the routes, shapes and length.
 - **Junctions** (where shapes join or part), **stops** and **lights**: the
@@ -41,6 +42,11 @@ PROBLEM_COLOR = "#e34948"  # red
 SHAPE_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
 #: How far each direction is drawn to the right of travel (ft).
 DRAW_OFFSET_FT = 9.0
+#: Arrowheads showing the direction of travel: one every this many feet along
+#: a run (and one on any shorter run), this long and this wide (ft).
+ARROW_SPACING_FT = 250.0
+ARROW_LENGTH_FT = 22.0
+ARROW_HALF_WIDTH_FT = 12.0
 #: A consecutive pair of path nodes further apart than this many node spacings
 #: along the shape is a problem.
 JUMP_NODES = 3.0
@@ -50,8 +56,8 @@ def _route_key(route_id: str) -> tuple[int, str]:
     return (int(route_id), route_id) if route_id.isdigit() else (10**6, route_id)
 
 
-def _offset_line(net: Network, nodes: list[int], offset_ft: float) -> list[tuple[float, float]]:
-    """The nodes' positions shifted `offset_ft` to the right of travel."""
+def _offset_xy(net: Network, nodes: list[int], offset_ft: float) -> np.ndarray:
+    """The nodes' positions (network frame, ft) shifted `offset_ft` to the right of travel."""
     xy = np.array([[net.nodes[n].x, net.nodes[n].y] for n in nodes])
     seg = np.diff(xy, axis=0)
     norm = np.hypot(seg[:, 0], seg[:, 1])[:, None]
@@ -62,7 +68,39 @@ def _offset_line(net: Network, nodes: list[int], offset_ft: float) -> list[tuple
     per_node[1:] += right
     length = np.hypot(per_node[:, 0], per_node[:, 1])[:, None]
     per_node = np.divide(per_node, length, out=np.zeros_like(per_node), where=length > 0)
-    lat, lon = net.to_latlon(xy + offset_ft * per_node)
+    return xy + offset_ft * per_node
+
+
+def chevrons(xy: np.ndarray, spacing_ft: float = ARROW_SPACING_FT, length_ft: float = ARROW_LENGTH_FT,
+             half_width_ft: float = ARROW_HALF_WIDTH_FT) -> list[np.ndarray]:
+    """Arrowheads along a polyline (network frame, ft), pointing the way it runs:
+    each `[left wing, tip, right wing]`. One every `spacing_ft`, centred along
+    the line; a line shorter than that gets one in the middle."""
+    seg = np.diff(xy, axis=0)
+    lengths = np.hypot(seg[:, 0], seg[:, 1])
+    cum = np.concatenate([[0.0], np.cumsum(lengths)])
+    total = float(cum[-1])
+    if total < length_ft:
+        return []
+    n = max(int(total // spacing_ft), 1)
+    out: list[np.ndarray] = []
+    for d in (np.arange(n) + 0.5) * total / n:
+        i = min(int(np.searchsorted(cum, d, side="right")) - 1, len(seg) - 1)
+        while lengths[i] == 0 and i > 0:
+            i -= 1
+        if lengths[i] == 0:
+            continue
+        u = seg[i] / lengths[i]
+        tip = xy[i] + u * (d - cum[i]) + u * length_ft / 2
+        back = tip - u * length_ft
+        left = np.array([-u[1], u[0]]) * half_width_ft
+        out.append(np.stack([back + left, tip, back - left]))
+    return out
+
+
+def _offset_line(net: Network, nodes: list[int], offset_ft: float) -> list[tuple[float, float]]:
+    """The nodes' positions shifted `offset_ft` to the right of travel, as (lat, lon)."""
+    lat, lon = net.to_latlon(_offset_xy(net, nodes, offset_ft))
     return list(zip(lat.tolist(), lon.tolist()))
 
 
@@ -108,6 +146,7 @@ def plot_network(
             node_shapes[n].add(f"{path.route_id} {path.shape_id}")
 
     layer = folium.FeatureGroup(name="Network: routes per edge")
+    arrows: dict[str, list[list[tuple[float, float]]]] = defaultdict(list)
     for run in net.runs():
         edge = net.edges[(run[0], run[1])]
         k = min(len(edge.routes), 4)
@@ -116,8 +155,16 @@ def plot_network(
         tip = (f"routes {html.escape(_routes_text(edge.routes))}<br>{len(shapes)} shape(s): "
                f"{html.escape(', '.join(s.rsplit(':', 1)[-1] for s in shapes))}<br>"
                f"{length:,.0f} ft, {len(run) - 1} edges")
-        folium.PolyLine(_offset_line(net, run, DRAW_OFFSET_FT), color=ROUTE_COUNT_COLORS[k], weight=3,
+        xy = _offset_xy(net, run, DRAW_OFFSET_FT)
+        lat, lon = net.to_latlon(xy)
+        folium.PolyLine(list(zip(lat.tolist(), lon.tolist())), color=ROUTE_COUNT_COLORS[k], weight=3,
                         opacity=0.9, tooltip=tip).add_to(layer)
+        for head in chevrons(xy):
+            hlat, hlon = net.to_latlon(head)
+            arrows[ROUTE_COUNT_COLORS[k]].append(list(zip(hlat.tolist(), hlon.tolist())))
+    # One multi-line per color: thousands of separate arrow layers are slow.
+    for color, heads in arrows.items():
+        folium.PolyLine(heads, color=color, weight=2.5, opacity=0.95).add_to(layer)
     layer.add_to(fmap)
 
     junctions = folium.FeatureGroup(name="Junctions")
@@ -239,7 +286,7 @@ def _add_panel(fmap: folium.Map, net: Network, n_problem_nodes: int, dropped: li
     </style>
     <details class="network-panel" open>
       <summary>{html.escape(title)}</summary>
-      <p>{legend}<br>Each direction is drawn on the right of travel. Nodes every {s.node_ft:g} ft; shapes match a
+      <p>{legend}<br>Arrowheads point the way buses drive; each direction is drawn on the right of travel. Nodes every {s.node_ft:g} ft; shapes match a
       node within {s.match_ft:g} ft and {s.match_angle_deg:g}&deg;. {n_problem_nodes} problem node(s).</p>
       {dropped_html}
       <details><summary>Network</summary><table>{stats}</table></details>
