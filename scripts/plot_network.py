@@ -17,7 +17,7 @@ from aaata_gtfs.config import DATA_PATH, db_path
 from aaata_gtfs.model.network import (
     MATCH_ANGLE_DEG, MATCH_FT, NODE_FT, NetworkSettings, build_network, duplicate_stops, static_shapes,
 )
-from aaata_gtfs.osm import latest_signals_blob, load_signals
+from aaata_gtfs.osm import latest_roads_blob, latest_signals_blob, load_roads, load_signals
 from aaata_gtfs.shapes import GeometryResolver
 from aaata_gtfs.static_gtfs import StaticGtfs
 from aaata_gtfs.visualization.network_map import plot_network
@@ -73,7 +73,11 @@ def main() -> None:
 
     names = {stop_id: stop.name or "" for stop_id, stop in static.stops(version).items()}
     title = f"Street network: {'routes ' + args.routes if args.routes else 'all routes'} (static {version})"
-    fmap = plot_network(net, {s.key: s.geometry for s in shapes}, names, args.grid_nodes, title)
+    roads_blob = latest_roads_blob(args.data_path)
+    roads = load_roads(roads_blob) if roads_blob is not None else []
+    if roads_blob is None:
+        print("no OSM streets (scripts/fetch_osm_roads.py): the map relies on its basemap tiles")
+    fmap = plot_network(net, {s.key: s.geometry for s in shapes}, names, args.grid_nodes, title, roads)
     out = args.out or args.data_path / "network.html"
     fmap.save(str(out))
     print(f"wrote {out}")

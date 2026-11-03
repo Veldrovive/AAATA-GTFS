@@ -125,7 +125,10 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   - `osm.py` — traffic signals from OpenStreetMap: `fetch_signals` (one Overpass query),
     `put_signals` / `latest_signals_blob` / `load_signals` (dated blobs under
     `blobs/osm/signals/`), `parse_signals`, and `lights_on_shape` (snapped to every pass
-    within 60 ft, merged within 150 ft) → `LightPosition`s. Credit `OSM_CREDIT` on displays.
+    within 60 ft, merged within 150 ft) → `LightPosition`s. Streets for drawing maps:
+    `roads_query` / `fetch_roads` / `put_roads` / `latest_roads_blob` / `load_roads` →
+    `Road`s (blobs under `blobs/osm/roads/`; drivable classes and service roads, not
+    parking aisles or driveways). Credit `OSM_CREDIT` on displays.
   - `model/` — the bus position model (see its `__init__` docstring and
     tasks/bus-position-model.md): `layout.py` (`Layout`, `build_layout`: cells and
     stop/light elements; `light_zone_of_cell`; `without_elements`: the same segments with
@@ -195,12 +198,13 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     "observed" layers from the trips; a panel with each run's scores and a figure).
     `network_map.py`: `plot_network` (the P002 network: edges colored by number of
     routes, each direction offset to its right; junctions, stops, lights, optional grid
-    nodes, a problems layer, each route's GTFS shapes; a stats panel).
+    nodes, a problems layer, each route's GTFS shapes, OSM streets under it all; a stats
+    panel; zooms to 22).
     `serve.py`: localhost server for `--serve`.
   - `__init__.py` — re-exports the public API; **keep `__all__` current**.
 - `scripts/` — `collect.py`, `plot_route_paths.py`, `collector_status.py`,
   `compare_with_old.py`, `check_geometry.py`, `check_trips.py` (reconstruction summary and
-  agency cross-check), `fetch_osm_signals.py` (run rarely, by hand; writes a blob),
+  agency cross-check), `fetch_osm_signals.py` and `fetch_osm_roads.py` (run rarely, by hand; each writes a blob),
   `plot_network.py` (builds the P002 network for
   `--routes` and maps it; `--node-ft`, `--match-ft`, `--match-angle-deg`, `--grid-nodes`,
   `--serve`), `fit_shape.py` (fits the model to one shape's training trips and scores held-out
@@ -422,6 +426,11 @@ rather than pytest-asyncio.
 - **OSM signals:** a signalised intersection is ~3 nodes (per approach or carriageway, plus
   crossings), hence the merge in `lights_on_shape`. The Overpass main instance can 502 or
   take over 20 s; retry once, politely, with the longer timeout.
+- **Hosted pages (claude.ai artifacts) load no outside images or stylesheets** (CSP), so
+  folium's basemap tiles and CDN stylesheets don't load there: inline Leaflet's CSS, and
+  rely on the OSM streets layer (`fetch_osm_roads.py`) as the basemap. Bundling Esri or
+  OSM tiles isn't allowed by their terms. A blocked `leaflet.js.map` request in the
+  console is only the browser's source map, and harmless.
 - Displays of the data must credit: "Transit scheduling, geographic, and real-time data
   provided by permission of AAATA/TheRide" (`THERIDE_CREDIT`).
 - **Fitting real trips** (tasks/real-data-fits.md): trajectories include terminal layovers

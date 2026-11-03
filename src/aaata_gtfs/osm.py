@@ -1,9 +1,11 @@
-"""Traffic signals from OpenStreetMap, located along shapes.
+"""Traffic signals (located along shapes) and streets (for drawing maps) from OpenStreetMap.
 
 Signals come from one Overpass API query over the area the static shapes
 cover, made rarely (by hand, with `scripts/fetch_osm_signals.py`) and saved as
-a dated blob, `blobs/osm/signals/<YYYYMMDDTHHMMSSZ>.json.gz`. OSM data is ©
-OpenStreetMap contributors, under the ODbL.
+a dated blob, `blobs/osm/signals/<YYYYMMDDTHHMMSSZ>.json.gz`; streets likewise
+(`scripts/fetch_osm_roads.py`, `blobs/osm/roads/`), drawn under the network map
+because hosted pages can't load map tiles. OSM data is © OpenStreetMap
+contributors, under the ODbL.
 
 Both `highway=traffic_signals` (intersection signals) and signalised
 pedestrian crossings (`crossing=traffic_signals`) are kept: either can stop a
@@ -28,6 +30,14 @@ from aaata_gtfs.geometry import ShapeGeometry
 from aaata_gtfs.http import get
 
 SIGNALS_DIR = f"{BLOBS_DIR}/osm/signals"
+ROADS_DIR = f"{BLOBS_DIR}/osm/roads"
+#: The street classes fetched for drawing maps: everything a bus could drive on.
+ROAD_CLASSES = (
+    "motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street",
+    "busway", "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link",
+)
+#: Service roads are kept (transit centers, lots buses loop through) except these.
+SKIPPED_SERVICE = ("parking_aisle", "driveway", "drive-through")
 
 #: Margin (degrees, ~0.5 mi) added around the shapes' bounding box.
 BBOX_MARGIN_DEG = 0.008
@@ -64,6 +74,16 @@ class LightPosition:
     kind: str  # "intersection" if any node is one, else "crossing"
 
 
+@dataclass(frozen=True)
+class Road:
+    """A street (OSM way), for drawing under maps."""
+
+    osm_id: int
+    name: str | None
+    highway: str
+    points: tuple[tuple[float, float], ...]  # (lat, lon)
+
+
 def signals_query(bbox: tuple[float, float, float, float]) -> str:
     """Overpass QL for signal nodes in (south, west, north, east)."""
     s, w, n, e = bbox
@@ -73,6 +93,18 @@ def signals_query(bbox: tuple[float, float, float, float]) -> str:
         f'node["highway"="traffic_signals"]{area};'
         f'node["crossing"="traffic_signals"]{area};'
         ");out body;"
+    )
+
+
+def roads_query(bbox: tuple[float, float, float, float]) -> str:
+    """Overpass QL for streets (ways with their geometry) in (south, west, north, east)."""
+    s, w, n, e = bbox
+    area = f"({s:.5f},{w:.5f},{n:.5f},{e:.5f})"
+    return (
+        "[out:json][timeout:180];("
+        f'way["highway"~"^({"|".join(ROAD_CLASSES)})$"]{area};'
+        f'way["highway"="service"]["service"!~"^({"|".join(SKIPPED_SERVICE)})$"]{area};'
+        ");out geom;"
     )
 
 
@@ -88,6 +120,49 @@ async def fetch_signals(
     """The Overpass JSON response for signal nodes in a bounding box."""
     response = await get(client, f"{url}?data={quote(signals_query(bbox))}", timeout_s=OVERPASS_TIMEOUT_S)
     return response.content
+
+
+async def fetch_roads(
+    client: httpx.AsyncClient, bbox: tuple[float, float, float, float], url: str = OVERPASS_URL
+) -> bytes:
+    """The Overpass JSON response for streets in a bounding box."""
+    response = await get(client, f"{url}?data={quote(roads_query(bbox))}", timeout_s=OVERPASS_TIMEOUT_S * 2)
+    return response.content
+
+
+def roads_relpath(fetched_at: float) -> str:
+    t = datetime.fromtimestamp(fetched_at, timezone.utc)
+    return f"{ROADS_DIR}/{t:%Y%m%dT%H%M%SZ}.json.gz"
+
+
+def put_roads(payload: bytes, fetched_at: float, data_path: Path = DATA_PATH) -> str:
+    """Save an Overpass streets response (gzipped); returns its relpath."""
+    relpath = roads_relpath(fetched_at)
+    write_once(data_path / relpath, gzip.compress(payload, mtime=0))
+    return relpath
+
+
+def latest_roads_blob(data_path: Path = DATA_PATH) -> Path | None:
+    """The most recently fetched streets blob, if any."""
+    found = sorted((data_path / ROADS_DIR).glob("*.json.gz"))
+    return found[-1] if found else None
+
+
+def parse_roads(payload: bytes) -> list[Road]:
+    """Streets from an Overpass JSON response (`out geom`)."""
+    out = []
+    for element in json.loads(payload)["elements"]:
+        if element.get("type") != "way" or "geometry" not in element:
+            continue
+        tags = element.get("tags", {})
+        points = tuple((float(p["lat"]), float(p["lon"])) for p in element["geometry"] if p)
+        if len(points) >= 2:
+            out.append(Road(int(element["id"]), tags.get("name"), tags.get("highway", ""), points))
+    return out
+
+
+def load_roads(path: Path) -> list[Road]:
+    return parse_roads(gzip.decompress(path.read_bytes()))
 
 
 def signals_relpath(fetched_at: float) -> str:

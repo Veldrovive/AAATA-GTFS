@@ -1,5 +1,8 @@
 """Map of the street network shared by routes (`model.network`), to check it by eye.
 
+- **Streets (OSM):** with `roads`, the OpenStreetMap streets near the network,
+  drawn under it in gray (names on hover): a basemap that works where map tiles
+  can't load (hosted pages allow no outside images).
 - **Network:** edges joined into runs (between junctions, where the routes
   driving them stay the same), colored by how many routes drive them, with
   arrowheads every `ARROW_SPACING_FT` pointing the way buses drive. Each
@@ -20,7 +23,7 @@ A panel lists the network's statistics and each shape's.
 
 import html
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import cast
 
 import folium
@@ -31,7 +34,7 @@ from xyzservices import providers
 from aaata_gtfs.config import THERIDE_CREDIT
 from aaata_gtfs.geometry import ShapeGeometry
 from aaata_gtfs.model.network import Network, ShapePath, duplicate_stops
-from aaata_gtfs.osm import OSM_CREDIT
+from aaata_gtfs.osm import OSM_CREDIT, Road
 from aaata_gtfs.visualization.route_paths import ANN_ARBOR
 
 #: Colors by number of routes on an edge: gray for one, then a blue ramp.
@@ -48,6 +51,11 @@ DRAW_OFFSET_FT = 9.0
 ARROW_SPACING_FT = 250.0
 ARROW_LENGTH_FT = 22.0
 ARROW_HALF_WIDTH_FT = 12.0
+#: Streets (OSM) drawn under the network: those within this distance of a node.
+STREET_NEAR_FT = 600.0
+STREET_COLOR = "#b9b8b3"
+#: Line width by street class (others: the smallest).
+STREET_WEIGHTS = {"motorway": 5, "trunk": 5, "primary": 4, "secondary": 4, "tertiary": 3}
 #: How far the map zooms in (the basemap stops at 16; beyond, its tiles are stretched).
 MAX_ZOOM = 22
 #: A consecutive pair of path nodes further apart than this many node spacings
@@ -133,9 +141,12 @@ def plot_network(
     stop_names: Mapping[str, str] | None = None,
     grid_nodes: bool = False,
     title: str = "Street network",
+    roads: Sequence[Road] = (),
 ) -> folium.Map:
     """The network map (see the module docstring). `geometries` (by shape key)
-    adds the route layers; `stop_names` labels stops."""
+    adds the route layers; `stop_names` labels stops; `roads` (OSM streets) are
+    drawn under everything, those near the network, as a basemap that needs no
+    tiles."""
     stop_names = stop_names or {}
     basemap = providers.query_name("Esri.WorldGrayCanvas")
     fmap = folium.Map(location=ANN_ARBOR, zoom_start=13, tiles=None)
@@ -150,6 +161,9 @@ def plot_network(
     for path in net.paths.values():
         for n in path.nodes:
             node_shapes[n].add(f"{path.route_id} {path.shape_id}")
+
+    if roads:
+        _add_streets(fmap, net, roads)
 
     # The same edges twice: shifted to the right of travel (both directions of a
     # street apart), and at the nodes' true positions (to check against the nodes
@@ -256,6 +270,29 @@ def plot_network(
     folium.LayerControl(collapsed=False).add_to(fmap)
     _add_panel(fmap, net, len(found), dropped, title)
     return fmap
+
+
+def _add_streets(fmap: folium.Map, net: Network, roads: Sequence[Road]) -> None:
+    """OSM streets with a point within about `STREET_NEAR_FT` of a node, as one layer."""
+    cell = STREET_NEAR_FT
+    near = {(int(n.x // cell) + i, int(n.y // cell) + j) for n in net.nodes for i in (-1, 0, 1) for j in (-1, 0, 1)}
+    features = []
+    for road in roads:
+        lat = np.array([p[0] for p in road.points])
+        lon = np.array([p[1] for p in road.points])
+        xy = net.to_xy(lat, lon)
+        if not any((int(x // cell), int(y // cell)) in near for x, y in xy):
+            continue
+        features.append({
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": [[round(b, 6), round(a, 6)] for a, b in road.points]},
+            "properties": {"name": road.name or road.highway, "w": STREET_WEIGHTS.get(road.highway.removesuffix("_link"), 2)},
+        })
+    folium.GeoJson(
+        {"type": "FeatureCollection", "features": features}, name="Streets (OSM)", control=True,
+        style_function=lambda f: {"color": STREET_COLOR, "weight": f["properties"]["w"], "opacity": 0.9},
+        tooltip=folium.GeoJsonTooltip(fields=["name"], labels=False), smooth_factor=1,
+    ).add_to(fmap)
 
 
 def _add_panel(fmap: folium.Map, net: Network, n_problem_nodes: int, dropped: list[str], title: str) -> None:

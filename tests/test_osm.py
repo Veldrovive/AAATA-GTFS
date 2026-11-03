@@ -12,11 +12,16 @@ from aaata_gtfs.geometry import ShapeGeometry
 from aaata_gtfs.http import make_client
 from aaata_gtfs.osm import (
     fetch_signals,
+    latest_roads_blob,
     latest_signals_blob,
     lights_on_shape,
+    load_roads,
     load_signals,
+    parse_roads,
     parse_signals,
+    put_roads,
     put_signals,
+    roads_query,
     shapes_bbox,
 )
 
@@ -86,3 +91,20 @@ def test_store_and_fetch_signals(tmp_path: Path) -> None:
     latest = latest_signals_blob(tmp_path)
     assert latest is not None and latest.name == "20261025T221155Z.json.gz"
     assert [s.osm_id for s in load_signals(latest)] == [1]
+
+
+def test_roads_round_trip(tmp_path: Path) -> None:
+    payload = json.dumps({"elements": [
+        {"type": "way", "id": 5, "tags": {"highway": "primary", "name": "Washtenaw Ave"},
+         "geometry": [{"lat": 42.27, "lon": -83.70}, {"lat": 42.26, "lon": -83.69}]},
+        {"type": "way", "id": 6, "tags": {"highway": "service"}, "geometry": [{"lat": 42.27, "lon": -83.70}]},
+        {"type": "node", "id": 7, "lat": 42.0, "lon": -83.0},
+    ]}).encode()
+    roads = parse_roads(payload)
+    assert [(r.osm_id, r.name, r.highway, len(r.points)) for r in roads] == [(5, "Washtenaw Ave", "primary", 2)]
+    assert latest_roads_blob(tmp_path) is None
+    put_roads(payload, 1_700_000_000, tmp_path)
+    blob = latest_roads_blob(tmp_path)
+    assert blob is not None and load_roads(blob) == roads
+    query = roads_query((42.1, -83.9, 42.4, -83.5))
+    assert "out geom" in query and "parking_aisle" in query and "residential" in query
