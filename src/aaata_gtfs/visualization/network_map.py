@@ -47,6 +47,8 @@ DRAW_OFFSET_FT = 9.0
 ARROW_SPACING_FT = 250.0
 ARROW_LENGTH_FT = 22.0
 ARROW_HALF_WIDTH_FT = 12.0
+#: How far the map zooms in (the basemap stops at 16; beyond, its tiles are stretched).
+MAX_ZOOM = 22
 #: A consecutive pair of path nodes further apart than this many node spacings
 #: along the shape is a problem.
 JUMP_NODES = 3.0
@@ -135,9 +137,12 @@ def plot_network(
     adds the route layers; `stop_names` labels stops."""
     stop_names = stop_names or {}
     basemap = providers.query_name("Esri.WorldGrayCanvas")
-    fmap = folium.Map(location=ANN_ARBOR, zoom_start=13, tiles=basemap.build_url(),
-                      attr=f"{basemap.html_attribution} | {THERIDE_CREDIT} | Traffic signals {OSM_CREDIT}",
-                      max_zoom=basemap.max_zoom)
+    fmap = folium.Map(location=ANN_ARBOR, zoom_start=13, tiles=None)
+    fmap.options["maxZoom"] = MAX_ZOOM  # folium only writes it with its default tiles
+    # Zoom past the basemap's own limit (its tiles are stretched) to see node-level detail.
+    folium.TileLayer(basemap.build_url(), name="Basemap", control=False, max_zoom=MAX_ZOOM,
+                     max_native_zoom=basemap.max_zoom,
+                     attr=f"{basemap.html_attribution} | {THERIDE_CREDIT} | Traffic signals {OSM_CREDIT}").add_to(fmap)
 
     # Which routes and shapes use each node, for hovers.
     node_shapes: dict[int, set[str]] = defaultdict(set)
