@@ -179,6 +179,9 @@ def main() -> None:
                              "in less GPU memory: ~0.6 GB per trip; default: all at once)")
     parser.add_argument("--device", default="cpu", help="torch device, e.g. cuda:0 (default: cpu)")
     parser.add_argument("--threads", type=int, help="torch CPU threads")
+    parser.add_argument("--max-gpu-gb", type=float,
+                        help="Cap this process's GPU memory (GB): on a shared GPU, we fail with out-of-memory "
+                             "instead of pushing out the others (default: no cap)")
     parser.add_argument("--max-horizon", type=int, default=900, help="Longest forecast horizon, s (default: 900)")
     parser.add_argument("--horizon-step", type=int, default=60, help="Between forecast horizons, s (default: 60)")
     parser.add_argument("--chunk", type=int, default=2, help="Held-out trips forecast at once (default: 2)")
@@ -199,6 +202,12 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     if args.threads:
         torch.set_num_threads(args.threads)
+    if args.max_gpu_gb is not None:
+        if not args.device.startswith("cuda"):
+            parser.error("--max-gpu-gb needs a cuda --device")
+        device = torch.device(args.device)
+        total = torch.cuda.get_device_properties(device).total_memory
+        torch.cuda.set_per_process_memory_fraction(min(1.0, args.max_gpu_gb * 1e9 / total), device)
 
     path = db_path(args.data_path)
     if not path.exists():
@@ -294,6 +303,9 @@ def main() -> None:
         row = [results[n][k] for n in results]
         cells = "  ".join(f"{s.median_abs_ft:7.0f} ({s.coverage:4.2f}) {s.crps_ft:7.0f}".rjust(24) for s in row)
         print(f"{h:6d} {row[0].n:6d}  {cells}")
+    if args.device.startswith("cuda"):
+        print(f"peak GPU memory: {torch.cuda.max_memory_allocated(torch.device(args.device)) / 1e9:.1f} GB allocated, "
+              f"{torch.cuda.max_memory_reserved(torch.device(args.device)) / 1e9:.1f} GB reserved")
 
     if args.out is not None:
         arrays: dict[str, np.ndarray] = {}

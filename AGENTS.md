@@ -186,7 +186,7 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   agency cross-check), `fetch_osm_signals.py` (run rarely, by hand; writes a blob),
   `fit_shape.py` (fits the model to one shape's training trips and scores held-out
   log-likelihood and forecasts against later pings; `--device cuda:N`, `--trim-terminals`,
-  `--queue`, `--soft-holds`, `--lbfgs-chunk` (for over ~100 training trips on one GPU), `--light-queue-ft`, `--crawl`, `--init` to warm-start from a
+  `--queue`, `--soft-holds`, `--lbfgs-chunk` (for over ~100 training trips on one GPU), `--max-gpu-gb` (cap our memory on a shared GPU), `--light-queue-ft`, `--crawl`, `--init` to warm-start from a
   saved fit; `--elements {all,stops,lights,none}` / `--segments-only` / `--no-holds` to drop
   parts (the segments stay the same), `--fit-seed` to refit the same split with other Adam
   minibatches; it prints
