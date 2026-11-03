@@ -123,6 +123,17 @@ the parameters are indexed by:
 6. Save the network as a versioned artifact (nodes, edges, route sets, per-shape paths),
    keyed by static version and signals blob, so fits name the network they used.
 
+## Progress
+
+- 2026-11-03, branch `shared-segments`: step 1 is written (`model/network.py`,
+  `visualization/network_map.py`, `scripts/plot_network.py`, `tests/test_network.py`).
+  All 87 shapes of the current static version build in ~17 s: 59k nodes, 595 junctions,
+  280 mi of edges (80 mi driven by 2+ routes); every path stays within ~30–56 ft of its
+  shape. Route 4 shares most with 104 (then 66, 67, 65). Waiting on the user's check
+  of the map (`--routes 4,104`): short forks where shapes loop or turn tightly
+  (Arborland, Golfside, Blake Transit Center, Ypsilanti), 150–500 ft distance jumps on a
+  few shapes, and stops placed on two nodes (38 system-wide, 1 on 4/104).
+
 ## Steps
 
 1. `model/network.py`: build the graph from a static version's shapes and the signals;

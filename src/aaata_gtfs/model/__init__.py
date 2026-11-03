@@ -6,6 +6,8 @@
 - `data`: trajectories as observation series and padded batches.
 - `forward`: the batched PyTorch forward pass (needs the `model` extra).
 - `fit`: maximum likelihood by gradient.
+- `network`: the street network shared by routes, built from the GTFS shapes
+  (notebook plan P002; graph only so far).
 
 `layout`, `chain` and `data` need only numpy; `forward` and `fit` need torch
 (`uv sync --extra model`).

@@ -159,6 +159,15 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     since scoring only those still on the trip selects on the outcome; `ping_targets`
     does the same for real trips, against the later ping nearest each horizon;
     `combine_scores` merges chunks).
+    `network.py` (P002: the street network shared by routes, built from the GTFS
+    shapes: `static_shapes` (a version's shapes with their usual stop lists and trip
+    counts), `build_network(shapes, signals, NetworkSettings(node_ft, match_ft,
+    match_angle_deg))` → `Network` (directed: `Node`s ~25 ft apart per direction of
+    travel, some a stop or a light; `Edge`s with the routes and shapes driving them;
+    one `ShapePath` per shape with each node's distance along and offset from it),
+    `runs()` (edges chained for drawing), `stats()`, `shared_fraction`). A shape reuses
+    a node within `match_ft` heading within `match_angle_deg`; between matches at most
+    `REUSE_GAP_FT` apart it follows the network, else it lays its own nodes.
     `forward` and `fit` need torch (the `model` extra); the rest only numpy. **`forward.py` must agree with
     `ReferenceChain`**: change both together; `test_model.py` checks they match.
   - `datasync.py` — copying the data between machines through an rclone remote (cloud
@@ -179,12 +188,17 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     attribution). `model_runs.py`: `plot_model_runs` (one layer per fitted run: segments
     colored by mean speed with waits, stops and lights sized by delay, hover for numbers;
     "observed" layers from the trips; a panel with each run's scores and a figure).
+    `network_map.py`: `plot_network` (the P002 network: edges colored by number of
+    routes, each direction offset to its right; junctions, stops, lights, optional grid
+    nodes, a problems layer, each route's GTFS shapes; a stats panel).
     `serve.py`: localhost server for `--serve`.
   - `__init__.py` — re-exports the public API; **keep `__all__` current**.
 - `scripts/` — `collect.py`, `plot_route_paths.py`, `collector_status.py`,
   `compare_with_old.py`, `check_geometry.py`, `check_trips.py` (reconstruction summary and
   agency cross-check), `fetch_osm_signals.py` (run rarely, by hand; writes a blob),
-  `fit_shape.py` (fits the model to one shape's training trips and scores held-out
+  `plot_network.py` (builds the P002 network for
+  `--routes` and maps it; `--node-ft`, `--match-ft`, `--match-angle-deg`, `--grid-nodes`,
+  `--serve`), `fit_shape.py` (fits the model to one shape's training trips and scores held-out
   log-likelihood and forecasts against later pings; `--device cuda:N`, `--trim-terminals`,
   `--queue`, `--soft-holds`, `--lbfgs-chunk` (for over ~100 training trips on one GPU), `--max-gpu-gb` (cap our memory on a shared GPU), `--light-queue-ft`, `--crawl`, `--init` to warm-start from a
   saved fit; `--elements {all,stops,lights,none}` / `--segments-only` / `--no-holds` to drop
