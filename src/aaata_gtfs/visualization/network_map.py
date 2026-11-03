@@ -4,7 +4,8 @@
   driving them stay the same), colored by how many routes drive them, with
   arrowheads every `ARROW_SPACING_FT` pointing the way buses drive. Each
   direction is drawn offset to the right of travel, so a two-way street shows
-  two lines. Hover for the routes, shapes and length.
+  two lines. **Network: true position** (off by default) draws the same edges
+  through the nodes themselves, to check them against the grid nodes and shapes. Hover for the routes, shapes and length.
 - **Junctions** (where shapes join or part), **stops** and **lights**: the
   network's special nodes. Hover for ids and routes.
 - **Grid nodes** (off by default): every node, to check the spacing.
@@ -150,27 +151,32 @@ def plot_network(
         for n in path.nodes:
             node_shapes[n].add(f"{path.route_id} {path.shape_id}")
 
-    layer = folium.FeatureGroup(name="Network: routes per edge")
-    arrows: dict[str, list[list[tuple[float, float]]]] = defaultdict(list)
-    for run in net.runs():
-        edge = net.edges[(run[0], run[1])]
-        k = min(len(edge.routes), 4)
-        length = sum(net.edges[(a, b)].length_ft for a, b in zip(run[:-1], run[1:]))
-        shapes = sorted(edge.shapes)
-        tip = (f"routes {html.escape(_routes_text(edge.routes))}<br>{len(shapes)} shape(s): "
-               f"{html.escape(', '.join(s.rsplit(':', 1)[-1] for s in shapes))}<br>"
-               f"{length:,.0f} ft, {len(run) - 1} edges")
-        xy = _offset_xy(net, run, DRAW_OFFSET_FT)
-        lat, lon = net.to_latlon(xy)
-        folium.PolyLine(list(zip(lat.tolist(), lon.tolist())), color=ROUTE_COUNT_COLORS[k], weight=3,
-                        opacity=0.9, tooltip=tip).add_to(layer)
-        for head in chevrons(xy):
-            hlat, hlon = net.to_latlon(head)
-            arrows[ROUTE_COUNT_COLORS[k]].append(list(zip(hlat.tolist(), hlon.tolist())))
-    # One multi-line per color: thousands of separate arrow layers are slow.
-    for color, heads in arrows.items():
-        folium.PolyLine(heads, color=color, weight=2.5, opacity=0.95).add_to(layer)
-    layer.add_to(fmap)
+    # The same edges twice: shifted to the right of travel (both directions of a
+    # street apart), and at the nodes' true positions (to check against the nodes
+    # and the GTFS shapes).
+    for name, offset_ft, show in (("Network: routes per edge", DRAW_OFFSET_FT, True),
+                                  ("Network: true position", 0.0, False)):
+        layer = folium.FeatureGroup(name=name, show=show)
+        arrows: dict[str, list[list[tuple[float, float]]]] = defaultdict(list)
+        for run in net.runs():
+            edge = net.edges[(run[0], run[1])]
+            k = min(len(edge.routes), 4)
+            length = sum(net.edges[(a, b)].length_ft for a, b in zip(run[:-1], run[1:]))
+            shapes = sorted(edge.shapes)
+            tip = (f"routes {html.escape(_routes_text(edge.routes))}<br>{len(shapes)} shape(s): "
+                   f"{html.escape(', '.join(s.rsplit(':', 1)[-1] for s in shapes))}<br>"
+                   f"{length:,.0f} ft, {len(run) - 1} edges")
+            xy = _offset_xy(net, run, offset_ft)
+            lat, lon = net.to_latlon(xy)
+            folium.PolyLine(list(zip(lat.tolist(), lon.tolist())), color=ROUTE_COUNT_COLORS[k], weight=3,
+                            opacity=0.9, tooltip=tip).add_to(layer)
+            for head in chevrons(xy):
+                hlat, hlon = net.to_latlon(head)
+                arrows[ROUTE_COUNT_COLORS[k]].append(list(zip(hlat.tolist(), hlon.tolist())))
+        # One multi-line per color: thousands of separate arrow layers are slow.
+        for color, heads in arrows.items():
+            folium.PolyLine(heads, color=color, weight=2.5, opacity=0.95).add_to(layer)
+        layer.add_to(fmap)
 
     junctions = folium.FeatureGroup(name="Junctions")
     stops = folium.FeatureGroup(name="Stops")
@@ -286,7 +292,8 @@ def _add_panel(fmap: folium.Map, net: Network, n_problem_nodes: int, dropped: li
     </style>
     <details class="network-panel" open>
       <summary>{html.escape(title)}</summary>
-      <p>{legend}<br>Arrowheads point the way buses drive; each direction is drawn on the right of travel. Nodes every {s.node_ft:g} ft; shapes match a
+      <p>{legend}<br>Arrowheads point the way buses drive; each direction is drawn {DRAW_OFFSET_FT:g} ft to the right of travel
+      (the "true position" layer draws them through the nodes). Nodes every {s.node_ft:g} ft; shapes match a
       node within {s.match_ft:g} ft and {s.match_angle_deg:g}&deg;. {n_problem_nodes} problem node(s).</p>
       {dropped_html}
       <details><summary>Network</summary><table>{stats}</table></details>
