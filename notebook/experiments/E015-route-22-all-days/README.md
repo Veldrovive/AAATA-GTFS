@@ -1,8 +1,8 @@
 # E015: The E009 recipe on route 22, all days
 
 - **Date:** 2026-11-02
-- **Status:** running
-- **Commit:** (filled in after the run; from a clean worktree)
+- **Status:** abandoned (not run; to retry)
+- **Commit:** 7d24da7 (clean worktree)
 - **Data:** 2026-10-25 19:25 to 2026-11-01 12:17 (local), collector data pushed from `dirk`
   2026-11-01 12:18 and pulled 2026-11-02 21:26 (sha256 607b4aef…); passed as
   `--start 2026-10-25T19:00 --end 2026-11-01T12:20`. `shp-22-04`: 169 trajectories over
@@ -56,4 +56,7 @@ uv run scripts/fit_shape.py --shape-id shp-22-04 --start 2026-10-25T19:00 --end 
 ```
 
 ## Results
+Launched 2026-11-02 21:45 on GPU 7 and stopped within a minute, before any output (empty log),
+because another user took the GPU (a ~46 GB process appeared). Nothing was fitted. To retry,
+rerun `run.sh` on a free GPU; the commit and data range above still apply.
 ## Conclusions
