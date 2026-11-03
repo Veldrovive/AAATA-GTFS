@@ -140,6 +140,10 @@ the parameters are indexed by:
   tolerance: 535 / 520 / 502 junctions, 24–27 jumps over 75 ft (1 over 200), 17 / 12 / 10
   duplicate stops, but 256 / 641 / 1,245 nodes over 30 ft from their shape. Maps at each
   tolerance for the user to choose from.
+- 2026-11-03: the user accepted the network (30 ft). Steps 2–5 are written: each shape
+  keeps its own cells (no change to the chain: the network only says which parameters
+  are the same), `network_layouts`, `NetworkParameters` / `LayoutView`,
+  `scripts/fit_network.py`. First fit: E016 (routes 4 and 104).
 
 ## Steps
 

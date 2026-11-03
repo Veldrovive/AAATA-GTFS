@@ -35,6 +35,7 @@ from math import ceil, cos, radians
 import numpy as np
 
 from aaata_gtfs.geometry import EARTH_RADIUS_FT, ShapeGeometry
+from aaata_gtfs.model.layout import CELL_FT, MAX_ADVANCE, Element, Layout, n_cells_for, place_elements
 from aaata_gtfs.osm import Signal, lights_on_shape
 from aaata_gtfs.shapes import GeometryResolver
 from aaata_gtfs.static_gtfs import StaticGtfs, StaticTrip
@@ -559,3 +560,123 @@ def duplicate_stops(net: Network, max_angle_deg: float | None = None) -> dict[st
 def stop_node_counts(net: Network) -> Counter[str]:
     """How many nodes each stop is on (more than one means shapes disagreed on where it is)."""
     return Counter(n.stop_id for n in net.nodes if n.stop_id is not None)
+
+
+# Layouts on the network: parameters shared by every shape that drives a stretch.
+
+
+def parameter_groups(net: Network, max_ft: float | None = None) -> tuple[dict[tuple[int, int], int], np.ndarray]:
+    """Edges grouped into stretches that share movement and queue parameters:
+    chains of edges between stop nodes, light nodes and junctions (as a shape's
+    segments run between its stops and lights), each cut into equal pieces of at
+    most `max_ft` if given. Returns each edge's group and each group's length."""
+    def breaks(n: int) -> bool:
+        node = net.nodes[n]
+        return node.stop_id is not None or node.light is not None or net.is_junction(n)
+
+    group: dict[tuple[int, int], int] = {}
+    lengths: list[float] = []
+
+    def add_chain(chain: list[tuple[int, int]]) -> None:
+        total = sum(net.edges[e].length_ft for e in chain)
+        pieces = max(int(np.ceil(total / max_ft)), 1) if max_ft else 1
+        size = total / pieces
+        start, run = len(lengths), 0.0
+        lengths.extend([0.0] * pieces)
+        for e in chain:
+            k = min(int(run // size), pieces - 1) if size > 0 else 0
+            group[e] = start + k
+            lengths[start + k] += net.edges[e].length_ft
+            run += net.edges[e].length_ft
+
+    starts = [e for e in net.edges if breaks(e[0]) or len(net.pred.get(e[0], ())) != 1]
+    for first in starts + list(net.edges):  # the rest are cycles
+        if first in group:
+            continue
+        chain = [first]
+        while not breaks(chain[-1][1]) and len(net.succ.get(chain[-1][1], ())) == 1:
+            nxt = (chain[-1][1], net.succ[chain[-1][1]][0])
+            if nxt in group or nxt in chain:
+                break
+            chain.append(nxt)
+        add_chain(chain)
+    return group, np.array(lengths)
+
+
+@dataclass(frozen=True)
+class NetworkRows:
+    """The network's parameter rows: movement and queue entry per group, light
+    parameters per light node, stop parameters (dwell, holds) per (stop node, route)."""
+
+    n_groups: int
+    group_length_ft: np.ndarray
+    lights: tuple[int, ...]  # node ids
+    stops: tuple[tuple[int, str], ...]  # (node id, route id)
+
+
+@dataclass(frozen=True)
+class NetworkLayout:
+    """A shape's layout on the network, with each part's parameter row."""
+
+    layout: Layout
+    segment_group: np.ndarray  # [n_segments] group row
+    light_row: np.ndarray  # [n lights in the layout] light row
+    stop_row: np.ndarray  # [n stops in the layout] stop row
+
+
+def network_layouts(
+    net: Network, keys: Iterable[str] | None = None, max_group_ft: float | None = None,
+    cell_ft: float = CELL_FT, max_advance: int = MAX_ADVANCE,
+) -> tuple[NetworkRows, dict[str, NetworkLayout]]:
+    """Layouts for the network's shapes (these keys, else all) and the rows they share.
+
+    Each shape keeps its own cells along its own geometry (as `build_layout`),
+    with its stops (all but the last) and lights where its path's stop and
+    light nodes are, and a segment boundary wherever its path moves to another
+    parameter group. A boundary within two cells of an element is dropped (the
+    element already starts a segment)."""
+    groups, group_ft = parameter_groups(net, max_group_ft)
+    paths = [net.paths[k] for k in (keys if keys is not None else net.paths)]
+    light_nodes = sorted({p.nodes[i] for p in paths for i in p.lights})
+    stop_keys = sorted({(p.nodes[s.index], p.route_id) for p in paths for s in p.stops})
+    light_index = {n: i for i, n in enumerate(light_nodes)}
+    stop_index = {k: i for i, k in enumerate(stop_keys)}
+
+    out: dict[str, NetworkLayout] = {}
+    for path in paths:
+        n_cells = n_cells_for(path.length_ft, cell_ft)
+        # Elements, remembering which node each came from.
+        candidates: list[Element] = []
+        origin: dict[tuple[str, str, float], int] = {}
+        stops = list(path.stops)
+        if stops and stops[-1].index >= len(path.nodes) - 3:
+            stops = stops[:-1]  # the last stop is the end, not an element
+        for s in stops:
+            e = Element("stop", 0, float(path.dist_ft[s.index]), s.stop_id, s.stop_sequence)
+            candidates.append(e)
+            origin[("stop", e.ref, e.dist_ft)] = path.nodes[s.index]
+        for i in path.lights:
+            node = net.nodes[path.nodes[i]]
+            e = Element("light", 0, float(path.dist_ft[i]), "+".join(map(str, node.light or ())))
+            candidates.append(e)
+            origin[("light", e.ref, e.dist_ft)] = node.id
+        elements = place_elements(candidates, n_cells, cell_ft, path.key)
+
+        # Each cell's group, from the path edge its centre is on.
+        centres = (np.arange(n_cells) + 0.5) * cell_ft
+        edge_of_cell = np.clip(np.searchsorted(path.dist_ft, centres, side="right") - 1, 0, len(path.nodes) - 2)
+        edge_groups = np.array([groups[e] for e in path.edges])
+        cell_group = edge_groups[edge_of_cell]
+        element_cells = np.array([e.cell for e in elements], dtype=int)
+        boundaries = [c for c in np.flatnonzero(np.diff(cell_group)) + 1
+                      if not len(element_cells) or np.abs(element_cells - c).min() > 2]
+        layout = Layout(path.key, cell_ft, n_cells, max_advance, elements, tuple(int(c) for c in boundaries))
+        seg = layout.segment_of_cell()
+        segment_group = np.array([np.bincount(cell_group[seg == k]).argmax() if (seg == k).any() else 0
+                                  for k in range(layout.n_segments)], dtype=int)
+        light_row = np.array([light_index[origin[("light", e.ref, e.dist_ft)]] for e in layout.lights], dtype=int)
+        stop_row = np.array([stop_index[(origin[("stop", e.ref, e.dist_ft)], path.route_id)] for e in layout.stops],
+                            dtype=int)
+        out[path.key] = NetworkLayout(layout, segment_group, light_row, stop_row)
+    rows = NetworkRows(len(group_ft), group_ft, tuple(light_nodes), tuple(stop_keys))
+    return rows, out

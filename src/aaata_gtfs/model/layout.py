@@ -137,24 +137,33 @@ def build_layout(
     already taken moves to the next cell if that's free (and not the end),
     else it's dropped (logged).
     """
-    n_cells = max(int(math.ceil(geometry.length_ft / cell_ft)), 2)
+    n_cells = n_cells_for(geometry.length_ft, cell_ft)
     candidates: list[Element] = []
     for stop in geometry.stops[:-1]:
         candidates.append(Element("stop", 0, stop.dist_along_ft, stop.stop_id, stop.stop_sequence))
     for light in lights:
         candidates.append(Element("light", 0, light.dist_along_ft, "+".join(map(str, light.osm_ids))))
-    candidates.sort(key=lambda e: e.dist_ft)
+    return Layout(geometry.key, cell_ft, n_cells, max_advance, place_elements(candidates, n_cells, cell_ft, geometry.key))
 
+
+def n_cells_for(length_ft: float, cell_ft: float = CELL_FT) -> int:
+    return max(int(math.ceil(length_ft / cell_ft)), 2)
+
+
+def place_elements(candidates: Sequence[Element], n_cells: int, cell_ft: float, key: str = "") -> tuple[Element, ...]:
+    """Elements (cell ignored) placed in cells in order of distance: one that
+    lands in a cell already taken moves to the next cell if that's free (and
+    not the end), else it's dropped (logged). Sorted by cell."""
     taken: set[int] = set()
     placed: list[Element] = []
-    for e in candidates:
+    for e in sorted(candidates, key=lambda e: e.dist_ft):
         cell = min(max(int(e.dist_ft // cell_ft), 0), n_cells - 1)
         if cell in taken:
             cell += 1
         if cell in taken or cell >= n_cells - 1:
-            log.debug("%s: dropped %s %s at %.0f ft (no free cell)", geometry.key, e.kind, e.ref, e.dist_ft)
+            log.debug("%s: dropped %s %s at %.0f ft (no free cell)", key, e.kind, e.ref, e.dist_ft)
             continue
         taken.add(cell)
         placed.append(Element(e.kind, cell, e.dist_ft, e.ref, e.stop_sequence))
     placed.sort(key=lambda e: e.cell)
-    return Layout(geometry.key, cell_ft, n_cells, max_advance, tuple(placed))
+    return tuple(placed)

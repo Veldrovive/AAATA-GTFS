@@ -156,3 +156,86 @@ def test_shape_driving_a_stretch_twice_reuses_its_nodes() -> None:
     assert np.diff(path.dist_ft).max() < 3 * net.settings.node_ft
     # The other shape follows the one eastbound chain from end to end.
     assert net.shared_fraction(net.paths["static:v:O"]) > 0.95
+
+
+def two_route_network() -> Network:
+    # Route 1 east along the street; route 2 joins at 500 ft and leaves at 1,500 ft.
+    # Both serve s1 at 800 ft; a light at 1,200 ft.
+    a = shape("A", "1", [(0, 0), (2000, 0)], [stop("s0", 0), stop("s1", 800, seq=2), stop("s2", 2000, seq=3)])
+    b = shape("B", "2", [(500, -1000), (500, 0), (1500, 0), (1500, 1000)],
+              [stop("t0", 500, -1000), stop("s1", 800, seq=2), stop("t2", 1500, 1000, seq=3)])
+    lat, lon = point(1200, 20)
+    return build_network([a, b], [Signal(7, lat, lon, "intersection", {})])
+
+
+def test_network_layouts_share_rows() -> None:
+    from aaata_gtfs.model.network import network_layouts
+
+    net = two_route_network()
+    rows, layouts = network_layouts(net)
+    la, lb = layouts["static:v:A"], layouts["static:v:B"]
+    for nl in (la, lb):
+        assert len(nl.segment_group) == nl.layout.n_segments
+        assert len(nl.light_row) == len(nl.layout.lights) == 1
+        assert len(nl.stop_row) == len(nl.layout.stops)
+        assert np.all(np.diff(nl.layout.segment_of_cell()) >= 0)
+    assert la.light_row[0] == lb.light_row[0]  # one light, shared
+    shared = set(la.segment_group) & set(lb.segment_group)
+    assert len(shared) >= 2  # the stretches either side of s1 and the light
+    # s1 is one node, but stop parameters are per route.
+    s1_a = la.stop_row[[e.ref for e in la.layout.stops].index("s1")]
+    s1_b = lb.stop_row[[e.ref for e in lb.layout.stops].index("s1")]
+    assert s1_a != s1_b and rows.stops[s1_a][0] == rows.stops[s1_b][0]
+    assert {rows.stops[s1_a][1], rows.stops[s1_b][1]} == {"1", "2"}
+
+
+def test_parameter_groups_split_long_stretches() -> None:
+    from aaata_gtfs.model.network import parameter_groups
+
+    net = build_network([shape("A", "1", [(0, 0), (3000, 0)])])
+    _, whole = parameter_groups(net)
+    _, pieces = parameter_groups(net, max_ft=1100)  # the street is ~3,006 ft
+    assert len(whole) == 1 and len(pieces) == 3
+    assert pieces.sum() == pytest.approx(whole.sum())
+
+
+def test_layout_view_matches_per_shape_parameters() -> None:
+    torch = pytest.importorskip("torch")
+    from aaata_gtfs.model.chain import ReferenceChain, default_params
+    from aaata_gtfs.model.data import make_batch
+    from aaata_gtfs.model.forward import ForwardModel, parameters_for
+    from aaata_gtfs.model.network import network_layouts
+    from aaata_gtfs.model.network_params import NetworkParameters
+    from aaata_gtfs.model.simulate import simulate_trips
+
+    net = two_route_network()
+    rows, layouts = network_layouts(net)
+    params = NetworkParameters(rows, max_advance=3)
+    starts = []
+    for k, nl in enumerate(layouts.values()):
+        mp = default_params(nl.layout, seed=k)
+        mp = ModelParams_with(mp, nl.layout)
+        starts.append((nl, mp, 1.0))
+    params.set_from_layouts(starts)
+    for nl in layouts.values():
+        view = params.view(nl)
+        mp = view.to_params()
+        trips = simulate_trips(ReferenceChain(nl.layout, mp), 3, np.random.default_rng(1))
+        model = ForwardModel(nl.layout)
+        batch = make_batch(trips)
+        ll_view = model.log_likelihood(view, batch).sum()
+        ll_shape = model.log_likelihood(parameters_for(nl.layout, mp), batch).sum()
+        assert ll_view.item() == pytest.approx(ll_shape.item(), rel=1e-9)
+        # The gradient reaches the shared rows.
+        params.zero_grad()
+        ll_view.backward()
+        assert params.move_logits.grad is not None
+        assert torch.count_nonzero(params.move_logits.grad.abs().sum(1)) >= len(set(nl.segment_group)) - 1
+
+
+def ModelParams_with(mp, layout):  # noqa: N802
+    """`default_params` plus a queue and soft holds (the network parameters have both)."""
+    from dataclasses import replace
+
+    return replace(mp, queue_entry=np.full(layout.n_segments, 0.02), queue_exit=0.1,
+                   p_hold=np.full(len(layout.stops), 0.8))

@@ -19,7 +19,7 @@ the exact `log p(y_1 … y_m | y_0)`.
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import NamedTuple
+from typing import NamedTuple, Protocol
 
 import numpy as np
 import torch
@@ -36,6 +36,16 @@ MIN_SIGMA_FT = 2.0
 def _logit(p: np.ndarray | float) -> np.ndarray:
     p = np.clip(np.asarray(p, dtype=float), 1e-9, 1 - 1e-9)
     return np.log(p / (1 - p))
+
+
+class ParameterSource(Protocol):
+    """What `ForwardModel` reads: one layout's constrained parameters (as
+    `Parameters.constrained`) and, with light approach zones, each cell's zone.
+    `Parameters` is one; a network's per-layout view (`model.network_params`) another."""
+
+    zone: Tensor
+
+    def constrained(self) -> dict[str, Tensor]: ...
 
 
 class Parameters(nn.Module):
@@ -211,7 +221,7 @@ class ForwardModel:
         end[0] = 1.0
         self._end_row = end  # the end cell stays put
 
-    def _kernel(self, params: Parameters) -> dict[str, Tensor]:
+    def _kernel(self, params: ParameterSource) -> dict[str, Tensor]:
         """The constrained parameters, plus what every step uses: the move
         weights per cell and the phase distributions on entering a light or stop."""
         p = params.constrained()
@@ -237,7 +247,7 @@ class ForwardModel:
         normal = torch.exp(-0.5 * z * z) / (sigma * math.sqrt(2 * math.pi))
         return (1 - p["outlier"]) * normal + p["outlier"] / self.length_ft
 
-    def log_likelihood(self, params: Parameters, batch: ObservationBatch) -> Tensor:
+    def log_likelihood(self, params: ParameterSource, batch: ObservationBatch) -> Tensor:
         """`[B]` exact log p(y_1 … y_m | y_0) per trip."""
         p = self._kernel(params)
         dtype, dev = self.dtype, self.device
@@ -259,7 +269,7 @@ class ForwardModel:
         return total
 
     @torch.no_grad()
-    def forecast(self, params: Parameters, batch: ObservationBatch, horizons: Sequence[int]) -> Forecast:
+    def forecast(self, params: ParameterSource, batch: ObservationBatch, horizons: Sequence[int]) -> Forecast:
         """Position forecasts from every observation: the distribution over
         cells `h` steps after each observed step, given the observations up to
         and including it, for each `h` in `horizons` (steps, ≥ 0)."""

@@ -15,7 +15,6 @@ OSM signals blob (`scripts/fetch_osm_signals.py`).
 import argparse
 import logging
 import shlex
-import subprocess
 import sys
 import time
 from dataclasses import asdict, fields, replace
@@ -29,15 +28,13 @@ import torch
 from aaata_gtfs import db
 from aaata_gtfs.config import DATA_PATH, LOCAL_TZ, db_path
 from aaata_gtfs.model.chain import FTPS_PER_MPH, NO_HOLD, ModelParams
-from aaata_gtfs.model.data import (
-    TripObservations, by_layout, keep_elements, make_batch, starting_params, trim_terminal_waits,
+from aaata_gtfs.model.data import by_layout, keep_elements, starting_params, trim_terminal_waits
+from aaata_gtfs.model.evaluate import (
+    code_version, constant_speed_scores, model_scores, parse_time, print_forecast_table, summarise,
 )
 from aaata_gtfs.model.fit import fit_adam, fit_lbfgs, mean_log_likelihood
 from aaata_gtfs.model.forward import ForwardModel, Parameters
 from aaata_gtfs.model.layout import CELL_FT, MAX_ADVANCE
-from aaata_gtfs.model.simulate import (
-    HorizonScore, combine_scores, mean_phase_duration_s, ping_targets, score_forecasts, segment_speeds_mph,
-)
 from aaata_gtfs.model.summary import KINDS as ELEMENT_CHOICES
 from aaata_gtfs.osm import latest_signals_blob, load_signals
 from aaata_gtfs.queries import data_time_range
@@ -46,100 +43,10 @@ from aaata_gtfs.static_gtfs import StaticGtfs
 from aaata_gtfs.trips import reconstruct_from_db
 
 
-def parse_time(value: str) -> float:
-    t = datetime.fromisoformat(value)
-    return (t if t.tzinfo else t.replace(tzinfo=LOCAL_TZ)).timestamp()
-
-
-def code_version() -> str:
-    """The git commit this ran from, with "-dirty" if the tree had changes."""
-    repo = Path(__file__).resolve().parents[1]
-    try:
-        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=repo, capture_output=True, text=True,
-                                check=True).stdout.strip()
-        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=repo,
-                               capture_output=True, text=True, check=True).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return "unknown"
-    return commit + ("-dirty" if dirty else "")
-
-
-def origins(trips: list[TripObservations]) -> tuple[np.ndarray, np.ndarray]:
-    """Every ping as a forecast origin: (trip index, step)."""
-    return (np.concatenate([np.full(len(t.steps), b) for b, t in enumerate(trips)]),
-            np.concatenate([t.steps for t in trips]))
-
-
-def model_scores(model: ForwardModel, theta: Parameters, trips: list[TripObservations], horizons: np.ndarray,
-                 chunk: int) -> list[HorizonScore]:
-    centres = model.layout.cell_centers_ft()
-    parts = []
-    for i in range(0, len(trips), chunk):
-        part = trips[i:i + chunk]
-        lags, _, scored = ping_targets(part, *origins(part), horizons, centres[-1])
-        needed = np.unique(lags[scored])
-        if not len(needed):
-            continue
-        fc = model.forecast(theta, make_batch(part), needed.tolist())
-        lags, truth, scored = ping_targets(part, fc.trip, fc.origin_step, horizons, centres[-1])
-        at = np.searchsorted(fc.horizons, np.where(scored, lags, fc.horizons[0]))
-        probs = fc.probs[np.arange(len(fc.trip))[:, None], at]
-        parts.append(score_forecasts(probs, centres, truth, scored, horizons))
-    return combine_scores(parts)
-
-
-def constant_speed_scores(trips: list[TripObservations], speed_ftps: float, horizons: np.ndarray,
-                          end_ft: float) -> list[HorizonScore]:
-    """Point forecasts: the last ping plus a constant speed, stopping at the end."""
-    trip, origin = origins(trips)
-    y = np.concatenate([t.dist_ft for t in trips])
-    lags, truth, scored = ping_targets(trips, trip, origin, horizons, end_ft)
-    pred = np.minimum(y[:, None] + speed_ftps * lags, end_ft)
-    out = []
-    for k, h in enumerate(horizons):
-        m = scored[:, k]
-        err = pred[m, k] - truth[m, k]
-        # A point forecast's CRPS is its absolute error; it has no interval.
-        mae = float(np.abs(err).mean()) if m.any() else float("nan")
-        out.append(HorizonScore(int(h), int(m.sum()), mae, mae, float(err.mean()) if m.any() else float("nan"),
-                                float("nan")))
-    return out
-
-
 def load_params(path: Path, prefix: str = "fitted") -> dict[str, Any]:
     """The `ModelParams` fields saved in an `--out` file (those present)."""
     f = np.load(path)
     return {field.name: f[f"{prefix}_{field.name}"] for field in fields(ModelParams) if f"{prefix}_{field.name}" in f}
-
-
-def summarise(name: str, params: ModelParams, model: ForwardModel, timepoints: list[int]) -> None:
-    layout = model.layout
-    speeds = segment_speeds_mph(params, layout)
-    print(f"{name}: noise σ {params.sigma_ft:.1f} ft, outliers {params.outlier:.2%}; segment speed (mph) median "
-          f"{np.median(speeds):.1f}, range {speeds.min():.1f}–{speeds.max():.1f}")
-    if params.queue_entry is not None:
-        print(f"  queue: entered on {np.median(params.queue_entry):.1%} of moving steps (median over segments), "
-              f"mean queue {1 / params.queue_exit:.0f} s")
-    if params.p_hold is not None:
-        print(f"  holds: P(hold | early) {params.p_hold[timepoints].round(2).tolist()} at the timepoints")
-    if params.crawl_probs is not None:
-        print(f"  crawl: {params.crawl_probs.round(3).tolist()} (cells per step), "
-              f"{params.crawl_probs @ np.arange(len(params.crawl_probs)) * layout.cell_ft / FTPS_PER_MPH:.1f} mph")
-    if params.light_queue_entry is not None:
-        print(f"  light approaches ({params.light_queue_ft:g} ft): queue entered on "
-              f"{np.median(params.light_queue_entry):.1%} of steps (median over lights; range "
-              f"{params.light_queue_entry.min():.1%}–{params.light_queue_entry.max():.1%}), "
-              f"mean queue {1 / params.light_queue_exit:.0f} s")
-    if len(layout.lights):
-        wait = mean_phase_duration_s(params.light_pi, params.light_q)
-        print(f"  lights: P(red) median {np.median(params.p_red):.2f}, mean wait | red median {np.median(wait):.0f} s, "
-              f"delay per pass median {np.median(params.p_red * wait):.1f} s")
-    if len(layout.stops) > 1:
-        # The first stop is never arrived at.
-        dwell = mean_phase_duration_s(params.dwell_pi, params.dwell_q)[1:]
-        p_stop = params.p_stop[1:]
-        print(f"  stops: P(stop) median {np.median(p_stop):.2f}, mean dwell | stop median {np.median(dwell):.0f} s, "
-              f"delay per pass median {np.median(p_stop * dwell):.1f} s")
 
 
 def main() -> None:
@@ -297,12 +204,7 @@ def main() -> None:
                "constant speed": constant_speed_scores(test, speed, horizons, end_ft)}
     print(f"\nheld-out forecasts ({time.time() - t0:.0f} s); constant-speed baseline {speed / FTPS_PER_MPH:.1f} mph "
           f"(median over training trips)")
-    print("mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)")
-    print(f"{'h (s)':>6} {'n':>6}  " + "  ".join(f"{n:>24}" for n in results))
-    for k, h in enumerate(horizons):
-        row = [results[n][k] for n in results]
-        cells = "  ".join(f"{s.median_abs_ft:7.0f} ({s.coverage:4.2f}) {s.crps_ft:7.0f}".rjust(24) for s in row)
-        print(f"{h:6d} {row[0].n:6d}  {cells}")
+    print_forecast_table(results)
     if args.device.startswith("cuda"):
         print(f"peak GPU memory: {torch.cuda.max_memory_allocated(torch.device(args.device)) / 1e9:.1f} GB allocated, "
               f"{torch.cuda.max_memory_reserved(torch.device(args.device)) / 1e9:.1f} GB reserved")

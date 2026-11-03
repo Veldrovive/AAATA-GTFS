@@ -176,6 +176,17 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     within `PROJECT_WINDOW_FT` of the walk's estimate, preferring segments heading the
     node's way (shapes that pass a spot twice). `duplicate_stops`: stops on several
     nodes heading the same way (one node per approach direction is expected).
+    `parameter_groups` (edges chained between stop, light and junction nodes, cut at
+    `--group-ft`) and `network_layouts` → `NetworkRows` + per-shape `NetworkLayout`s: each
+    shape keeps its own 25 ft cells along its geometry (so the chain is unchanged), with
+    elements at its path's stop and light nodes, boundaries where its group changes, and
+    each segment / light / stop's row. `network_params.py` (torch): `NetworkParameters`
+    (rows per group, light node, (stop node, route); σ, outliers, queue exit global),
+    `LayoutView` (a shape's rows gathered; a `forward.ParameterSource`, so `ForwardModel`
+    runs on it), `set_from_layouts` (start from per-shape starting values),
+    `fit_network_adam` / `fit_network_lbfgs`, `network_log_likelihood`. `evaluate.py`:
+    the scoring and summaries `fit_shape.py` and `fit_network.py` share (`code_version`,
+    `model_scores`, `constant_speed_scores`, `summarise`, `print_forecast_table`).
     `forward` and `fit` need torch (the `model` extra); the rest only numpy. **`forward.py` must agree with
     `ReferenceChain`**: change both together; `test_model.py` checks they match.
   - `datasync.py` — copying the data between machines through an rclone remote (cloud
@@ -205,6 +216,9 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
 - `scripts/` — `collect.py`, `plot_route_paths.py`, `collector_status.py`,
   `compare_with_old.py`, `check_geometry.py`, `check_trips.py` (reconstruction summary and
   agency cross-check), `fetch_osm_signals.py` and `fetch_osm_roads.py` (run rarely, by hand; each writes a blob),
+  `fit_network.py` (P002: fits `--routes` together with
+  parameters shared through the network; same recipe flags, data preparation and split as
+  `fit_shape.py`, so held-out trips match per shape; `--group-ft`; saves `network_fit.npz`),
   `plot_network.py` (builds the P002 network for
   `--routes` and maps it; `--node-ft`, `--match-ft`, `--match-angle-deg`, `--grid-nodes`,
   `--serve`), `fit_shape.py` (fits the model to one shape's training trips and scores held-out
