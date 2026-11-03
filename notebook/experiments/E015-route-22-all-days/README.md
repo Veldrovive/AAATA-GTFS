@@ -1,13 +1,14 @@
 # E015: The E009 recipe on route 22, all days
 
 - **Date:** 2026-11-02
-- **Status:** running
-- **Commit:** (the retry's; filled in after the run, from a clean worktree; code as 7d24da7)
+- **Status:** done
+- **Commit:** cd1528d (clean worktree; log says `code: cd1528d`; code as 7d24da7)
 - **Data:** 2026-10-25 19:25 to 2026-11-01 12:17 (local), collector data pushed from `dirk`
   2026-11-01 12:18 and pulled 2026-11-02 21:26 (sha256 607b4aef…); passed as
   `--start 2026-10-25T19:00 --end 2026-11-01T12:20`. `shp-22-04`: 169 trajectories over
   eight service dates (3 / 29 / 28 / 29 / 26 / 26 / 19 / 9 on Sun 10-25 … Sun 11-01), before
-  trimming.
+  trimming. Split: 127 training / 42 held-out trips (held out 1 / 9 / 4 / 9 / 8 / 5 / 3 / 3
+  by day, so 6 weekend trips).
 - **Machine:** shared 8 × H100 machine, GPU 7 only (another process there uses ~5 GB and
   varies), our memory capped at 20 GB.
 
@@ -56,9 +57,47 @@ uv run scripts/fit_shape.py --shape-id shp-22-04 --start 2026-10-25T19:00 --end 
 ```
 
 ## Results
-Launched 2026-11-02 21:45 on GPU 7 and stopped within a minute, before any output (empty log),
-because another user took the GPU (a ~46 GB process appeared). Nothing was fitted. To retry,
-rerun `run.sh` on a free GPU; the commit and data range above still apply.
+First attempt: launched 2026-11-02 21:45 on GPU 7 and stopped within a minute, before any
+output, because another user took the GPU. Nothing was fitted.
 
-Retried 2026-11-03 on GPU 7 once it was free again (same command and data range).
+Retry, 2026-11-03 10:10–11:45 on GPU 7 (same command and data range): Adam 300 steps in
+27 min, then 102 L-BFGS evaluations in 90 min (~37 s each, 7 chunks of 20 trips). **Peak
+GPU memory 7.4 GB allocated, 8.2 GB reserved** (cap 20 GB), next to another process's
+5–17 GB. `shp-22-04`: 1,666 cells, 47 segments, 33 stops, 13 lights.
+
+| | train | held-out |
+|---|---|---|
+| start | −7.903 | −7.823 |
+| fitted | −6.820 | **−6.839** |
+
+Held-out forecasts (42 trips): CRPS 258 / 651 / 869 / 852 ft at 60 / 300 / 600 / 900 s,
+80% coverage 0.78–0.85 at every horizon; constant speed (15.5 mph) 582 / 1,439 / 1,969 /
+1,968 ft.
+
+Fitted parameters, unlike route 4's:
+- **σ 67.7 ft** (route 4: 9–30), outliers 0.28%.
+- **The queue is almost unused:** entered on 0.2% of moving steps (median over segments;
+  route 4: 1.5–2.8%), mean 25 s; a few segments 3–9%.
+- **Segment speeds are all-or-nothing:** median 29 mph, but 6 of 47 segments at the 51 mph
+  cap (3 cells/s) and two at 3–5 mph.
+- **Lights and stops carry the waits:** P(red) median 0.37 (route 4: ~0), two lights at
+  0.95–1.0, wait | red 24 s; P(stop) median 0.66, dwell 15 s.
+- P(hold | early) 1.0 / 0.29 / 0.84 / 0.46 / 0.37 at the five timepoints (first ≈ 1, as on
+  route 4).
+
 ## Conclusions
+- **The recipe carries over to a second route for prediction:** held-out −6.84 per
+  observation (route 4: −6.76 / −7.02), long-horizon CRPS 2.3× better than constant speed,
+  and calibrated (0.80 coverage at 600 s), even pooling weekend and weekday trips. The
+  hypothesis of overconfidence was wrong here: route 22 (Plymouth Rd, Pontiac Trail, Dhu
+  Varren) has less rush-hour variation than Washtenaw, or the large σ absorbs it.
+- **But its parameters aren't physical:** top-speed segments, a large σ and an unused
+  queue are E010's segments-only pattern, with lights and stops standing in for the queue.
+  Probably another local optimum (hypothesis 6) rather than a different road; untested.
+- Next, if route 22 matters on its own: refit with another `--fit-seed`, or warm-start
+  from a segments + queue fit (`--elements none`, then `--init`), and compare likelihood and
+  parameters. P002's network fit will meet the same optima, so its starting values and
+  warm starts matter.
+- `shp-22-01` (the other direction) needs the detour as a layout (P002 step 7).
+- A fit this size (127 trips, 42,000 ft) needs only ~8 GB with `--lbfgs-chunk 20` and
+  batches of 16, well under the 0.6 GB per trip estimate (which was for unchunked fits).

@@ -51,7 +51,7 @@ each launch, and a few ran with uncommitted edits to `fit_shape.py` (noted).
 (what we now believe, and what to try next)
 ```
 
-## Current hypotheses (2026-10-28, after E014)
+## Current hypotheses (2026-11-03, after E015)
 
 What we believe now, and the evidence (experiment ids). Revise this section after
 every experiment.
@@ -91,16 +91,23 @@ every experiment.
     gave the same parameters and, on the same 44–49 held-out trips, the same scores as
     E009 (within 0.02 per observation and 1–4% CRPS). The rush-hour slowdowns of E012
     repeat on every weekday (10-26 to 10-28), so they're traffic, not one day's incident.
+13. **The recipe carries over to route 22 for prediction, but not always to a physical
+    optimum** (E015): held out −6.84, calibrated forecasts with weekends pooled, yet σ 68 ft,
+    an unused queue and top-speed segments, with lights holding the waits (as in E010
+    without a queue). Starting values and warm starts matter for every new route, and for
+    P002's network.
 
 ## Plans
 
 Work planned but not started, usually waiting on data or a decision:
 
+- [P002: Segments shared between routes](plans/P002-shared-segments.md) (**next**, decided
+  2026-11-03): a directed street network built from the GTFS shapes (nodes at even
+  spacing, lights and stops; edges record their routes), parameters on edges and nodes
+  with per-route stop behaviour, pooling every route that drives a stretch (E014). The
+  base for modelling every route at once.
 - [P001: Time of day in the model](plans/P001-time-of-day.md): per-segment rush-hour
-  effects (E012–E013). Waits for 2–3+ weeks of data, split by day.
-- [P002: Segments shared between routes](plans/P002-shared-segments.md): parameters on a
-  street network instead of per shape, pooling every route that drives a stretch (E014).
-  An idea to discuss; not before P001's questions are settled.
+  effects (E012–E013), on top of P002's network. Waits for 2–3+ weeks of data, split by day.
 
 ## Experiments
 
@@ -123,4 +130,4 @@ Held-out log-likelihood is per observation (higher is better); CRPS in ft at 60 
 | [E012](experiments/E012-forecast-breakdown/README.md) | 10-27 | Where along the route do forecasts go wrong, and where does B lose to E009? | Mid-route (25–50% origins: CRPS 1,600–2,900 ft at 600 s). Rush-hour traffic doubles crossing times there, in opposite directions on the two shapes; no model knows the time | done |
 | [E013](experiments/E013-between-trip-error/README.md) | 10-27 | How much of the long-horizon error is between trips; is a trip's pace so far informative? | Between trips: 34–47% of error variance at 600 s, 53–65% at 900 s. Recent pace makes forecasts worse (+3 to +15%): not the fix; time of day is the candidate | done |
 | [E014](experiments/E014-three-weekdays/README.md) | 10-28 | The E009 recipe on three weekdays of route 4 (stop-closure detours kept): same parameters? Better than E009's on the same held-out trips? | Same model: on the same held-out trips, `shp-4-55` −6.758 vs E009's −6.767, CRPS 600 s 1,204 vs 1,170; `shp-4-06` −7.022 vs −7.044, 881 vs 886 | done |
-| [E015](experiments/E015-route-22-all-days/README.md) | 11-02 | The E009 recipe on route 22 (`shp-22-04`), all days pooled, weekend included: does it carry over? | | running |
+| [E015](experiments/E015-route-22-all-days/README.md) | 11-02 | The E009 recipe on route 22 (`shp-22-04`), all days pooled, weekend included: does it carry over? | Predicts well: held out −6.839, CRPS 869 ft at 600 s (constant speed 1,969), calibrated. Parameters unphysical: σ 68 ft, queue unused, 6 segments at 51 mph, lights carry waits (another optimum?) | done |
