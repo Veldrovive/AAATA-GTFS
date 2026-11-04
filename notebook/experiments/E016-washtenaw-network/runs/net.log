@@ -1,0 +1,136 @@
+command: scripts/fit_network.py --routes 4,104 --start 2026-10-25T19:00 --end 2026-11-01T12:20 --data-path /scratch4/home/adempst/projects/AAATA-GTFS/data --trim-terminals --queue --soft-holds --start-min-mph 8 --adam-iters 300 --batch-size 16 --max-iter 60 --lbfgs-chunk 20 --max-gpu-gb 20 --device cuda:0 --out notebook/experiments/E016-washtenaw-network/runs/net
+code: 1f63373; data: 2026-10-25T19:00:00-04:00 to 2026-11-01T12:20:00-05:00
+network (static 18b3288bc4f1, routes 4,104): 4,056 nodes, 4,073 edges; 202 parameter groups (median 352 ft), 84 lights, 83 (stop, route) rows
+  static:18b3288bc4f1:shp-4-55: 1816 cells, 81 segments (78 groups), 34 stops, 38 lights; 320 training trips (25279 observations), 107 held out
+  static:18b3288bc4f1:shp-4-06: 1794 cells, 84 segments (83 groups), 33 stops, 37 lights; 269 training trips (19674 observations), 90 held out
+  static:18b3288bc4f1:shp-104-02: 6 trips, left out
+  static:18b3288bc4f1:shp-104-52: 1674 cells, 67 segments (67 groups), 6 stops, 33 lights; 62 training trips (5299 observations), 20 held out
+2026-11-03 15:22:29,172 iter 0: mean log-lik -8.5555
+2026-11-03 15:24:55,686 iter 10: mean log-lik -7.6500
+2026-11-03 15:27:23,082 iter 20: mean log-lik -7.1062
+2026-11-03 15:29:47,479 iter 30: mean log-lik -7.0935
+2026-11-03 15:32:32,840 iter 40: mean log-lik -7.0679
+2026-11-03 15:35:07,917 iter 50: mean log-lik -6.9206
+2026-11-03 15:37:43,814 iter 60: mean log-lik -7.0128
+2026-11-03 15:40:08,895 iter 70: mean log-lik -6.8103
+2026-11-03 15:42:34,217 iter 80: mean log-lik -7.0368
+2026-11-03 15:45:01,345 iter 90: mean log-lik -6.8214
+2026-11-03 15:47:42,198 iter 100: mean log-lik -6.7496
+2026-11-03 15:50:13,320 iter 110: mean log-lik -6.9209
+2026-11-03 15:52:42,842 iter 120: mean log-lik -6.7710
+2026-11-03 15:55:13,054 iter 130: mean log-lik -6.8786
+2026-11-03 15:57:54,244 iter 140: mean log-lik -6.6723
+2026-11-03 16:00:32,121 iter 150: mean log-lik -6.8406
+2026-11-03 16:03:05,675 iter 160: mean log-lik -6.6321
+2026-11-03 16:05:37,179 iter 170: mean log-lik -6.7644
+2026-11-03 16:07:59,736 iter 180: mean log-lik -6.8499
+2026-11-03 16:10:22,772 iter 190: mean log-lik -6.7979
+2026-11-03 16:12:51,599 iter 200: mean log-lik -6.5606
+2026-11-03 16:15:28,894 iter 210: mean log-lik -6.9058
+2026-11-03 16:17:49,044 iter 220: mean log-lik -6.9070
+2026-11-03 16:20:20,966 iter 230: mean log-lik -6.7677
+2026-11-03 16:22:47,822 iter 240: mean log-lik -6.8131
+2026-11-03 16:25:05,254 iter 250: mean log-lik -6.8650
+2026-11-03 16:27:33,760 iter 260: mean log-lik -6.7940
+2026-11-03 16:29:59,370 iter 270: mean log-lik -6.7854
+2026-11-03 16:32:30,690 iter 280: mean log-lik -6.8881
+2026-11-03 16:34:58,168 iter 290: mean log-lik -6.7433
+Adam: 300 minibatches of 16 trips in 4506 s; mean log-lik -6.8288
+2026-11-03 16:42:13,115 evaluation 0: mean log-lik -6.8288
+2026-11-03 17:30:19,176 evaluation 10: mean log-lik -6.8245
+2026-11-03 18:13:59,513 evaluation 20: mean log-lik -6.8215
+2026-11-03 18:57:53,977 evaluation 30: mean log-lik -6.8170
+2026-11-03 19:41:25,330 evaluation 40: mean log-lik -6.8134
+2026-11-03 20:25:03,263 evaluation 50: mean log-lik -6.8113
+2026-11-03 21:08:17,796 evaluation 60: mean log-lik -6.8100
+fit: 61 L-BFGS evaluations, 20770 s in all
+
+mean log-likelihood per observation   train   held-out
+  all shapes, start                   -8.382    -8.437
+  all shapes, fitted                  -6.810    -6.837
+  shp-4-55, start                   -8.294    -8.399
+  shp-4-55, fitted                  -6.798    -6.812
+  shp-4-06, start                   -8.442    -8.451
+  shp-4-06, fitted                  -6.947    -6.996
+  shp-104-52, start                   -8.580    -8.570
+  shp-104-52, fitted                  -6.359    -6.343
+
+shared: noise σ 9.7 ft, outliers 0.77%, mean queue 27 s
+
+shp-4-55 fitted: noise σ 9.7 ft, outliers 0.77%; segment speed (mph) median 32.4, range 0.3–51.1
+  queue: entered on 3.5% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.99, 0.13, 0.13, 0.42, 0.02] at the timepoints
+  lights: P(red) median 0.03, mean wait | red median 2 s, delay per pass median 0.1 s
+  stops: P(stop) median 0.05, mean dwell | stop median 17 s, delay per pass median 0.9 s
+shp-4-55: held-out forecasts (264 s); constant-speed baseline 12.5 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   8418         14 (0.47)      16        152 (0.82)     132          0 ( nan)       0
+    60   7353        475 (0.78)     334        643 (0.47)     503        657 ( nan)     657
+   120   7424        697 (0.78)     510        914 (0.47)     718       1043 ( nan)    1043
+   180   7357        876 (0.78)     639       1120 (0.47)     884       1362 ( nan)    1362
+   240   7284       1044 (0.79)     755       1297 (0.47)    1027       1667 ( nan)    1667
+   300   7252       1177 (0.78)     850       1436 (0.48)    1142       1934 ( nan)    1934
+   360   7190       1303 (0.78)     943       1565 (0.49)    1245       2159 ( nan)    2159
+   420   7174       1424 (0.78)    1025       1685 (0.49)    1342       2346 ( nan)    2346
+   480   7135       1533 (0.78)    1099       1780 (0.50)    1420       2451 ( nan)    2451
+   540   7065       1620 (0.79)    1155       1864 (0.51)    1471       2531 ( nan)    2531
+   600   7006       1697 (0.80)    1210       1914 (0.52)    1516       2570 ( nan)    2570
+   660   7044       1785 (0.81)    1265       1967 (0.53)    1546       2574 ( nan)    2574
+   720   6976       1826 (0.82)    1285       1986 (0.55)    1550       2538 ( nan)    2538
+   780   6937       1856 (0.82)    1307       1991 (0.57)    1557       2499 ( nan)    2499
+   840   6884       1844 (0.83)    1297       1969 (0.59)    1527       2428 ( nan)    2428
+   900   6851       1849 (0.84)    1301       1943 (0.60)    1507       2377 ( nan)    2377
+
+shp-4-06 fitted: noise σ 9.7 ft, outliers 0.77%; segment speed (mph) median 34.2, range 2.6–51.1
+  queue: entered on 2.9% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.99, 0.15, 0.05, 0.51, 0.14] at the timepoints
+  lights: P(red) median 0.03, mean wait | red median 3 s, delay per pass median 0.1 s
+  stops: P(stop) median 0.04, mean dwell | stop median 17 s, delay per pass median 0.7 s
+shp-4-06: held-out forecasts (207 s); constant-speed baseline 13.2 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   6635         19 (0.47)      18        167 (0.82)     141          0 ( nan)       0
+    60   5733        492 (0.80)     350        661 (0.52)     513        625 ( nan)     625
+   120   5716        700 (0.82)     505        899 (0.54)     699        948 ( nan)     948
+   180   5601        878 (0.82)     635       1129 (0.52)     880       1218 ( nan)    1218
+   240   5567       1038 (0.81)     747       1343 (0.51)    1047       1472 ( nan)    1472
+   300   5475       1178 (0.81)     846       1506 (0.50)    1177       1670 ( nan)    1670
+   360   5410       1289 (0.81)     924       1658 (0.49)    1290       1793 ( nan)    1793
+   420   5365       1392 (0.81)     996       1774 (0.49)    1390       1878 ( nan)    1878
+   480   5303       1471 (0.81)    1051       1864 (0.49)    1463       1942 ( nan)    1942
+   540   5238       1533 (0.81)    1099       1943 (0.49)    1528       1968 ( nan)    1968
+   600   5156       1581 (0.82)    1135       2001 (0.50)    1582       1988 ( nan)    1988
+   660   5117       1628 (0.82)    1170       2057 (0.50)    1628       2001 ( nan)    2001
+   720   5052       1689 (0.81)    1208       2108 (0.51)    1673       2015 ( nan)    2015
+   780   4995       1716 (0.81)    1230       2148 (0.52)    1702       2026 ( nan)    2026
+   840   4939       1730 (0.81)    1244       2176 (0.53)    1727       2033 ( nan)    2033
+   900   4872       1733 (0.82)    1250       2174 (0.53)    1730       2001 ( nan)    2001
+
+shp-104-52 fitted: noise σ 9.7 ft, outliers 0.77%; segment speed (mph) median 33.6, range 0.3–49.7
+  queue: entered on 3.6% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.03, 0.77, 0.22, 0.22, 0.43, 0.05] at the timepoints
+  lights: P(red) median 0.03, mean wait | red median 2 s, delay per pass median 0.1 s
+  stops: P(stop) median 0.15, mean dwell | stop median 15 s, delay per pass median 2.4 s
+shp-104-52: held-out forecasts (52 s); constant-speed baseline 10.0 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1715          8 (0.38)      11        172 (0.68)     147          0 ( nan)       0
+    60   1583        461 (0.67)     311        691 (0.30)     557        765 ( nan)     765
+   120   1537        664 (0.63)     488        970 (0.32)     771       1234 ( nan)    1234
+   180   1505        843 (0.62)     628       1222 (0.31)     980       1671 ( nan)    1671
+   240   1461       1029 (0.59)     748       1391 (0.31)    1129       2048 ( nan)    2048
+   300   1439       1206 (0.59)     866       1589 (0.31)    1282       2449 ( nan)    2449
+   360   1401       1372 (0.59)     977       1764 (0.31)    1411       2834 ( nan)    2834
+   420   1370       1596 (0.60)    1102       1874 (0.31)    1524       3210 ( nan)    3210
+   480   1349       1729 (0.61)    1201       1947 (0.30)    1584       3541 ( nan)    3541
+   540   1319       1857 (0.58)    1301       2035 (0.31)    1645       3867 ( nan)    3867
+   600   1296       1974 (0.59)    1387       2100 (0.32)    1686       4142 ( nan)    4142
+   660   1260       2081 (0.59)    1453       2154 (0.33)    1717       4329 ( nan)    4329
+   720   1228       2189 (0.59)    1545       2215 (0.33)    1760       4507 ( nan)    4507
+   780   1201       2329 (0.59)    1631       2301 (0.34)    1816       4700 ( nan)    4700
+   840   1167       2405 (0.58)    1702       2346 (0.34)    1841       4842 ( nan)    4842
+   900   1141       2460 (0.57)    1747       2327 (0.37)    1829       4957 ( nan)    4957
+
+peak GPU memory: 12.8 GB allocated, 16.0 GB reserved
+saved the parameters, network rows and split to notebook/experiments/E016-washtenaw-network/runs/net/network_fit.npz

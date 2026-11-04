@@ -144,6 +144,10 @@ the parameters are indexed by:
   keeps its own cells (no change to the chain: the network only says which parameters
   are the same), `network_layouts`, `NetworkParameters` / `LayoutView`,
   `scripts/fit_network.py`. First fit: E016 (routes 4 and 104).
+- E016 result: the network fit works and route 4 looks like its per-shape fits, but
+  fully shared parameters fail for the express 104 (forecasts ~1,200 ft behind at 10 min):
+  route 4's stop waits go into the shared queue. Next to discuss: a per-shape baseline on
+  the same split, and per-route offsets on movement and queue entry.
 
 ## Steps
 
