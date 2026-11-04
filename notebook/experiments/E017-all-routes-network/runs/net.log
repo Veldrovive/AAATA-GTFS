@@ -1,0 +1,2188 @@
+command: scripts/fit_network.py --routes all --start 2026-10-25T19:00 --end 2026-11-01T12:20 --data-path /scratch4/home/adempst/projects/AAATA-GTFS/data --trim-terminals --queue --soft-holds --start-min-mph 8 --adam-iters 600 --batch-size 32 --adam-shapes 4 --max-iter 15 --lbfgs-chunk 20 --max-cell-seconds 1.5e8 --max-gpu-gb 20 --device cuda:0 --out notebook/experiments/E017-all-routes-network/runs/net
+code: b44a55e; data: 2026-10-25T19:00:00-04:00 to 2026-11-01T12:20:00-05:00
+network (static 18b3288bc4f1, routes all): 58,755 nodes, 59,040 edges; 2337 parameter groups (median 475 ft), 538 lights, 1472 (stop, route) rows
+  static:18b3288bc4f1:shp-4-55: 1816 cells, 93 segments (90 groups), 34 stops, 38 lights; 320 training trips (25279 observations), 107 held out
+  static:18b3288bc4f1:shp-4-06: 1794 cells, 105 segments (104 groups), 33 stops, 37 lights; 269 training trips (19674 observations), 90 held out
+  static:18b3288bc4f1:shp-28-10: 788 cells, 37 segments (37 groups), 17 stops, 15 lights; 164 training trips (5258 observations), 54 held out
+  static:18b3288bc4f1:shp-28-12: 586 cells, 31 segments (30 groups), 15 stops, 11 lights; 152 training trips (3412 observations), 51 held out
+  static:18b3288bc4f1:shp-22-01: 1 trips, left out
+  static:18b3288bc4f1:shp-25-09: 932 cells, 46 segments (45 groups), 15 stops, 17 lights; 141 training trips (5056 observations), 47 held out
+  static:18b3288bc4f1:shp-25-52: 927 cells, 42 segments (42 groups), 16 stops, 17 lights; 142 training trips (5980 observations), 47 held out
+  static:18b3288bc4f1:shp-26-02: 922 cells, 34 segments (33 groups), 16 stops, 13 lights; 143 training trips (4305 observations), 48 held out
+  static:18b3288bc4f1:shp-30-51: 1227 cells, 53 segments (47 groups), 22 stops, 15 lights; 140 training trips (4773 observations), 47 held out
+  static:18b3288bc4f1:shp-26-01: 634 cells, 24 segments (24 groups), 13 stops, 9 lights; 129 training trips (2624 observations), 43 held out
+  static:18b3288bc4f1:shp-27-04: 1211 cells, 48 segments (48 groups), 28 stops, 16 lights; 145 training trips (5931 observations), 48 held out
+  static:18b3288bc4f1:shp-30-05: 1279 cells, 50 segments (49 groups), 23 stops, 20 lights; 136 training trips (5948 observations), 45 held out
+  static:18b3288bc4f1:shp-47-02: 678 cells, 32 segments (32 groups), 16 stops, 7 lights; 145 training trips (3788 observations), 48 held out
+  static:18b3288bc4f1:shp-27-52: 1173 cells, 44 segments (42 groups), 25 stops, 15 lights; 142 training trips (5861 observations), 48 held out
+  static:18b3288bc4f1:shp-3-03: 2585 cells, 100 segments (96 groups), 38 stops, 23 lights; 142 training trips (12256 observations), 47 held out
+  static:18b3288bc4f1:shp-3-53: 0 trips, left out
+  static:18b3288bc4f1:shp-42-03: 972 cells, 32 segments (32 groups), 21 stops, 4 lights; 134 training trips (3836 observations), 44 held out
+  static:18b3288bc4f1:shp-42-52: 1289 cells, 41 segments (39 groups), 26 stops, 6 lights; 137 training trips (5189 observations), 46 held out
+  static:18b3288bc4f1:shp-43-02: 830 cells, 30 segments (29 groups), 11 stops, 10 lights; 139 training trips (2640 observations), 46 held out
+  static:18b3288bc4f1:shp-43-51: 777 cells, 29 segments (29 groups), 14 stops, 9 lights; 140 training trips (2970 observations), 47 held out
+  static:18b3288bc4f1:shp-44-02: 1069 cells, 33 segments (32 groups), 14 stops, 11 lights; 139 training trips (3967 observations), 46 held out
+  static:18b3288bc4f1:shp-45-03: 884 cells, 29 segments (28 groups), 17 stops, 5 lights; 138 training trips (3700 observations), 46 held out
+  static:18b3288bc4f1:shp-45-51: 827 cells, 33 segments (33 groups), 14 stops, 3 lights; 129 training trips (2825 observations), 43 held out
+  static:18b3288bc4f1:shp-47-51: 611 cells, 24 segments (24 groups), 11 stops, 8 lights; 146 training trips (3036 observations), 48 held out
+  static:18b3288bc4f1:shp-6-01: 2848 cells, 104 segments (104 groups), 50 stops, 34 lights; 123 training trips (12323 observations), 41 held out
+  static:18b3288bc4f1:shp-6-51: 2979 cells, 109 segments (105 groups), 52 stops, 34 lights; 136 training trips (14002 observations), 45 held out
+  static:18b3288bc4f1:shp-22-04: 1666 cells, 54 segments (54 groups), 33 stops, 13 lights; 127 training trips (7203 observations), 42 held out
+  static:18b3288bc4f1:shp-31-04: 731 cells, 35 segments (34 groups), 16 stops, 11 lights; 134 training trips (3359 observations), 45 held out
+  static:18b3288bc4f1:shp-44-52: 830 cells, 25 segments (25 groups), 11 stops, 9 lights; 132 training trips (2889 observations), 44 held out
+  static:18b3288bc4f1:shp-31-51: 759 cells, 34 segments (33 groups), 17 stops, 13 lights; 16 training trips (258 observations), 5 held out
+  static:18b3288bc4f1:shp-32-06: 982 cells, 46 segments (45 groups), 21 stops, 15 lights; 129 training trips (4903 observations), 43 held out
+  static:18b3288bc4f1:shp-46-02: 1312 cells, 39 segments (39 groups), 20 stops, 10 lights; 124 training trips (4011 observations), 42 held out
+  static:18b3288bc4f1:shp-46-51: 1236 cells, 34 segments (33 groups), 15 stops, 7 lights; 127 training trips (4352 observations), 42 held out
+  static:18b3288bc4f1:shp-32-52: 982 cells, 44 segments (44 groups), 18 stops, 18 lights; 124 training trips (4787 observations), 42 held out
+  static:18b3288bc4f1:shp-67-02: 2021 cells, 80 segments (79 groups), 32 stops, 23 lights; 116 training trips (8150 observations), 39 held out
+  static:18b3288bc4f1:shp-67-51: 2002 cells, 77 segments (75 groups), 27 stops, 22 lights; 116 training trips (8355 observations), 39 held out
+  static:18b3288bc4f1:shp-5-01: 2280 cells, 93 segments (91 groups), 47 stops, 31 lights; 146 training trips (12781 observations), 48 held out
+  static:18b3288bc4f1:shp-5-07: 2274 cells, 91 segments (91 groups), 48 stops, 30 lights; 148 training trips (12456 observations), 49 held out
+  static:18b3288bc4f1:shp-62-52: 0 trips, left out
+  static:18b3288bc4f1:shp-23-61: 3 trips, left out
+  static:18b3288bc4f1:shp-23-08: 1597 cells, 66 segments (66 groups), 33 stops, 19 lights; 14 training trips (1052 observations), 4 held out
+  static:18b3288bc4f1:shp-23-06: 1570 cells, 65 segments (64 groups), 32 stops, 20 lights; 163 training trips (11082 observations), 54 held out
+  static:18b3288bc4f1:shp-23-60: 1614 cells, 76 segments (75 groups), 34 stops, 22 lights; 6 training trips (326 observations), 2 held out
+  static:18b3288bc4f1:shp-5-02: 1728 cells, 69 segments (68 groups), 35 stops, 25 lights; 93 training trips (6180 observations), 31 held out
+  static:18b3288bc4f1:shp-5-08: 1802 cells, 88 segments (88 groups), 37 stops, 26 lights; 91 training trips (5961 observations), 30 held out
+  static:18b3288bc4f1:shp-62-01: 780 cells, 38 segments (38 groups), 18 stops, 9 lights; 122 training trips (4495 observations), 40 held out
+  static:18b3288bc4f1:shp-66-08: 1547 cells, 58 segments (58 groups), 25 stops, 16 lights; 33 training trips (1672 observations), 11 held out
+  static:18b3288bc4f1:shp-66-58: 1606 cells, 89 segments (88 groups), 25 stops, 18 lights; 37 training trips (1883 observations), 12 held out
+  static:18b3288bc4f1:shp-33-51: 687 cells, 26 segments (26 groups), 17 stops, 6 lights; 112 training trips (3481 observations), 37 held out
+  static:18b3288bc4f1:shp-68-51: 1137 cells, 29 segments (29 groups), 16 stops, 1 lights; 114 training trips (3004 observations), 38 held out
+  static:18b3288bc4f1:shp-6-11: 942 cells, 41 segments (41 groups), 18 stops, 13 lights; 110 training trips (4155 observations), 37 held out
+  static:18b3288bc4f1:shp-6-64: 985 cells, 42 segments (42 groups), 18 stops, 13 lights; 110 training trips (4622 observations), 36 held out
+  static:18b3288bc4f1:shp-68-03: 1195 cells, 31 segments (31 groups), 18 stops, 3 lights; 112 training trips (2739 observations), 37 held out
+  static:18b3288bc4f1:shp-33-01: 913 cells, 31 segments (31 groups), 21 stops, 6 lights; 98 training trips (3256 observations), 32 held out
+  static:18b3288bc4f1:shp-65-51: 1574 cells, 66 segments (66 groups), 30 stops, 19 lights; 20 training trips (1285 observations), 7 held out
+  static:18b3288bc4f1:shp-65-03: 1541 cells, 64 segments (62 groups), 29 stops, 21 lights; 95 training trips (5685 observations), 32 held out
+  static:18b3288bc4f1:shp-61-02: 717 cells, 37 segments (37 groups), 14 stops, 12 lights; 97 training trips (3262 observations), 32 held out
+  static:18b3288bc4f1:shp-61-51: 1037 cells, 45 segments (44 groups), 15 stops, 11 lights; 90 training trips (3459 observations), 30 held out
+  static:18b3288bc4f1:shp-104-02: 6 trips, left out
+  static:18b3288bc4f1:shp-104-52: 1674 cells, 82 segments (82 groups), 6 stops, 33 lights; 62 training trips (5299 observations), 20 held out
+  static:18b3288bc4f1:shp-66-10: 2051 cells, 78 segments (78 groups), 38 stops, 19 lights; 68 training trips (5215 observations), 22 held out
+  static:18b3288bc4f1:shp-66-51: 2081 cells, 109 segments (108 groups), 38 stops, 20 lights; 69 training trips (5577 observations), 23 held out
+  static:18b3288bc4f1:shp-62-03: 713 cells, 35 segments (35 groups), 17 stops, 9 lights; 56 training trips (1840 observations), 18 held out
+  static:18b3288bc4f1:shp-67-52: 1633 cells, 61 segments (60 groups), 23 stops, 20 lights; 26 training trips (1261 observations), 9 held out
+  static:18b3288bc4f1:shp-23-59: 0 trips, left out
+  static:18b3288bc4f1:shp-34-01: 643 cells, 33 segments (32 groups), 17 stops, 10 lights; 41 training trips (890 observations), 14 held out
+  static:18b3288bc4f1:shp-34-51: 637 cells, 33 segments (32 groups), 17 stops, 11 lights; 35 training trips (886 observations), 12 held out
+  static:18b3288bc4f1:shp-64-02: 1071 cells, 44 segments (44 groups), 28 stops, 9 lights; 37 training trips (1489 observations), 12 held out
+  static:18b3288bc4f1:shp-67-03: 1685 cells, 68 segments (68 groups), 27 stops, 22 lights; 23 training trips (1218 observations), 8 held out
+  static:18b3288bc4f1:shp-23-07: 1599 cells, 66 segments (66 groups), 33 stops, 19 lights; 35 training trips (2328 observations), 12 held out
+  static:18b3288bc4f1:shp-62-51: 0 trips, left out
+  static:18b3288bc4f1:shp-64-53: 1064 cells, 43 segments (43 groups), 27 stops, 9 lights; 28 training trips (952 observations), 10 held out
+  static:18b3288bc4f1:shp-62-02: 0 trips, left out
+  static:18b3288bc4f1:shp-63-51: 900 cells, 37 segments (37 groups), 19 stops, 11 lights; 29 training trips (1090 observations), 10 held out
+  static:18b3288bc4f1:shp-63-05: 927 cells, 38 segments (37 groups), 16 stops, 12 lights; 22 training trips (1010 observations), 8 held out
+  static:18b3288bc4f1:shp-32-07: 1332 cells, 59 segments (59 groups), 23 stops, 16 lights; 8 training trips (445 observations), 2 held out
+  static:18b3288bc4f1:shp-32-51: 1419 cells, 61 segments (60 groups), 21 stops, 19 lights; 15 training trips (786 observations), 5 held out
+  static:18b3288bc4f1:shp-46-04: 1785 cells, 37 segments (37 groups), 16 stops, 11 lights; 15 training trips (602 observations), 5 held out
+  static:18b3288bc4f1:shp-46-56: 1916 cells, 35 segments (34 groups), 14 stops, 12 lights; 15 training trips (539 observations), 5 held out
+  static:18b3288bc4f1:shp-42-04: 7 trips, left out
+  static:18b3288bc4f1:shp-33-02: 992 cells, 33 segments (33 groups), 22 stops, 6 lights; 8 training trips (280 observations), 2 held out
+  static:18b3288bc4f1:shp-66-07: 2389 cells, 86 segments (86 groups), 35 stops, 23 lights; 7 training trips (642 observations), 2 held out
+  static:18b3288bc4f1:shp-66-09: 2453 cells, 91 segments (91 groups), 46 stops, 19 lights; 6 training trips (497 observations), 2 held out
+  static:18b3288bc4f1:shp-66-52: 2393 cells, 106 segments (106 groups), 45 stops, 19 lights; 8 training trips (677 observations), 2 held out
+2026-11-03 23:21:59,372 iter 0: mean log-lik -8.1912
+2026-11-03 23:24:27,562 iter 10: mean log-lik -8.1874
+2026-11-03 23:27:25,035 iter 20: mean log-lik -7.7843
+2026-11-03 23:30:29,548 iter 30: mean log-lik -7.4682
+2026-11-03 23:33:30,556 iter 40: mean log-lik -7.1246
+2026-11-03 23:36:35,568 iter 50: mean log-lik -7.0395
+2026-11-03 23:39:36,438 iter 60: mean log-lik -7.1491
+2026-11-03 23:43:13,321 iter 70: mean log-lik -7.0796
+2026-11-03 23:46:36,377 iter 80: mean log-lik -6.8799
+2026-11-03 23:49:39,570 iter 90: mean log-lik -7.0543
+2026-11-03 23:52:25,789 iter 100: mean log-lik -7.1480
+2026-11-03 23:55:22,076 iter 110: mean log-lik -7.1255
+2026-11-03 23:58:25,666 iter 120: mean log-lik -7.0866
+2026-11-04 00:01:51,562 iter 130: mean log-lik -6.9934
+2026-11-04 00:04:50,249 iter 140: mean log-lik -6.9516
+2026-11-04 00:08:00,822 iter 150: mean log-lik -7.0339
+2026-11-04 00:11:05,772 iter 160: mean log-lik -6.9776
+2026-11-04 00:13:58,131 iter 170: mean log-lik -7.0170
+2026-11-04 00:17:17,086 iter 180: mean log-lik -7.0277
+2026-11-04 00:19:59,327 iter 190: mean log-lik -6.9859
+2026-11-04 00:22:51,682 iter 200: mean log-lik -7.0741
+2026-11-04 00:25:59,368 iter 210: mean log-lik -7.0561
+2026-11-04 00:29:20,570 iter 220: mean log-lik -6.9455
+2026-11-04 00:32:31,075 iter 230: mean log-lik -7.0109
+2026-11-04 00:35:54,864 iter 240: mean log-lik -6.9381
+2026-11-04 00:39:17,155 iter 250: mean log-lik -6.8732
+2026-11-04 00:42:39,310 iter 260: mean log-lik -6.9209
+2026-11-04 00:45:42,312 iter 270: mean log-lik -6.9518
+2026-11-04 00:48:50,376 iter 280: mean log-lik -7.0466
+2026-11-04 00:51:48,843 iter 290: mean log-lik -7.0605
+2026-11-04 00:54:48,679 iter 300: mean log-lik -6.9249
+2026-11-04 00:57:36,413 iter 310: mean log-lik -6.9709
+2026-11-04 01:00:51,722 iter 320: mean log-lik -7.0186
+2026-11-04 01:03:34,834 iter 330: mean log-lik -6.9582
+2026-11-04 01:06:39,739 iter 340: mean log-lik -6.9918
+2026-11-04 01:09:54,398 iter 350: mean log-lik -7.0782
+2026-11-04 01:13:02,097 iter 360: mean log-lik -6.7788
+2026-11-04 01:16:19,405 iter 370: mean log-lik -6.9039
+2026-11-04 01:19:08,928 iter 380: mean log-lik -7.2135
+2026-11-04 01:22:22,155 iter 390: mean log-lik -7.0318
+2026-11-04 01:25:14,730 iter 400: mean log-lik -6.8624
+2026-11-04 01:28:24,270 iter 410: mean log-lik -6.9090
+2026-11-04 01:31:18,724 iter 420: mean log-lik -6.9829
+2026-11-04 01:34:32,012 iter 430: mean log-lik -7.0792
+2026-11-04 01:37:55,488 iter 440: mean log-lik -6.8804
+2026-11-04 01:41:01,653 iter 450: mean log-lik -6.9609
+2026-11-04 01:43:54,961 iter 460: mean log-lik -6.9996
+2026-11-04 01:46:48,519 iter 470: mean log-lik -7.0008
+2026-11-04 01:49:31,174 iter 480: mean log-lik -6.8749
+2026-11-04 01:52:33,886 iter 490: mean log-lik -6.8825
+2026-11-04 01:55:29,501 iter 500: mean log-lik -7.0444
+2026-11-04 01:58:41,480 iter 510: mean log-lik -6.7857
+2026-11-04 02:02:07,124 iter 520: mean log-lik -6.9246
+2026-11-04 02:05:18,317 iter 530: mean log-lik -6.8435
+2026-11-04 02:08:36,254 iter 540: mean log-lik -6.8063
+2026-11-04 02:11:33,177 iter 550: mean log-lik -6.8758
+2026-11-04 02:14:35,671 iter 560: mean log-lik -6.8730
+2026-11-04 02:17:45,159 iter 570: mean log-lik -6.8763
+2026-11-04 02:20:43,602 iter 580: mean log-lik -6.9906
+2026-11-04 02:23:42,797 iter 590: mean log-lik -6.8234
+  static:18b3288bc4f1:shp-66-53: 5 trips, left out
+  static:18b3288bc4f1:shp-66-59: 3 trips, left out
+  static:18b3288bc4f1:shp-66-60: 1 trips, left out
+Adam: 600 minibatches of 32 trips in 11112 s; mean log-lik -6.9589
+2026-11-04 03:00:00,966 evaluation 0: mean log-lik -6.9589
+2026-11-04 08:19:38,877 evaluation 10: mean log-lik -6.9465
+fit: 17 L-BFGS evaluations, 44012 s in all
+
+mean log-likelihood per observation   train   held-out
+  all shapes, start                   -8.244    -8.249
+  all shapes, fitted                  -6.938    -6.959
+  shp-4-55, start                   -8.270    -8.372
+  shp-4-55, fitted                  -6.909    -6.947
+  shp-4-06, start                   -8.423    -8.433
+  shp-4-06, fitted                  -7.025    -7.054
+  shp-28-10, start                   -8.036    -8.135
+  shp-28-10, fitted                  -7.000    -6.980
+  shp-28-12, start                   -8.050    -7.965
+  shp-28-12, fitted                  -7.002    -6.943
+  shp-25-09, start                   -8.280    -8.329
+  shp-25-09, fitted                  -7.017    -7.058
+  shp-25-52, start                   -7.997    -7.944
+  shp-25-52, fitted                  -6.791    -6.752
+  shp-26-02, start                   -8.592    -8.347
+  shp-26-02, fitted                  -6.876    -6.873
+  shp-30-51, start                   -9.013    -9.025
+  shp-30-51, fitted                  -7.504    -7.458
+  shp-26-01, start                   -8.189    -8.148
+  shp-26-01, fitted                  -6.947    -6.990
+  shp-27-04, start                   -8.252    -8.418
+  shp-27-04, fitted                  -6.968    -7.048
+  shp-30-05, start                   -8.482    -8.482
+  shp-30-05, fitted                  -7.021    -6.980
+  shp-47-02, start                   -7.848    -8.017
+  shp-47-02, fitted                  -6.735    -6.747
+  shp-27-52, start                   -8.150    -8.143
+  shp-27-52, fitted                  -6.825    -6.793
+  shp-3-03, start                   -8.264    -8.272
+  shp-3-03, fitted                  -6.971    -7.047
+  shp-42-03, start                   -8.098    -8.019
+  shp-42-03, fitted                  -6.946    -6.939
+  shp-42-52, start                   -8.092    -7.998
+  shp-42-52, fitted                  -6.947    -6.906
+  shp-43-02, start                   -9.338    -8.909
+  shp-43-02, fitted                  -7.612    -7.451
+  shp-43-51, start                   -8.410    -8.345
+  shp-43-51, fitted                  -7.073    -7.118
+  shp-44-02, start                   -8.428    -8.393
+  shp-44-02, fitted                  -7.135    -7.101
+  shp-45-03, start                   -7.750    -7.807
+  shp-45-03, fitted                  -6.860    -6.883
+  shp-45-51, start                   -8.023    -8.037
+  shp-45-51, fitted                  -7.036    -7.067
+  shp-47-51, start                   -8.396    -8.453
+  shp-47-51, fitted                  -7.065    -7.148
+  shp-6-01, start                   -8.488    -8.611
+  shp-6-01, fitted                  -6.915    -6.946
+  shp-6-51, start                   -8.251    -8.158
+  shp-6-51, fitted                  -6.923    -6.919
+  shp-22-04, start                   -7.998    -7.904
+  shp-22-04, fitted                  -6.907    -6.910
+  shp-31-04, start                   -8.533    -8.585
+  shp-31-04, fitted                  -6.960    -7.011
+  shp-44-52, start                   -8.826    -8.921
+  shp-44-52, fitted                  -7.466    -7.538
+  shp-31-51, start                   -8.823    -8.684
+  shp-31-51, fitted                  -7.141    -7.134
+  shp-32-06, start                   -8.060    -8.028
+  shp-32-06, fitted                  -6.873    -6.960
+  shp-46-02, start                   -9.039    -9.127
+  shp-46-02, fitted                  -7.196    -7.227
+  shp-46-51, start                   -8.306    -8.466
+  shp-46-51, fitted                  -6.932    -7.036
+  shp-32-52, start                   -8.086    -8.161
+  shp-32-52, fitted                  -6.934    -6.999
+  shp-67-02, start                   -8.517    -8.412
+  shp-67-02, fitted                  -7.061    -7.070
+  shp-67-51, start                   -8.442    -8.640
+  shp-67-51, fitted                  -7.041    -7.075
+  shp-5-01, start                   -8.206    -8.214
+  shp-5-01, fitted                  -6.895    -6.868
+  shp-5-07, start                   -8.204    -8.242
+  shp-5-07, fitted                  -6.881    -6.930
+  shp-23-08, start                   -8.190    -8.464
+  shp-23-08, fitted                  -6.802    -6.874
+  shp-23-06, start                   -7.750    -7.726
+  shp-23-06, fitted                  -6.688    -6.693
+  shp-23-60, start                   -7.527    -7.138
+  shp-23-60, fitted                  -6.811    -6.725
+  shp-5-02, start                   -8.255    -8.219
+  shp-5-02, fitted                  -7.002    -6.939
+  shp-5-08, start                   -8.394    -8.202
+  shp-5-08, fitted                  -6.922    -6.970
+  shp-62-01, start                   -7.859    -7.867
+  shp-62-01, fitted                  -6.881    -6.922
+  shp-66-08, start                   -8.703    -8.642
+  shp-66-08, fitted                  -6.896    -7.022
+  shp-66-58, start                   -8.803    -8.515
+  shp-66-58, fitted                  -6.985    -6.913
+  shp-33-51, start                   -7.403    -7.406
+  shp-33-51, fitted                  -6.592    -6.625
+  shp-68-51, start                   -8.763    -8.626
+  shp-68-51, fitted                  -7.076    -7.008
+  shp-6-11, start                   -7.832    -8.001
+  shp-6-11, fitted                  -6.898    -7.025
+  shp-6-64, start                   -7.704    -7.858
+  shp-6-64, fitted                  -6.819    -6.855
+  shp-68-03, start                   -8.565    -8.759
+  shp-68-03, fitted                  -6.977    -7.050
+  shp-33-01, start                   -7.252    -7.308
+  shp-33-01, fitted                  -6.680    -6.685
+  shp-65-51, start                   -8.058    -7.914
+  shp-65-51, fitted                  -6.828    -6.963
+  shp-65-03, start                   -8.152    -7.982
+  shp-65-03, fitted                  -6.949    -6.872
+  shp-61-02, start                   -7.452    -7.449
+  shp-61-02, fitted                  -6.755    -6.806
+  shp-61-51, start                   -7.669    -7.510
+  shp-61-51, fitted                  -6.914    -6.789
+  shp-104-52, start                   -8.549    -8.540
+  shp-104-52, fitted                  -6.539    -6.538
+  shp-66-10, start                   -8.397    -8.415
+  shp-66-10, fitted                  -6.966    -7.000
+  shp-66-51, start                   -8.243    -8.223
+  shp-66-51, fitted                  -6.892    -6.989
+  shp-62-03, start                   -7.785    -7.721
+  shp-62-03, fitted                  -6.762    -6.719
+  shp-67-52, start                   -8.687    -9.023
+  shp-67-52, fitted                  -7.058    -7.133
+  shp-34-01, start                   -8.744    -8.542
+  shp-34-01, fitted                  -7.152    -7.189
+  shp-34-51, start                   -8.052    -7.943
+  shp-34-51, fitted                  -6.763    -6.864
+  shp-64-02, start                   -8.237    -8.249
+  shp-64-02, fitted                  -6.846    -6.777
+  shp-67-03, start                   -9.548    -9.439
+  shp-67-03, fitted                  -7.115    -7.096
+  shp-23-07, start                   -7.729    -7.783
+  shp-23-07, fitted                  -6.577    -6.777
+  shp-64-53, start                   -7.829    -8.022
+  shp-64-53, fitted                  -6.697    -6.768
+  shp-63-51, start                   -7.813    -7.785
+  shp-63-51, fitted                  -6.786    -6.787
+  shp-63-05, start                   -7.599    -7.825
+  shp-63-05, fitted                  -6.800    -6.855
+  shp-32-07, start                   -7.781    -8.095
+  shp-32-07, fitted                  -6.800    -6.895
+  shp-32-51, start                   -8.069    -7.838
+  shp-32-51, fitted                  -7.060    -7.086
+  shp-46-04, start                   -9.348    -9.012
+  shp-46-04, fitted                  -7.303    -7.195
+  shp-46-56, start                   -9.593    -8.615
+  shp-46-56, fitted                  -7.620    -7.513
+  shp-33-02, start                   -7.486    -7.411
+  shp-33-02, fitted                  -6.856    -6.879
+  shp-66-07, start                   -8.285    -8.406
+  shp-66-07, fitted                  -6.993    -7.305
+  shp-66-09, start                   -8.910    -8.483
+  shp-66-09, fitted                  -7.086    -7.122
+  shp-66-52, start                   -8.459    -8.776
+  shp-66-52, fitted                  -7.081    -7.644
+
+shared: noise σ 31.5 ft, outliers 0.64%, mean queue 27 s
+
+shp-4-55 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 33.3, range 3.1–50.9
+  queue: entered on 2.2% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.99, 0.22, 0.37, 0.51, 0.08] at the timepoints
+  lights: P(red) median 0.12, mean wait | red median 8 s, delay per pass median 1.2 s
+  stops: P(stop) median 0.38, mean dwell | stop median 17 s, delay per pass median 5.7 s
+shp-4-55: held-out forecasts (276 s); constant-speed baseline 12.5 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   8418         19 (0.91)      18        147 (0.83)     128          0 ( nan)       0
+    60   7353        452 (0.74)     319        639 (0.47)     500        657 ( nan)     657
+   120   7424        674 (0.77)     490        910 (0.47)     715       1043 ( nan)    1043
+   180   7357        829 (0.77)     615       1117 (0.47)     882       1362 ( nan)    1362
+   240   7284        976 (0.77)     725       1294 (0.47)    1024       1667 ( nan)    1667
+   300   7252       1092 (0.77)     814       1432 (0.48)    1138       1934 ( nan)    1934
+   360   7190       1209 (0.77)     902       1561 (0.49)    1242       2159 ( nan)    2159
+   420   7174       1298 (0.77)     977       1682 (0.49)    1340       2346 ( nan)    2346
+   480   7135       1390 (0.77)    1044       1777 (0.50)    1418       2451 ( nan)    2451
+   540   7065       1452 (0.78)    1093       1862 (0.51)    1467       2531 ( nan)    2531
+   600   7006       1518 (0.79)    1143       1910 (0.52)    1513       2570 ( nan)    2570
+   660   7044       1593 (0.79)    1195       1964 (0.53)    1543       2574 ( nan)    2574
+   720   6976       1630 (0.80)    1214       1983 (0.55)    1546       2538 ( nan)    2538
+   780   6937       1662 (0.81)    1238       1987 (0.57)    1554       2499 ( nan)    2499
+   840   6884       1653 (0.81)    1230       1966 (0.59)    1524       2428 ( nan)    2428
+   900   6851       1657 (0.82)    1236       1940 (0.60)    1503       2377 ( nan)    2377
+
+shp-4-06 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 35.3, range 0.0–50.8
+  queue: entered on 1.8% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.99, 0.39, 0.43, 0.51, 0.25] at the timepoints
+  lights: P(red) median 0.15, mean wait | red median 10 s, delay per pass median 2.0 s
+  stops: P(stop) median 0.46, mean dwell | stop median 17 s, delay per pass median 6.3 s
+shp-4-06: held-out forecasts (202 s); constant-speed baseline 13.2 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   6635         23 (0.88)      20        165 (0.82)     140          0 ( nan)       0
+    60   5733        483 (0.78)     342        660 (0.52)     512        625 ( nan)     625
+   120   5716        686 (0.79)     493        897 (0.54)     698        948 ( nan)     948
+   180   5601        860 (0.77)     619       1126 (0.52)     877       1218 ( nan)    1218
+   240   5567       1016 (0.75)     727       1340 (0.51)    1044       1472 ( nan)    1472
+   300   5475       1150 (0.74)     822       1501 (0.50)    1172       1670 ( nan)    1670
+   360   5410       1258 (0.73)     898       1653 (0.49)    1285       1793 ( nan)    1793
+   420   5365       1350 (0.72)     967       1767 (0.50)    1384       1878 ( nan)    1878
+   480   5303       1428 (0.70)    1019       1858 (0.49)    1456       1942 ( nan)    1942
+   540   5238       1486 (0.68)    1064       1933 (0.49)    1518       1968 ( nan)    1968
+   600   5156       1521 (0.67)    1094       1990 (0.50)    1571       1988 ( nan)    1988
+   660   5117       1573 (0.65)    1128       2044 (0.50)    1616       2001 ( nan)    2001
+   720   5052       1629 (0.62)    1164       2093 (0.51)    1659       2015 ( nan)    2015
+   780   4995       1651 (0.61)    1183       2129 (0.53)    1684       2026 ( nan)    2026
+   840   4939       1669 (0.59)    1195       2156 (0.53)    1706       2033 ( nan)    2033
+   900   4872       1668 (0.57)    1201       2151 (0.54)    1707       2001 ( nan)    2001
+
+shp-28-10 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 29.4, range 3.4–49.1
+  queue: entered on 2.1% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.98, 0.4] at the timepoints
+  lights: P(red) median 0.32, mean wait | red median 14 s, delay per pass median 6.4 s
+  stops: P(stop) median 0.45, mean dwell | stop median 13 s, delay per pass median 5.3 s
+shp-28-10: held-out forecasts (51 s); constant-speed baseline 13.1 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1663         14 (0.92)      13         87 (0.84)      70          0 ( nan)       0
+    60   1463        405 (0.82)     284        512 (0.55)     392        472 ( nan)     472
+   120   1446        560 (0.83)     408        740 (0.56)     569        669 ( nan)     669
+   180   1406        704 (0.84)     502        927 (0.56)     720        802 ( nan)     802
+   240   1404        784 (0.84)     558       1059 (0.54)     831        893 ( nan)     893
+   300   1366        828 (0.84)     592       1162 (0.55)     922        960 ( nan)     960
+   360   1340        848 (0.85)     608       1233 (0.56)     978        994 ( nan)     994
+   420   1318        846 (0.86)     601       1269 (0.58)    1005        991 ( nan)     991
+   480   1292        799 (0.88)     575       1274 (0.57)     999        947 ( nan)     947
+   540   1268        739 (0.88)     550       1232 (0.61)     964        889 ( nan)     889
+   600   1231        661 (0.88)     497       1146 (0.63)     904        809 ( nan)     809
+   660   1202        576 (0.90)     435       1056 (0.67)     829        717 ( nan)     717
+   720   1180        498 (0.91)     384        940 (0.70)     734        600 ( nan)     600
+   780   1156        403 (0.93)     310        795 (0.74)     614        458 ( nan)     458
+   840   1132        320 (0.94)     253        656 (0.78)     502        348 ( nan)     348
+   900   1109        227 (0.96)     185        489 (0.83)     369        234 ( nan)     234
+
+shp-28-12 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 24.7, range 4.3–36.2
+  queue: entered on 1.1% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.95, 0.67] at the timepoints
+  lights: P(red) median 0.26, mean wait | red median 6 s, delay per pass median 1.3 s
+  stops: P(stop) median 0.28, mean dwell | stop median 14 s, delay per pass median 3.6 s
+shp-28-12: held-out forecasts (39 s); constant-speed baseline 14.3 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1181         12 (0.94)      12         42 (0.89)      35          0 ( nan)       0
+    60   1036        377 (0.85)     262        492 (0.54)     366        504 ( nan)     504
+   120   1037        554 (0.84)     400        760 (0.56)     579        736 ( nan)     736
+   180   1001        698 (0.84)     500        975 (0.53)     751        879 ( nan)     879
+   240    983        793 (0.83)     566       1125 (0.54)     873        952 ( nan)     952
+   300    959        852 (0.82)     609       1250 (0.55)     978        981 ( nan)     981
+   360    952        863 (0.85)     615       1294 (0.58)    1018        943 ( nan)     943
+   420    931        815 (0.85)     589       1247 (0.62)     984        858 ( nan)     858
+   480    919        751 (0.87)     550       1198 (0.68)     924        761 ( nan)     761
+   540    897        637 (0.90)     448       1001 (0.74)     764        630 ( nan)     630
+   600    891        523 (0.94)     355        787 (0.80)     605        502 ( nan)     502
+   660    874        362 (0.95)     249        601 (0.84)     435        339 ( nan)     339
+   720    860        199 (0.96)     155        396 (0.88)     274        188 ( nan)     188
+   780    855        104 (0.97)      89        226 (0.98)     151        104 ( nan)     104
+   840    849         58 (0.98)      52         99 (0.98)      72         58 ( nan)      58
+   900    846         30 (0.98)      28         30 (0.99)      31         30 ( nan)      30
+
+shp-25-09 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 26.8, range 3.4–48.8
+  queue: entered on 2.1% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.32, 0.5] at the timepoints
+  lights: P(red) median 0.25, mean wait | red median 7 s, delay per pass median 1.9 s
+  stops: P(stop) median 0.33, mean dwell | stop median 16 s, delay per pass median 5.6 s
+shp-25-09: held-out forecasts (52 s); constant-speed baseline 13.6 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1706         30 (0.95)      25         94 (0.85)      79          0 ( nan)       0
+    60   1478        459 (0.83)     323        568 (0.55)     430        582 ( nan)     582
+   120   1461        640 (0.85)     458        789 (0.58)     609        817 ( nan)     817
+   180   1447        781 (0.85)     562        972 (0.55)     747        994 ( nan)     994
+   240   1441        875 (0.83)     624       1045 (0.58)     810       1099 ( nan)    1099
+   300   1415        908 (0.84)     655       1109 (0.60)     862       1171 ( nan)    1171
+   360   1407        918 (0.84)     660       1149 (0.61)     897       1241 ( nan)    1241
+   420   1411        939 (0.85)     672       1178 (0.62)     920       1255 ( nan)    1255
+   480   1401        891 (0.86)     637       1151 (0.66)     892       1210 ( nan)    1210
+   540   1387        843 (0.88)     612       1123 (0.68)     868       1184 ( nan)    1184
+   600   1368        802 (0.88)     566       1055 (0.71)     819       1118 ( nan)    1118
+   660   1365        729 (0.88)     527        979 (0.74)     753       1030 ( nan)    1030
+   720   1369        673 (0.90)     474        871 (0.77)     683        926 ( nan)     926
+   780   1347        588 (0.91)     408        761 (0.79)     601        794 ( nan)     794
+   840   1345        486 (0.92)     341        672 (0.82)     524        672 ( nan)     672
+   900   1336        386 (0.94)     270        560 (0.84)     432        520 ( nan)     520
+
+shp-25-52 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 25.4, range 4.3–40.5
+  queue: entered on 1.8% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.93, 0.5] at the timepoints
+  lights: P(red) median 0.14, mean wait | red median 4 s, delay per pass median 1.1 s
+  stops: P(stop) median 0.37, mean dwell | stop median 17 s, delay per pass median 5.7 s
+shp-25-52: held-out forecasts (60 s); constant-speed baseline 11.5 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1998         13 (0.86)      14         57 (0.81)      49          0 ( nan)       0
+    60   1798        394 (0.77)     280        458 (0.51)     349        595 ( nan)     595
+   120   1757        551 (0.80)     407        655 (0.52)     504        912 ( nan)     912
+   180   1723        662 (0.81)     510        804 (0.56)     625       1184 ( nan)    1184
+   240   1681        768 (0.83)     595        920 (0.56)     715       1426 ( nan)    1426
+   300   1647        831 (0.84)     656        994 (0.59)     776       1600 ( nan)    1600
+   360   1624        881 (0.85)     709       1060 (0.60)     830       1718 ( nan)    1718
+   420   1590        948 (0.85)     754       1109 (0.62)     872       1868 ( nan)    1868
+   480   1576        987 (0.86)     786       1116 (0.65)     876       1976 ( nan)    1976
+   540   1527        991 (0.87)     788       1106 (0.66)     865       1985 ( nan)    1985
+   600   1502       1018 (0.88)     805       1121 (0.67)     870       2006 ( nan)    2006
+   660   1469        986 (0.89)     780       1074 (0.71)     823       1901 ( nan)    1901
+   720   1432        957 (0.91)     746       1029 (0.75)     782       1713 ( nan)    1713
+   780   1411        892 (0.93)     681        941 (0.81)     704       1466 ( nan)    1466
+   840   1390        828 (0.95)     614        866 (0.84)     640       1225 ( nan)    1225
+   900   1368        730 (0.96)     528        760 (0.89)     548        980 ( nan)     980
+
+shp-26-02 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 33.3, range 5.3–46.6
+  queue: entered on 1.3% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.96, 0.47, 0.27] at the timepoints
+  lights: P(red) median 0.18, mean wait | red median 10 s, delay per pass median 3.0 s
+  stops: P(stop) median 0.15, mean dwell | stop median 11 s, delay per pass median 2.4 s
+shp-26-02: held-out forecasts (47 s); constant-speed baseline 16.5 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1490          9 (0.95)      11         97 (0.86)      78          0 ( nan)       0
+    60   1287        469 (0.83)     323        663 (0.50)     503        776 ( nan)     776
+   120   1240        718 (0.83)     516       1024 (0.49)     783       1256 ( nan)    1256
+   180   1194       1024 (0.81)     732       1359 (0.46)    1053       1649 ( nan)    1649
+   240   1152       1301 (0.79)     928       1653 (0.45)    1287       1956 ( nan)    1956
+   300   1095       1528 (0.78)    1086       1915 (0.43)    1498       2239 ( nan)    2239
+   360   1061       1636 (0.79)    1187       2082 (0.45)    1643       2441 ( nan)    2441
+   420   1035       1811 (0.77)    1310       2277 (0.46)    1808       2552 ( nan)    2552
+   480    984       1962 (0.80)    1391       2415 (0.51)    1901       2557 ( nan)    2557
+   540    942       1976 (0.82)    1399       2425 (0.53)    1914       2430 ( nan)    2430
+   600    907       1915 (0.85)    1363       2334 (0.60)    1840       2215 ( nan)    2215
+   660    879       1794 (0.85)    1313       2222 (0.61)    1771       2003 ( nan)    2003
+   720    839       1587 (0.88)    1187       2022 (0.65)    1602       1782 ( nan)    1782
+   780    807       1377 (0.89)    1038       1756 (0.70)    1390       1541 ( nan)    1541
+   840    791       1235 (0.91)     934       1557 (0.76)    1228       1313 ( nan)    1313
+   900    774       1057 (0.91)     822       1316 (0.80)    1026       1131 ( nan)    1131
+
+shp-30-51 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 38.5, range 3.7–51.1
+  queue: entered on 1.1% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.92, 0.39, 0.19, 0.17] at the timepoints
+  lights: P(red) median 0.26, mean wait | red median 13 s, delay per pass median 3.2 s
+  stops: P(stop) median 0.34, mean dwell | stop median 11 s, delay per pass median 3.2 s
+shp-30-51: held-out forecasts (52 s); constant-speed baseline 19.9 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1646         79 (0.87)      73        330 (0.78)     274          0 ( nan)       0
+    60   1415        582 (0.75)     427        906 (0.47)     710        966 ( nan)     966
+   120   1416        835 (0.81)     607       1208 (0.50)     953       1431 ( nan)    1431
+   180   1394        920 (0.84)     660       1371 (0.51)    1061       1601 ( nan)    1601
+   240   1373        956 (0.87)     691       1399 (0.51)    1094       1558 ( nan)    1558
+   300   1395        972 (0.87)     706       1444 (0.54)    1125       1451 ( nan)    1451
+   360   1353        959 (0.89)     687       1405 (0.58)    1096       1324 ( nan)    1324
+   420   1350        939 (0.91)     673       1421 (0.61)    1095       1264 ( nan)    1264
+   480   1331        897 (0.91)     644       1353 (0.63)    1038       1179 ( nan)    1179
+   540   1330        896 (0.92)     631       1317 (0.67)    1013       1074 ( nan)    1074
+   600   1310        876 (0.91)     606       1312 (0.70)    1024       1009 ( nan)    1009
+   660   1301        800 (0.92)     548       1265 (0.72)     990        969 ( nan)     969
+   720   1288        706 (0.93)     483       1184 (0.75)     911        895 ( nan)     895
+   780   1281        561 (0.94)     394       1031 (0.77)     767        745 ( nan)     745
+   840   1276        411 (0.94)     290        817 (0.80)     621        549 ( nan)     549
+   900   1261        285 (0.95)     205        586 (0.84)     446        354 ( nan)     354
+
+shp-26-01 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 30.4, range 3.4–43.1
+  queue: entered on 1.3% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.16, 0.32, 0.36] at the timepoints
+  lights: P(red) median 0.32, mean wait | red median 16 s, delay per pass median 3.9 s
+  stops: P(stop) median 0.38, mean dwell | stop median 15 s, delay per pass median 5.8 s
+shp-26-01: held-out forecasts (32 s); constant-speed baseline 16.4 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    899         14 (0.93)      13         48 (0.88)      40          0 ( nan)       0
+    60    798        400 (0.83)     275        502 (0.59)     379        580 ( nan)     580
+   120    781        560 (0.87)     389        726 (0.58)     546        773 ( nan)     773
+   180    767        595 (0.89)     422        778 (0.63)     589        769 ( nan)     769
+   240    772        589 (0.90)     426        818 (0.65)     626        693 ( nan)     693
+   300    758        564 (0.91)     405        855 (0.65)     651        631 ( nan)     631
+   360    751        495 (0.92)     348        790 (0.67)     593        563 ( nan)     563
+   420    742        392 (0.93)     274        667 (0.73)     497        471 ( nan)     471
+   480    738        280 (0.95)     196        514 (0.78)     375        327 ( nan)     327
+   540    739        208 (0.95)     146        373 (0.85)     274        232 ( nan)     232
+   600    735        128 (0.96)      91        239 (0.90)     173        137 ( nan)     137
+   660    730         72 (0.97)      52        143 (0.96)      98         71 ( nan)      71
+   720    720         26 (0.98)      21         63 (1.00)      43         26 ( nan)      26
+   780    720         11 (0.99)      10         18 (1.00)      16         11 ( nan)      11
+   840    720          3 (0.99)       3          3 (1.00)       4          3 ( nan)       3
+   900    719          0 (1.00)       0          0 (1.00)       0          0 ( nan)       0
+
+shp-27-04 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 26.6, range 3.4–43.1
+  queue: entered on 1.0% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.91, 0.61, 0.11] at the timepoints
+  lights: P(red) median 0.25, mean wait | red median 6 s, delay per pass median 2.1 s
+  stops: P(stop) median 0.27, mean dwell | stop median 9 s, delay per pass median 3.4 s
+shp-27-04: held-out forecasts (60 s); constant-speed baseline 16.1 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1947         15 (0.94)      15         70 (0.87)      58          0 ( nan)       0
+    60   1741        435 (0.78)     306        570 (0.52)     431        608 ( nan)     608
+   120   1717        654 (0.82)     464        888 (0.49)     684        927 ( nan)     927
+   180   1707        816 (0.81)     582       1173 (0.46)     916       1124 ( nan)    1124
+   240   1681        914 (0.82)     654       1413 (0.44)    1111       1233 ( nan)    1233
+   300   1663        958 (0.82)     698       1565 (0.44)    1249       1277 ( nan)    1277
+   360   1647        973 (0.83)     713       1701 (0.45)    1365       1323 ( nan)    1323
+   420   1634       1001 (0.84)     729       1802 (0.46)    1460       1362 ( nan)    1362
+   480   1618        987 (0.85)     721       1897 (0.47)    1535       1363 ( nan)    1363
+   540   1610        954 (0.87)     704       1913 (0.49)    1554       1323 ( nan)    1323
+   600   1609        901 (0.88)     669       1903 (0.51)    1556       1300 ( nan)    1300
+   660   1613        866 (0.88)     641       1926 (0.54)    1574       1257 ( nan)    1257
+   720   1609        797 (0.89)     587       1867 (0.55)    1522       1201 ( nan)    1201
+   780   1606        731 (0.90)     546       1838 (0.59)    1495       1148 ( nan)    1148
+   840   1603        640 (0.90)     482       1733 (0.61)    1417       1047 ( nan)    1047
+   900   1605        564 (0.91)     421       1588 (0.64)    1293        927 ( nan)     927
+
+shp-30-05 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 32.1, range 5.1–51.1
+  queue: entered on 1.4% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.98, 0.35, 0.53, 0.14] at the timepoints
+  lights: P(red) median 0.12, mean wait | red median 11 s, delay per pass median 1.0 s
+  stops: P(stop) median 0.40, mean dwell | stop median 12 s, delay per pass median 4.4 s
+shp-30-05: held-out forecasts (62 s); constant-speed baseline 16.7 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   2048         16 (0.91)      15        159 (0.80)     135          0 ( nan)       0
+    60   1773        497 (0.74)     346        710 (0.48)     555        801 ( nan)     801
+   120   1727        719 (0.78)     518       1065 (0.45)     832       1328 ( nan)    1328
+   180   1676        946 (0.79)     665       1334 (0.44)    1045       1715 ( nan)    1715
+   240   1623       1123 (0.79)     790       1609 (0.41)    1257       2034 ( nan)    2034
+   300   1574       1256 (0.78)     883       1857 (0.40)    1453       2306 ( nan)    2306
+   360   1519       1390 (0.78)     980       2038 (0.41)    1585       2506 ( nan)    2506
+   420   1453       1510 (0.78)    1057       2153 (0.42)    1678       2669 ( nan)    2669
+   480   1431       1594 (0.78)    1109       2213 (0.44)    1716       2790 ( nan)    2790
+   540   1370       1684 (0.79)    1159       2274 (0.46)    1783       2872 ( nan)    2872
+   600   1333       1791 (0.79)    1230       2339 (0.48)    1853       2905 ( nan)    2905
+   660   1275       1831 (0.79)    1247       2410 (0.50)    1900       2880 ( nan)    2880
+   720   1222       1918 (0.79)    1290       2469 (0.52)    1940       2772 ( nan)    2772
+   780   1154       1870 (0.79)    1262       2538 (0.54)    1972       2600 ( nan)    2600
+   840   1125       1801 (0.79)    1230       2494 (0.56)    1942       2441 ( nan)    2441
+   900   1079       1676 (0.79)    1147       2408 (0.58)    1862       2196 ( nan)    2196
+
+shp-47-02 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 34.3, range 3.1–50.9
+  queue: entered on 0.9% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.98, 0.31] at the timepoints
+  lights: P(red) median 0.53, mean wait | red median 13 s, delay per pass median 8.4 s
+  stops: P(stop) median 0.27, mean dwell | stop median 6 s, delay per pass median 1.8 s
+shp-47-02: held-out forecasts (42 s); constant-speed baseline 14.8 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1331         16 (0.81)      14         84 (0.73)      68          0 ( nan)       0
+    60   1143        444 (0.61)     303        606 (0.42)     470        687 ( nan)     687
+   120   1119        723 (0.62)     518        915 (0.42)     709       1048 ( nan)    1048
+   180   1083        988 (0.65)     706       1199 (0.43)     946       1294 ( nan)    1294
+   240   1039       1134 (0.67)     853       1370 (0.46)    1115       1451 ( nan)    1451
+   300   1016       1252 (0.67)     965       1526 (0.48)    1247       1551 ( nan)    1551
+   360    985       1320 (0.68)    1028       1598 (0.51)    1319       1594 ( nan)    1594
+   420    944       1406 (0.70)    1110       1691 (0.55)    1404       1663 ( nan)    1663
+   480    912       1438 (0.72)    1151       1746 (0.58)    1462       1738 ( nan)    1738
+   540    884       1456 (0.72)    1170       1775 (0.60)    1470       1787 ( nan)    1787
+   600    851       1393 (0.74)    1177       1711 (0.64)    1412       1790 ( nan)    1790
+   660    822       1439 (0.77)    1167       1509 (0.68)    1267       1709 ( nan)    1709
+   720    799       1535 (0.80)    1185       1308 (0.75)    1113       1654 ( nan)    1654
+   780    780       1484 (0.83)    1155       1112 (0.82)     972       1603 ( nan)    1603
+   840    771       1320 (0.84)    1069        963 (0.87)     871       1378 ( nan)    1378
+   900    760       1128 (0.85)     940        838 (0.88)     771       1163 ( nan)    1163
+
+shp-27-52 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 27.5, range 0.7–47.7
+  queue: entered on 0.7% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.97, 0.45, 0.23] at the timepoints
+  lights: P(red) median 0.31, mean wait | red median 10 s, delay per pass median 3.1 s
+  stops: P(stop) median 0.44, mean dwell | stop median 9 s, delay per pass median 4.7 s
+shp-27-52: held-out forecasts (62 s); constant-speed baseline 15.8 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   2050         16 (0.90)      14         65 (0.84)      54          0 ( nan)       0
+    60   1798        410 (0.77)     286        541 (0.50)     408        668 ( nan)     668
+   120   1759        610 (0.81)     435        842 (0.50)     650       1071 ( nan)    1071
+   180   1717        757 (0.83)     544       1146 (0.46)     878       1345 ( nan)    1345
+   240   1660        882 (0.85)     630       1420 (0.42)    1101       1582 ( nan)    1582
+   300   1601       1012 (0.84)     725       1662 (0.41)    1299       1756 ( nan)    1756
+   360   1559       1155 (0.84)     821       1900 (0.40)    1503       1905 ( nan)    1905
+   420   1484       1279 (0.84)     900       2132 (0.42)    1694       2009 ( nan)    2009
+   480   1464       1382 (0.84)     972       2304 (0.42)    1848       2087 ( nan)    2087
+   540   1392       1475 (0.83)    1040       2460 (0.42)    1994       2117 ( nan)    2117
+   600   1373       1569 (0.82)    1100       2574 (0.45)    2096       2223 ( nan)    2223
+   660   1304       1627 (0.82)    1148       2657 (0.49)    2188       2317 ( nan)    2317
+   720   1279       1701 (0.83)    1205       2767 (0.51)    2296       2371 ( nan)    2371
+   780   1229       1690 (0.84)    1199       2790 (0.52)    2308       2327 ( nan)    2327
+   840   1185       1700 (0.84)    1202       2736 (0.55)    2264       2294 ( nan)    2294
+   900   1144       1702 (0.85)    1194       2670 (0.59)    2195       2226 ( nan)    2226
+
+shp-3-03 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 31.3, range 2.3–50.9
+  queue: entered on 1.1% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.97, 0.29, 0.23, 0.25, 0.31, 0.13] at the timepoints
+  lights: P(red) median 0.19, mean wait | red median 10 s, delay per pass median 1.6 s
+  stops: P(stop) median 0.42, mean dwell | stop median 14 s, delay per pass median 5.3 s
+shp-3-03: held-out forecasts (140 s); constant-speed baseline 16.5 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   4127         19 (0.94)      18         72 (0.89)      62          0 ( nan)       0
+    60   3639        459 (0.79)     326        573 (0.48)     437        680 ( nan)     680
+   120   3660        692 (0.82)     495        873 (0.48)     665       1051 ( nan)    1051
+   180   3639        897 (0.81)     641       1120 (0.47)     864       1312 ( nan)    1312
+   240   3602       1052 (0.81)     757       1330 (0.49)    1030       1502 ( nan)    1502
+   300   3606       1181 (0.82)     855       1515 (0.48)    1179       1662 ( nan)    1662
+   360   3575       1271 (0.82)     926       1640 (0.49)    1272       1773 ( nan)    1773
+   420   3593       1363 (0.81)     995       1744 (0.48)    1357       1868 ( nan)    1868
+   480   3550       1438 (0.81)    1055       1850 (0.47)    1438       1949 ( nan)    1949
+   540   3569       1501 (0.82)    1101       1951 (0.46)    1519       1967 ( nan)    1967
+   600   3543       1572 (0.82)    1146       2039 (0.46)    1596       1986 ( nan)    1986
+   660   3526       1610 (0.82)    1179       2150 (0.46)    1678       2012 ( nan)    2012
+   720   3490       1645 (0.82)    1203       2240 (0.45)    1755       2032 ( nan)    2032
+   780   3480       1687 (0.82)    1226       2325 (0.46)    1834       2048 ( nan)    2048
+   840   3474       1742 (0.81)    1261       2423 (0.45)    1916       2088 ( nan)    2088
+   900   3511       1791 (0.81)    1296       2510 (0.45)    1986       2122 ( nan)    2122
+
+shp-42-03 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 32.2, range 5.3–44.9
+  queue: entered on 0.6% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.86, 0.29, 0.67] at the timepoints
+  lights: P(red) median 0.20, mean wait | red median 9 s, delay per pass median 1.9 s
+  stops: P(stop) median 0.35, mean dwell | stop median 17 s, delay per pass median 5.8 s
+shp-42-03: held-out forecasts (41 s); constant-speed baseline 18.1 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1349         15 (0.85)      15         40 (0.87)      37          0 ( nan)       0
+    60   1185        456 (0.81)     311        535 (0.55)     407        584 ( nan)     584
+   120   1150        637 (0.84)     451        781 (0.56)     597        826 ( nan)     826
+   180   1139        749 (0.87)     533        963 (0.57)     727        960 ( nan)     960
+   240   1114        792 (0.89)     571       1075 (0.59)     808       1026 ( nan)    1026
+   300   1104        885 (0.88)     626       1205 (0.62)     908       1013 ( nan)    1013
+   360   1078        875 (0.88)     628       1283 (0.60)     970        977 ( nan)     977
+   420   1069        849 (0.89)     614       1297 (0.60)     985        971 ( nan)     971
+   480   1053        785 (0.89)     579       1296 (0.62)     981        928 ( nan)     928
+   540   1029        754 (0.90)     544       1256 (0.67)     950        894 ( nan)     894
+   600   1017        738 (0.91)     532       1255 (0.70)     951        859 ( nan)     859
+   660   1006        688 (0.92)     493       1162 (0.76)     878        757 ( nan)     757
+   720    991        592 (0.93)     424       1089 (0.79)     817        597 ( nan)     597
+   780    965        427 (0.95)     305        849 (0.83)     623        419 ( nan)     419
+   840    949        261 (0.97)     196        624 (0.88)     452        260 ( nan)     260
+   900    940        130 (0.98)     102        401 (0.92)     279        130 ( nan)     130
+
+shp-42-52 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 32.6, range 5.3–50.9
+  queue: entered on 0.8% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.3, 0.22, 0.53] at the timepoints
+  lights: P(red) median 0.36, mean wait | red median 7 s, delay per pass median 2.9 s
+  stops: P(stop) median 0.44, mean dwell | stop median 10 s, delay per pass median 3.9 s
+shp-42-52: held-out forecasts (56 s); constant-speed baseline 18.7 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1822         13 (0.89)      15         39 (0.87)      35          0 ( nan)       0
+    60   1602        439 (0.78)     310        554 (0.50)     417        648 ( nan)     648
+   120   1618        636 (0.82)     456        809 (0.52)     618        925 ( nan)     925
+   180   1595        703 (0.84)     517        980 (0.51)     752       1092 ( nan)    1092
+   240   1589        738 (0.86)     543       1091 (0.52)     836       1171 ( nan)    1171
+   300   1592        759 (0.88)     560       1210 (0.54)     930       1242 ( nan)    1242
+   360   1589        775 (0.88)     568       1295 (0.56)    1009       1243 ( nan)    1243
+   420   1592        773 (0.90)     556       1361 (0.57)    1064       1235 ( nan)    1235
+   480   1591        729 (0.92)     524       1362 (0.59)    1058       1173 ( nan)    1173
+   540   1600        670 (0.92)     483       1328 (0.61)    1045       1115 ( nan)    1115
+   600   1603        634 (0.93)     451       1324 (0.63)    1046       1017 ( nan)    1017
+   660   1583        570 (0.94)     407       1284 (0.66)    1013        902 ( nan)     902
+   720   1608        515 (0.94)     368       1239 (0.67)     969        817 ( nan)     817
+   780   1595        463 (0.94)     328       1117 (0.72)     860        709 ( nan)     709
+   840   1597        408 (0.94)     292        982 (0.75)     761        593 ( nan)     593
+   900   1595        342 (0.95)     242        841 (0.78)     649        463 ( nan)     463
+
+shp-43-02 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 44.8, range 5.3–50.7
+  queue: entered on 0.8% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.42] at the timepoints
+  lights: P(red) median 0.23, mean wait | red median 11 s, delay per pass median 2.4 s
+  stops: P(stop) median 0.32, mean dwell | stop median 12 s, delay per pass median 4.9 s
+shp-43-02: held-out forecasts (34 s); constant-speed baseline 24.1 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1017         36 (0.86)      29        196 (0.76)     163          0 ( nan)       0
+    60    868        657 (0.76)     459        835 (0.47)     643        898 ( nan)     898
+   120    849        925 (0.79)     667       1220 (0.49)     942       1356 ( nan)    1356
+   180    812       1082 (0.81)     776       1527 (0.48)    1174       1642 ( nan)    1642
+   240    794       1210 (0.84)     861       1755 (0.55)    1358       1769 ( nan)    1769
+   300    780       1313 (0.83)     932       2017 (0.54)    1554       1740 ( nan)    1740
+   360    740       1259 (0.85)     900       2081 (0.59)    1612       1569 ( nan)    1569
+   420    724       1144 (0.88)     810       2012 (0.65)    1551       1277 ( nan)    1277
+   480    689        952 (0.89)     681       1867 (0.67)    1430        951 ( nan)     951
+   540    661        655 (0.91)     484       1553 (0.74)    1158        605 ( nan)     605
+   600    637        328 (0.92)     274       1056 (0.80)     770        310 ( nan)     310
+   660    615        203 (0.93)     185        636 (0.88)     433        203 ( nan)     203
+   720    597        113 (0.92)     105        276 (0.94)     193        113 ( nan)     113
+   780    581         58 (0.93)      56         57 (0.94)      74         58 ( nan)      58
+   840    578         35 (0.94)      34         35 (0.94)      37         35 ( nan)      35
+   900    573         29 (0.95)      28         29 (0.95)      28         29 ( nan)      29
+
+shp-43-51 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 36.3, range 5.3–50.9
+  queue: entered on 0.9% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.97, 0.49] at the timepoints
+  lights: P(red) median 0.14, mean wait | red median 6 s, delay per pass median 1.1 s
+  stops: P(stop) median 0.44, mean dwell | stop median 14 s, delay per pass median 6.6 s
+shp-43-51: held-out forecasts (35 s); constant-speed baseline 19.8 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1016         14 (0.86)      14         79 (0.82)      65          0 ( nan)       0
+    60    837        471 (0.80)     333        593 (0.54)     447        670 ( nan)     670
+   120    830        681 (0.84)     479        826 (0.52)     626        891 ( nan)     891
+   180    808        694 (0.88)     497        892 (0.57)     674        916 ( nan)     916
+   240    784        686 (0.91)     501        949 (0.60)     713        920 ( nan)     920
+   300    768        661 (0.91)     494        927 (0.62)     700        869 ( nan)     869
+   360    749        579 (0.93)     440        899 (0.66)     668        783 ( nan)     783
+   420    731        505 (0.94)     384        828 (0.68)     620        661 ( nan)     661
+   480    697        420 (0.95)     309        709 (0.72)     526        474 ( nan)     474
+   540    680        305 (0.97)     232        605 (0.78)     442        337 ( nan)     337
+   600    660        179 (0.98)     144        438 (0.85)     311        198 ( nan)     198
+   660    649         88 (0.99)      79        286 (0.90)     198         98 ( nan)      98
+   720    640         32 (0.99)      34        147 (0.96)     103         36 ( nan)      36
+   780    631          6 (1.00)       8         46 (1.00)      33          6 ( nan)       6
+   840    628          2 (1.00)       2          5 (1.00)       8          4 ( nan)       4
+   900    628          1 (1.00)       1          2 (1.00)       2          1 ( nan)       1
+
+shp-44-02 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 31.0, range 0.3–47.7
+  queue: entered on 0.7% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.92, 0.5] at the timepoints
+  lights: P(red) median 0.23, mean wait | red median 9 s, delay per pass median 1.5 s
+  stops: P(stop) median 0.58, mean dwell | stop median 14 s, delay per pass median 7.8 s
+shp-44-02: held-out forecasts (43 s); constant-speed baseline 19.7 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1353         15 (0.93)      14         86 (0.88)      72          0 ( nan)       0
+    60   1150        461 (0.81)     324        664 (0.49)     506        701 ( nan)     701
+   120   1138        669 (0.82)     486       1062 (0.49)     810       1040 ( nan)    1040
+   180   1062        897 (0.84)     642       1400 (0.47)    1078       1308 ( nan)    1308
+   240   1018       1081 (0.83)     782       1707 (0.45)    1330       1400 ( nan)    1400
+   300    968       1251 (0.82)     888       1964 (0.45)    1548       1444 ( nan)    1444
+   360    924       1342 (0.81)     955       2176 (0.46)    1721       1449 ( nan)    1449
+   420    871       1345 (0.81)     970       2376 (0.46)    1883       1437 ( nan)    1437
+   480    819       1348 (0.83)     984       2508 (0.47)    2008       1509 ( nan)    1509
+   540    760       1385 (0.83)    1015       2558 (0.47)    2056       1592 ( nan)    1592
+   600    722       1453 (0.83)    1045       2607 (0.50)    2097       1617 ( nan)    1617
+   660    663       1396 (0.85)     992       2570 (0.55)    2066       1477 ( nan)    1477
+   720    618       1278 (0.84)     892       2414 (0.61)    1918       1265 ( nan)    1265
+   780    566       1009 (0.86)     724       2022 (0.70)    1605        985 ( nan)     985
+   840    525        742 (0.85)     548       1658 (0.78)    1271        709 ( nan)     709
+   900    495        463 (0.86)     356       1141 (0.86)     821        445 ( nan)     445
+
+shp-45-03 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 27.3, range 4.2–46.0
+  queue: entered on 0.5% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.97, 0.24] at the timepoints
+  lights: P(red) median 0.57, mean wait | red median 13 s, delay per pass median 8.4 s
+  stops: P(stop) median 0.34, mean dwell | stop median 7 s, delay per pass median 2.8 s
+shp-45-03: held-out forecasts (39 s); constant-speed baseline 17.7 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1260         13 (0.89)      13         27 (0.89)      25          0 ( nan)       0
+    60   1040        404 (0.80)     282        512 (0.53)     386        543 ( nan)     543
+   120   1023        563 (0.84)     405        801 (0.52)     608        722 ( nan)     722
+   180    993        685 (0.83)     498       1039 (0.50)     795        932 ( nan)     932
+   240    957        785 (0.85)     567       1230 (0.50)     952       1055 ( nan)    1055
+   300    914        843 (0.87)     600       1417 (0.49)    1097       1151 ( nan)    1151
+   360    874        833 (0.88)     593       1489 (0.51)    1151       1108 ( nan)    1108
+   420    835        777 (0.89)     560       1539 (0.52)    1188       1029 ( nan)    1029
+   480    801        676 (0.90)     495       1523 (0.55)    1184        901 ( nan)     901
+   540    747        586 (0.92)     423       1397 (0.62)    1074        737 ( nan)     737
+   600    724        501 (0.95)     356       1283 (0.66)     976        588 ( nan)     588
+   660    685        406 (0.96)     285       1074 (0.69)     816        431 ( nan)     431
+   720    643        291 (0.98)     200        819 (0.79)     622        300 ( nan)     300
+   780    615        166 (0.99)     122        567 (0.84)     429        178 ( nan)     178
+   840    595         80 (0.99)      59        358 (0.91)     254         81 ( nan)      81
+   900    582         19 (0.99)      17        187 (0.96)     124         19 ( nan)      19
+
+shp-45-51 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 28.4, range 5.3–50.9
+  queue: entered on 0.6% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.89, 0.32] at the timepoints
+  lights: P(red) median 0.30, mean wait | red median 9 s, delay per pass median 2.2 s
+  stops: P(stop) median 0.22, mean dwell | stop median 11 s, delay per pass median 2.9 s
+shp-45-51: held-out forecasts (33 s); constant-speed baseline 20.6 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    991         20 (0.93)      18         65 (0.90)      59          0 ( nan)       0
+    60    882        421 (0.78)     296        544 (0.48)     413        542 ( nan)     542
+   120    891        584 (0.83)     417        759 (0.57)     588        683 ( nan)     683
+   180    889        677 (0.85)     489        920 (0.57)     715        731 ( nan)     731
+   240    885        726 (0.85)     522       1043 (0.57)     815        765 ( nan)     765
+   300    894        692 (0.86)     505       1055 (0.61)     827        694 ( nan)     694
+   360    899        611 (0.88)     453       1036 (0.63)     806        580 ( nan)     580
+   420    901        524 (0.91)     396        954 (0.68)     740        481 ( nan)     481
+   480    903        433 (0.94)     320        826 (0.74)     650        410 ( nan)     410
+   540    914        324 (0.96)     247        730 (0.77)     554        302 ( nan)     302
+   600    919        221 (0.98)     166        544 (0.84)     409        182 ( nan)     182
+   660    916        125 (1.00)      96        352 (0.89)     265         99 ( nan)      99
+   720    921         53 (1.00)      46        205 (0.94)     146         42 ( nan)      42
+   780    919         10 (1.00)      14         81 (1.00)      57         10 ( nan)      10
+   840    919          2 (1.00)       4         13 (1.00)      14          2 ( nan)       2
+   900    919          0 (1.00)       0          0 (1.00)       2          0 ( nan)       0
+
+shp-47-51 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 32.0, range 5.3–50.9
+  queue: entered on 1.2% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.92, 0.34] at the timepoints
+  lights: P(red) median 0.29, mean wait | red median 10 s, delay per pass median 2.9 s
+  stops: P(stop) median 0.25, mean dwell | stop median 11 s, delay per pass median 3.2 s
+shp-47-51: held-out forecasts (34 s); constant-speed baseline 15.4 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1020         12 (0.92)      13        103 (0.86)      81          0 ( nan)       0
+    60    871        484 (0.81)     336        643 (0.50)     493        641 ( nan)     641
+   120    824        710 (0.83)     505        888 (0.51)     679        894 ( nan)     894
+   180    794        784 (0.85)     558        981 (0.55)     744        964 ( nan)     964
+   240    762        747 (0.88)     552        980 (0.58)     755        927 ( nan)     927
+   300    725        732 (0.90)     548       1017 (0.60)     771        907 ( nan)     907
+   360    687        670 (0.91)     509        988 (0.62)     760        838 ( nan)     838
+   420    652        614 (0.93)     455        972 (0.68)     741        728 ( nan)     728
+   480    619        539 (0.95)     386        844 (0.71)     655        600 ( nan)     600
+   540    582        455 (0.97)     315        757 (0.76)     570        497 ( nan)     497
+   600    547        304 (0.98)     218        548 (0.83)     391        329 ( nan)     329
+   660    522        159 (0.98)     124        302 (0.91)     212        175 ( nan)     175
+   720    517         77 (0.99)      68        152 (0.97)     107         89 ( nan)      89
+   780    511         37 (0.99)      34         61 (0.99)      50         38 ( nan)      38
+   840    507         10 (0.99)      10         23 (0.99)      18         10 ( nan)      10
+   900    504          0 (1.00)       1          8 (1.00)       5          0 ( nan)       0
+
+shp-6-01 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 32.8, range 0.0–50.4
+  queue: entered on 1.3% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.99, 0.92, 0.13, 0.54, 0.15, 0.87, 0.34, 0.32] at the timepoints
+  lights: P(red) median 0.12, mean wait | red median 6 s, delay per pass median 0.8 s
+  stops: P(stop) median 0.39, mean dwell | stop median 13 s, delay per pass median 4.7 s
+shp-6-01: held-out forecasts (144 s); constant-speed baseline 15.2 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   4050         22 (0.87)      19        178 (0.77)     154          0 ( nan)       0
+    60   3527        491 (0.70)     340        730 (0.44)     577        802 ( nan)     802
+   120   3469        758 (0.73)     542       1061 (0.43)     846       1279 ( nan)    1279
+   180   3407       1000 (0.73)     708       1375 (0.43)    1096       1659 ( nan)    1659
+   240   3338       1188 (0.72)     847       1638 (0.43)    1313       1969 ( nan)    1969
+   300   3241       1351 (0.72)     963       1859 (0.42)    1496       2211 ( nan)    2211
+   360   3215       1488 (0.72)    1065       2049 (0.42)    1660       2421 ( nan)    2421
+   420   3154       1583 (0.71)    1149       2222 (0.42)    1802       2585 ( nan)    2585
+   480   3073       1699 (0.71)    1227       2406 (0.42)    1943       2738 ( nan)    2738
+   540   3040       1770 (0.71)    1282       2534 (0.41)    2036       2863 ( nan)    2863
+   600   2985       1858 (0.70)    1349       2644 (0.40)    2118       2939 ( nan)    2939
+   660   2891       1899 (0.71)    1380       2674 (0.40)    2136       2994 ( nan)    2994
+   720   2851       1983 (0.71)    1440       2795 (0.40)    2223       3088 ( nan)    3088
+   780   2787       1999 (0.71)    1478       2871 (0.40)    2284       3127 ( nan)    3127
+   840   2738       2039 (0.70)    1502       2975 (0.40)    2361       3195 ( nan)    3195
+   900   2639       2064 (0.70)    1522       3092 (0.39)    2452       3247 ( nan)    3247
+
+shp-6-51 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 29.9, range 4.3–50.9
+  queue: entered on 0.8% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.98, 0.31, 0.45, 0.87, 0.7, 0.54, 0.41, 0.12] at the timepoints
+  lights: P(red) median 0.21, mean wait | red median 10 s, delay per pass median 2.7 s
+  stops: P(stop) median 0.56, mean dwell | stop median 13 s, delay per pass median 5.5 s
+shp-6-51: held-out forecasts (168 s); constant-speed baseline 15.6 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   4738         16 (0.92)      15         82 (0.88)      69          0 ( nan)       0
+    60   4154        413 (0.80)     289        570 (0.53)     433        723 ( nan)     723
+   120   4150        647 (0.83)     455        871 (0.51)     666       1169 ( nan)    1169
+   180   4152        804 (0.84)     571       1112 (0.50)     854       1491 ( nan)    1491
+   240   4054        932 (0.85)     667       1339 (0.48)    1030       1762 ( nan)    1762
+   300   4034       1061 (0.86)     757       1550 (0.48)    1199       1975 ( nan)    1975
+   360   4036       1164 (0.86)     829       1727 (0.48)    1345       2138 ( nan)    2138
+   420   3978       1253 (0.86)     903       1878 (0.48)    1468       2259 ( nan)    2259
+   480   3941       1347 (0.85)     975       2037 (0.49)    1592       2390 ( nan)    2390
+   540   3946       1426 (0.85)    1029       2150 (0.49)    1674       2498 ( nan)    2498
+   600   3895       1520 (0.86)    1085       2245 (0.48)    1746       2584 ( nan)    2584
+   660   3906       1572 (0.86)    1130       2340 (0.49)    1823       2647 ( nan)    2647
+   720   3875       1649 (0.86)    1180       2436 (0.49)    1899       2736 ( nan)    2736
+   780   3859       1678 (0.86)    1205       2491 (0.50)    1937       2765 ( nan)    2765
+   840   3852       1713 (0.87)    1222       2532 (0.49)    1969       2820 ( nan)    2820
+   900   3793       1719 (0.87)    1230       2588 (0.50)    2010       2849 ( nan)    2849
+
+shp-22-04 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 26.4, range 4.3–49.8
+  queue: entered on 0.9% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.98, 0.37, 0.78, 0.37, 0.63] at the timepoints
+  lights: P(red) median 0.35, mean wait | red median 13 s, delay per pass median 4.3 s
+  stops: P(stop) median 0.40, mean dwell | stop median 14 s, delay per pass median 6.3 s
+shp-22-04: held-out forecasts (75 s); constant-speed baseline 15.5 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   2425         17 (0.89)      16         60 (0.88)      50          0 ( nan)       0
+    60   2077        373 (0.81)     267        482 (0.54)     363        582 ( nan)     582
+   120   2107        559 (0.82)     398        744 (0.52)     562        852 ( nan)     852
+   180   2089        701 (0.83)     502        963 (0.50)     734       1063 ( nan)    1063
+   240   2072        820 (0.83)     593       1181 (0.49)     912       1287 ( nan)    1287
+   300   2059        923 (0.84)     662       1362 (0.48)    1059       1439 ( nan)    1439
+   360   2059       1021 (0.83)     730       1542 (0.47)    1200       1602 ( nan)    1602
+   420   2061       1064 (0.85)     766       1673 (0.47)    1312       1713 ( nan)    1713
+   480   2057       1127 (0.84)     812       1807 (0.47)    1427       1807 ( nan)    1807
+   540   2056       1207 (0.84)     869       1956 (0.48)    1550       1941 ( nan)    1941
+   600   2038       1216 (0.85)     881       2006 (0.50)    1597       1969 ( nan)    1969
+   660   2041       1242 (0.85)     902       2092 (0.51)    1670       2016 ( nan)    2016
+   720   2020       1253 (0.85)     906       2138 (0.52)    1713       2028 ( nan)    2028
+   780   2019       1244 (0.86)     897       2162 (0.54)    1738       2033 ( nan)    2033
+   840   1990       1235 (0.86)     893       2141 (0.56)    1718       1994 ( nan)    1994
+   900   2005       1187 (0.86)     872       2166 (0.56)    1749       1968 ( nan)    1968
+
+shp-31-04 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 32.9, range 3.2–44.4
+  queue: entered on 1.5% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.61] at the timepoints
+  lights: P(red) median 0.26, mean wait | red median 13 s, delay per pass median 3.2 s
+  stops: P(stop) median 0.22, mean dwell | stop median 14 s, delay per pass median 3.3 s
+shp-31-04: held-out forecasts (39 s); constant-speed baseline 15.6 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1107         19 (0.88)      18        123 (0.83)      98          0 ( nan)       0
+    60    975        446 (0.78)     315        602 (0.55)     459        596 ( nan)     596
+   120    945        613 (0.78)     437        815 (0.54)     632        798 ( nan)     798
+   180    938        675 (0.77)     484        895 (0.58)     705        850 ( nan)     850
+   240    917        706 (0.78)     507        939 (0.61)     727        874 ( nan)     874
+   300    913        721 (0.79)     516        956 (0.62)     751        875 ( nan)     875
+   360    889        701 (0.81)     489        924 (0.65)     716        818 ( nan)     818
+   420    878        633 (0.82)     448        854 (0.68)     667        750 ( nan)     750
+   480    870        527 (0.82)     375        754 (0.72)     588        668 ( nan)     668
+   540    857        421 (0.84)     299        621 (0.77)     473        532 ( nan)     532
+   600    838        295 (0.87)     212        472 (0.79)     353        383 ( nan)     383
+   660    827        192 (0.90)     142        339 (0.84)     246        248 ( nan)     248
+   720    815        127 (0.92)      96        216 (0.88)     153        144 ( nan)     144
+   780    807         83 (0.92)      64        122 (0.92)      89         80 ( nan)      80
+   840    802         49 (0.93)      39         66 (0.95)      48         48 ( nan)      48
+   900    800         29 (0.94)      25         33 (0.96)      27         28 ( nan)      28
+
+shp-44-52 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 37.0, range 5.3–51.0
+  queue: entered on 1.4% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.94] at the timepoints
+  lights: P(red) median 0.12, mean wait | red median 4 s, delay per pass median 0.4 s
+  stops: P(stop) median 0.24, mean dwell | stop median 18 s, delay per pass median 4.9 s
+shp-44-52: held-out forecasts (41 s); constant-speed baseline 21.2 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    960         75 (0.91)      71        313 (0.83)     271          0 ( nan)       0
+    60    857        575 (0.81)     416        894 (0.49)     701        776 ( nan)     776
+   120    855        722 (0.86)     533       1177 (0.47)     927       1042 ( nan)    1042
+   180    831        781 (0.89)     569       1342 (0.50)    1055       1094 ( nan)    1094
+   240    837        740 (0.89)     548       1431 (0.51)    1121       1047 ( nan)    1047
+   300    842        718 (0.90)     526       1438 (0.53)    1138       1010 ( nan)    1010
+   360    828        628 (0.90)     459       1329 (0.56)    1046        908 ( nan)     908
+   420    841        558 (0.91)     404       1198 (0.60)     940        751 ( nan)     751
+   480    841        484 (0.93)     348       1032 (0.66)     821        562 ( nan)     562
+   540    848        388 (0.94)     277        879 (0.71)     700        386 ( nan)     386
+   600    841        246 (0.97)     183        696 (0.74)     531        200 ( nan)     200
+   660    845        130 (0.98)     109        503 (0.81)     363        100 ( nan)     100
+   720    845         51 (0.98)      52        289 (0.91)     195         47 ( nan)      47
+   780    841         19 (0.99)      21        117 (1.00)      80         19 ( nan)      19
+   840    842          8 (0.99)       8         21 (1.00)      23          8 ( nan)       8
+   900    843          3 (1.00)       3          3 (1.00)       5          3 ( nan)       3
+
+shp-31-51 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 26.1, range 5.3–36.5
+  queue: entered on 2.0% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.7, 0.8] at the timepoints
+  lights: P(red) median 0.17, mean wait | red median 16 s, delay per pass median 2.2 s
+  stops: P(stop) median 0.40, mean dwell | stop median 15 s, delay per pass median 6.7 s
+shp-31-51: held-out forecasts (4 s); constant-speed baseline 14.8 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0     98         20 (0.90)      19        190 (0.73)     155          0 ( nan)       0
+    60     81        458 (0.77)     324        716 (0.48)     547        714 ( nan)     714
+   120     69        780 (0.75)     566       1235 (0.33)     970       1118 ( nan)    1118
+   180     64       1177 (0.72)     851       1621 (0.33)    1289       1501 ( nan)    1501
+   240     54       1603 (0.69)    1099       2042 (0.39)    1627       1743 ( nan)    1743
+   300     43       1955 (0.67)    1329       2437 (0.37)    1891       1682 ( nan)    1682
+   360     38       1785 (0.71)    1256       2433 (0.39)    1872       1632 ( nan)    1632
+   420     29       1643 (0.72)    1129       2181 (0.52)    1657       1631 ( nan)    1631
+   480     18       1450 (0.83)     948       1697 (0.61)    1193       1790 ( nan)    1790
+   540     12       1030 (0.92)     741       1200 (1.00)     771       2207 ( nan)    2207
+   600      8        546 (1.00)     455        373 (1.00)     438       2540 ( nan)    2540
+   660      4       1076 (0.75)     725        451 (1.00)     462       3648 ( nan)    3648
+   720      1       1805 (0.00)    1175       1730 (1.00)     972       4959 ( nan)    4959
+   780      0        nan ( nan)     nan        nan ( nan)     nan        nan ( nan)     nan
+   840      0        nan ( nan)     nan        nan ( nan)     nan        nan ( nan)     nan
+   900      0        nan ( nan)     nan        nan ( nan)     nan        nan ( nan)     nan
+
+shp-32-06 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 29.6, range 3.7–48.6
+  queue: entered on 2.2% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.98, 0.32, 0.1] at the timepoints
+  lights: P(red) median 0.19, mean wait | red median 14 s, delay per pass median 4.0 s
+  stops: P(stop) median 0.17, mean dwell | stop median 12 s, delay per pass median 2.6 s
+shp-32-06: held-out forecasts (53 s); constant-speed baseline 13.8 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1697         12 (0.95)      13         67 (0.87)      56          0 ( nan)       0
+    60   1479        422 (0.78)     295        507 (0.55)     382        631 ( nan)     631
+   120   1468        612 (0.82)     434        693 (0.58)     528        851 ( nan)     851
+   180   1448        734 (0.84)     526        833 (0.59)     637        998 ( nan)     998
+   240   1470        778 (0.85)     573        912 (0.61)     699       1100 ( nan)    1100
+   300   1465        775 (0.87)     578        934 (0.65)     720       1142 ( nan)    1142
+   360   1457        814 (0.88)     605        998 (0.66)     761       1188 ( nan)    1188
+   420   1449        835 (0.88)     616        989 (0.66)     766       1181 ( nan)    1181
+   480   1453        858 (0.89)     624        986 (0.69)     758       1138 ( nan)    1138
+   540   1434        793 (0.90)     583        954 (0.71)     739       1037 ( nan)    1037
+   600   1430        744 (0.90)     546        920 (0.74)     706        937 ( nan)     937
+   660   1443        718 (0.91)     522        885 (0.75)     675        867 ( nan)     867
+   720   1442        651 (0.91)     471        846 (0.75)     641        752 ( nan)     752
+   780   1446        581 (0.92)     417        782 (0.77)     586        648 ( nan)     648
+   840   1450        497 (0.93)     357        687 (0.80)     515        577 ( nan)     577
+   900   1451        399 (0.94)     282        568 (0.83)     423        476 ( nan)     476
+
+shp-46-02 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 35.1, range 3.3–49.9
+  queue: entered on 1.6% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.9, 0.59] at the timepoints
+  lights: P(red) median 0.23, mean wait | red median 11 s, delay per pass median 3.0 s
+  stops: P(stop) median 0.23, mean dwell | stop median 13 s, delay per pass median 3.1 s
+shp-46-02: held-out forecasts (45 s); constant-speed baseline 21.4 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1426         13 (0.91)      14        255 (0.79)     214          0 ( nan)       0
+    60   1186        591 (0.83)     408        883 (0.46)     701        777 ( nan)     777
+   120   1157        882 (0.83)     631       1315 (0.41)    1044       1238 ( nan)    1238
+   180   1096       1089 (0.83)     788       1672 (0.37)    1331       1557 ( nan)    1557
+   240   1030       1254 (0.83)     915       2007 (0.35)    1599       1812 ( nan)    1812
+   300    977       1375 (0.84)    1003       2245 (0.34)    1785       1989 ( nan)    1989
+   360    919       1467 (0.84)    1066       2470 (0.34)    1962       2008 ( nan)    2008
+   420    875       1552 (0.86)    1134       2687 (0.36)    2153       2028 ( nan)    2028
+   480    828       1678 (0.86)    1209       2987 (0.37)    2398       2040 ( nan)    2040
+   540    750       1782 (0.86)    1288       3229 (0.40)    2622       2017 ( nan)    2017
+   600    699       1883 (0.86)    1359       3518 (0.41)    2877       1999 ( nan)    1999
+   660    645       1850 (0.89)    1336       3713 (0.42)    3029       1865 ( nan)    1865
+   720    603       1827 (0.90)    1323       3805 (0.45)    3094       1814 ( nan)    1814
+   780    548       1672 (0.91)    1209       3595 (0.50)    2889       1627 ( nan)    1627
+   840    488       1395 (0.93)    1015       3113 (0.57)    2451       1374 ( nan)    1374
+   900    444       1138 (0.95)     803       2493 (0.63)    1935       1106 ( nan)    1106
+
+shp-46-51 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 31.9, range 4.3–47.2
+  queue: entered on 1.1% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.57, 0.21] at the timepoints
+  lights: P(red) median 0.34, mean wait | red median 12 s, delay per pass median 3.3 s
+  stops: P(stop) median 0.34, mean dwell | stop median 11 s, delay per pass median 3.5 s
+shp-46-51: held-out forecasts (45 s); constant-speed baseline 19.1 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1412         23 (0.92)      20        117 (0.87)      96          0 ( nan)       0
+    60   1230        544 (0.76)     378        728 (0.47)     563        858 ( nan)     858
+   120   1225        890 (0.78)     616       1061 (0.47)     828       1289 ( nan)    1289
+   180   1206       1139 (0.80)     790       1302 (0.48)    1017       1565 ( nan)    1565
+   240   1189       1214 (0.80)     852       1367 (0.51)    1077       1724 ( nan)    1724
+   300   1178       1167 (0.83)     837       1352 (0.53)    1059       1715 ( nan)    1715
+   360   1185       1187 (0.84)     853       1344 (0.57)    1052       1675 ( nan)    1675
+   420   1149       1190 (0.87)     850       1319 (0.61)    1021       1567 ( nan)    1567
+   480   1142       1208 (0.89)     845       1291 (0.66)     988       1441 ( nan)    1441
+   540   1134       1162 (0.90)     815       1249 (0.70)     955       1370 ( nan)    1370
+   600   1123       1108 (0.92)     777       1236 (0.73)     939       1279 ( nan)    1279
+   660   1122       1005 (0.93)     707       1200 (0.75)     899       1095 ( nan)    1095
+   720   1109        898 (0.94)     634       1162 (0.78)     863        938 ( nan)     938
+   780   1086        725 (0.95)     519       1059 (0.79)     781        754 ( nan)     754
+   840   1077        568 (0.96)     407        953 (0.82)     685        588 ( nan)     588
+   900   1056        408 (0.97)     296        776 (0.85)     548        446 ( nan)     446
+
+shp-32-52 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 29.3, range 1.5–49.8
+  queue: entered on 1.5% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.93, 0.25, 0.37] at the timepoints
+  lights: P(red) median 0.24, mean wait | red median 11 s, delay per pass median 2.9 s
+  stops: P(stop) median 0.34, mean dwell | stop median 15 s, delay per pass median 3.0 s
+shp-32-52: held-out forecasts (48 s); constant-speed baseline 13.4 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1668         15 (0.92)      16         78 (0.84)      68          0 ( nan)       0
+    60   1450        433 (0.79)     308        511 (0.55)     392        592 ( nan)     592
+   120   1473        638 (0.83)     454        763 (0.58)     581        915 ( nan)     915
+   180   1454        787 (0.84)     562        912 (0.59)     704       1122 ( nan)    1122
+   240   1429        909 (0.87)     651       1084 (0.59)     842       1265 ( nan)    1265
+   300   1415        980 (0.87)     714       1214 (0.61)     944       1349 ( nan)    1349
+   360   1431       1029 (0.88)     737       1287 (0.60)     990       1381 ( nan)    1381
+   420   1418       1024 (0.88)     748       1340 (0.61)    1030       1348 ( nan)    1348
+   480   1402       1005 (0.89)     737       1360 (0.63)    1046       1296 ( nan)    1296
+   540   1397        981 (0.89)     717       1328 (0.65)    1021       1216 ( nan)    1216
+   600   1402        923 (0.89)     681       1278 (0.68)     986       1147 ( nan)    1147
+   660   1387        877 (0.89)     654       1237 (0.70)     955       1084 ( nan)    1084
+   720   1387        821 (0.90)     607       1182 (0.72)     908        993 ( nan)     993
+   780   1370        726 (0.92)     545       1103 (0.74)     843        894 ( nan)     894
+   840   1370        659 (0.93)     496       1001 (0.78)     757        782 ( nan)     782
+   900   1353        587 (0.94)     439        876 (0.80)     668        686 ( nan)     686
+
+shp-67-02 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 33.1, range 5.3–48.3
+  queue: entered on 1.7% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.99, 0.6, 0.45, 0.16, 0.31] at the timepoints
+  lights: P(red) median 0.15, mean wait | red median 7 s, delay per pass median 1.1 s
+  stops: P(stop) median 0.25, mean dwell | stop median 12 s, delay per pass median 2.6 s
+shp-67-02: held-out forecasts (91 s); constant-speed baseline 15.4 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   2912         12 (0.97)      13         91 (0.89)      75          0 ( nan)       0
+    60   2556        485 (0.82)     336        604 (0.49)     451        615 ( nan)     615
+   120   2559        711 (0.85)     501        859 (0.52)     649        863 ( nan)     863
+   180   2542        878 (0.86)     621       1056 (0.53)     808       1052 ( nan)    1052
+   240   2523       1027 (0.84)     734       1255 (0.53)     964       1247 ( nan)    1247
+   300   2521       1167 (0.84)     834       1433 (0.53)    1107       1401 ( nan)    1401
+   360   2486       1289 (0.84)     923       1587 (0.52)    1228       1499 ( nan)    1499
+   420   2483       1417 (0.85)    1013       1723 (0.53)    1341       1593 ( nan)    1593
+   480   2480       1518 (0.85)    1089       1874 (0.53)    1465       1687 ( nan)    1687
+   540   2462       1588 (0.85)    1140       1996 (0.54)    1564       1761 ( nan)    1761
+   600   2452       1646 (0.85)    1190       2070 (0.54)    1621       1811 ( nan)    1811
+   660   2452       1721 (0.86)    1247       2183 (0.54)    1717       1913 ( nan)    1913
+   720   2452       1778 (0.86)    1288       2260 (0.55)    1777       1989 ( nan)    1989
+   780   2448       1850 (0.86)    1339       2330 (0.54)    1841       2059 ( nan)    2059
+   840   2420       1914 (0.86)    1379       2395 (0.55)    1885       2120 ( nan)    2120
+   900   2410       1967 (0.85)    1410       2418 (0.55)    1903       2168 ( nan)    2168
+
+shp-67-51 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 33.6, range 3.1–50.3
+  queue: entered on 1.6% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.98, 0.25, 0.41, 0.64, 0.6] at the timepoints
+  lights: P(red) median 0.09, mean wait | red median 7 s, delay per pass median 1.2 s
+  stops: P(stop) median 0.30, mean dwell | stop median 14 s, delay per pass median 4.1 s
+shp-67-51: held-out forecasts (87 s); constant-speed baseline 15.8 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   2713         15 (0.95)      15        165 (0.85)     144          0 ( nan)       0
+    60   2401        526 (0.73)     366        725 (0.44)     572        656 ( nan)     656
+   120   2379        793 (0.75)     562       1022 (0.44)     807        926 ( nan)     926
+   180   2355        957 (0.76)     692       1239 (0.47)     980       1104 ( nan)    1104
+   240   2310       1102 (0.76)     800       1436 (0.46)    1134       1247 ( nan)    1247
+   300   2288       1233 (0.77)     891       1634 (0.44)    1293       1383 ( nan)    1383
+   360   2290       1330 (0.77)     965       1764 (0.45)    1400       1485 ( nan)    1485
+   420   2258       1405 (0.77)    1027       1869 (0.47)    1495       1554 ( nan)    1554
+   480   2228       1476 (0.77)    1071       1959 (0.49)    1568       1620 ( nan)    1620
+   540   2218       1539 (0.77)    1121       2071 (0.49)    1660       1723 ( nan)    1723
+   600   2205       1600 (0.78)    1163       2158 (0.50)    1730       1770 ( nan)    1770
+   660   2176       1650 (0.78)    1193       2201 (0.52)    1778       1790 ( nan)    1790
+   720   2165       1690 (0.78)    1216       2238 (0.53)    1806       1807 ( nan)    1807
+   780   2151       1687 (0.78)    1218       2280 (0.53)    1829       1794 ( nan)    1794
+   840   2126       1718 (0.78)    1249       2305 (0.54)    1848       1782 ( nan)    1782
+   900   2109       1751 (0.78)    1268       2303 (0.55)    1852       1775 ( nan)    1775
+
+shp-5-01 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 32.2, range 0.0–50.9
+  queue: entered on 1.4% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.98, 0.72, 0.86, 0.66, 0.21] at the timepoints
+  lights: P(red) median 0.20, mean wait | red median 11 s, delay per pass median 3.4 s
+  stops: P(stop) median 0.37, mean dwell | stop median 15 s, delay per pass median 4.6 s
+shp-5-01: held-out forecasts (136 s); constant-speed baseline 13.8 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   4255         18 (0.86)      16         86 (0.79)      72          0 ( nan)       0
+    60   3707        439 (0.73)     311        579 (0.47)     446        722 ( nan)     722
+   120   3655        679 (0.76)     483        873 (0.46)     679       1173 ( nan)    1173
+   180   3545        880 (0.77)     626       1119 (0.45)     871       1479 ( nan)    1479
+   240   3454       1020 (0.78)     740       1320 (0.47)    1029       1676 ( nan)    1676
+   300   3371       1156 (0.79)     846       1522 (0.48)    1194       1842 ( nan)    1842
+   360   3261       1260 (0.80)     926       1679 (0.48)    1322       2017 ( nan)    2017
+   420   3189       1345 (0.80)     991       1854 (0.47)    1458       2227 ( nan)    2227
+   480   3105       1412 (0.81)    1039       1977 (0.48)    1558       2421 ( nan)    2421
+   540   3018       1469 (0.80)    1087       2112 (0.48)    1661       2549 ( nan)    2549
+   600   2970       1522 (0.81)    1137       2229 (0.47)    1759       2685 ( nan)    2685
+   660   2858       1598 (0.80)    1179       2322 (0.48)    1831       2783 ( nan)    2783
+   720   2782       1605 (0.81)    1200       2408 (0.48)    1902       2854 ( nan)    2854
+   780   2707       1623 (0.81)    1217       2452 (0.47)    1950       2933 ( nan)    2933
+   840   2637       1627 (0.81)    1232       2534 (0.47)    2018       3023 ( nan)    3023
+   900   2535       1703 (0.81)    1289       2647 (0.47)    2113       3105 ( nan)    3105
+
+shp-5-07 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 31.6, range 4.3–49.0
+  queue: entered on 0.7% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.99, 0.66, 0.74, 0.32, 0.16] at the timepoints
+  lights: P(red) median 0.26, mean wait | red median 10 s, delay per pass median 3.0 s
+  stops: P(stop) median 0.39, mean dwell | stop median 15 s, delay per pass median 6.2 s
+shp-5-07: held-out forecasts (135 s); constant-speed baseline 14.9 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   4182         18 (0.92)      16        103 (0.85)      88          0 ( nan)       0
+    60   3651        461 (0.76)     326        627 (0.49)     479        731 ( nan)     731
+   120   3671        736 (0.76)     519        926 (0.47)     713       1163 ( nan)    1163
+   180   3604        935 (0.77)     662       1164 (0.47)     903       1489 ( nan)    1489
+   240   3561       1132 (0.77)     797       1425 (0.45)    1111       1802 ( nan)    1802
+   300   3523       1285 (0.77)     910       1655 (0.45)    1293       2089 ( nan)    2089
+   360   3495       1433 (0.78)    1018       1857 (0.45)    1458       2321 ( nan)    2321
+   420   3474       1546 (0.77)    1107       2057 (0.45)    1618       2538 ( nan)    2538
+   480   3451       1688 (0.77)    1200       2224 (0.45)    1758       2711 ( nan)    2711
+   540   3405       1822 (0.77)    1300       2387 (0.44)    1891       2832 ( nan)    2832
+   600   3385       1935 (0.76)    1381       2536 (0.44)    2017       2985 ( nan)    2985
+   660   3374       2012 (0.76)    1440       2631 (0.46)    2098       3100 ( nan)    3100
+   720   3349       2118 (0.76)    1522       2758 (0.46)    2206       3195 ( nan)    3195
+   780   3335       2194 (0.76)    1574       2866 (0.47)    2289       3279 ( nan)    3279
+   840   3285       2252 (0.77)    1608       2938 (0.48)    2344       3329 ( nan)    3329
+   900   3226       2276 (0.78)    1622       2987 (0.49)    2387       3371 ( nan)    3371
+
+shp-23-08 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 23.3, range 3.0–47.2
+  queue: entered on 1.1% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.98, 0.6, 0.67, 0.53, 0.42, 0.53] at the timepoints
+  lights: P(red) median 0.14, mean wait | red median 9 s, delay per pass median 1.0 s
+  stops: P(stop) median 0.34, mean dwell | stop median 17 s, delay per pass median 5.2 s
+shp-23-08: held-out forecasts (9 s); constant-speed baseline 12.9 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    256         41 (0.81)      34        122 (0.75)     101          0 ( nan)       0
+    60    225        425 (0.64)     311        574 (0.38)     454        687 ( nan)     687
+   120    224        686 (0.69)     485        876 (0.34)     702       1096 ( nan)    1096
+   180    218        883 (0.56)     643       1119 (0.32)     893       1398 ( nan)    1398
+   240    212        997 (0.56)     743       1237 (0.35)     999       1678 ( nan)    1678
+   300    211       1172 (0.52)     868       1436 (0.31)    1142       1815 ( nan)    1815
+   360    206       1216 (0.50)     891       1469 (0.34)    1183       1856 ( nan)    1856
+   420    210       1266 (0.54)     927       1497 (0.40)    1193       1971 ( nan)    1971
+   480    204       1333 (0.54)     949       1536 (0.39)    1225       1936 ( nan)    1936
+   540    197       1345 (0.52)     966       1508 (0.41)    1204       1845 ( nan)    1845
+   600    203       1425 (0.53)    1012       1553 (0.42)    1238       1819 ( nan)    1819
+   660    193       1418 (0.56)    1015       1559 (0.48)    1256       1715 ( nan)    1715
+   720    190       1408 (0.57)    1003       1538 (0.53)    1241       1591 ( nan)    1591
+   780    194       1425 (0.61)    1024       1567 (0.54)    1269       1520 ( nan)    1520
+   840    191       1368 (0.63)     985       1532 (0.54)    1249       1483 ( nan)    1483
+   900    194       1338 (0.61)     976       1544 (0.56)    1247       1569 ( nan)    1569
+
+shp-23-06 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 22.2, range 0.0–47.2
+  queue: entered on 1.2% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.97, 0.6, 0.67, 0.53, 0.42, 0.53] at the timepoints
+  lights: P(red) median 0.16, mean wait | red median 9 s, delay per pass median 1.0 s
+  stops: P(stop) median 0.37, mean dwell | stop median 17 s, delay per pass median 4.6 s
+shp-23-06: held-out forecasts (113 s); constant-speed baseline 10.6 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   3693         14 (0.88)      14         46 (0.86)      40          0 ( nan)       0
+    60   3207        302 (0.77)     218        408 (0.56)     310        542 ( nan)     542
+   120   3187        459 (0.77)     335        570 (0.58)     435        829 ( nan)     829
+   180   3106        569 (0.77)     413        684 (0.58)     519       1049 ( nan)    1049
+   240   3038        625 (0.77)     463        766 (0.58)     582       1261 ( nan)    1261
+   300   2987        679 (0.75)     508        847 (0.58)     644       1456 ( nan)    1456
+   360   2901        728 (0.74)     542        898 (0.57)     685       1583 ( nan)    1583
+   420   2831        759 (0.74)     563        937 (0.58)     712       1686 ( nan)    1686
+   480   2780        793 (0.73)     586        974 (0.57)     745       1817 ( nan)    1817
+   540   2702        810 (0.72)     597        994 (0.58)     756       1865 ( nan)    1865
+   600   2673        829 (0.71)     606       1018 (0.59)     779       1984 ( nan)    1984
+   660   2594        856 (0.69)     622       1051 (0.59)     803       2082 ( nan)    2082
+   720   2560        846 (0.68)     615       1046 (0.60)     798       2120 ( nan)    2120
+   780   2479        822 (0.67)     602       1043 (0.61)     792       2113 ( nan)    2113
+   840   2396        795 (0.64)     587       1013 (0.61)     774       2104 ( nan)    2104
+   900   2372        782 (0.62)     577       1008 (0.61)     764       2079 ( nan)    2079
+
+shp-23-60 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 26.0, range 1.9–49.3
+  queue: entered on 2.0% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.8, 0.8, 0.47, 0.8, 0.8] at the timepoints
+  lights: P(red) median 0.17, mean wait | red median 11 s, delay per pass median 1.6 s
+  stops: P(stop) median 0.50, mean dwell | stop median 15 s, delay per pass median 7.5 s
+shp-23-60: held-out forecasts (4 s); constant-speed baseline 10.7 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    123         11 (0.92)      12         10 (0.93)      10          0 ( nan)       0
+    60    105        373 (0.80)     257        411 (0.68)     287        483 ( nan)     483
+   120    100        606 (0.81)     423        516 (0.66)     369        693 ( nan)     693
+   180    100        892 (0.77)     594        746 (0.59)     520        872 ( nan)     872
+   240     99       1136 (0.74)     740        890 (0.61)     642       1030 ( nan)    1030
+   300     90       1356 (0.66)     927       1061 (0.60)     763       1220 ( nan)    1220
+   360     87       1622 (0.61)    1118       1354 (0.55)     948       1456 ( nan)    1456
+   420     84       1935 (0.54)    1322       1573 (0.45)    1120       1684 ( nan)    1684
+   480     85       2328 (0.45)    1601       1814 (0.39)    1312       1735 ( nan)    1735
+   540     77       2563 (0.51)    1800       1999 (0.38)    1472       1901 ( nan)    1901
+   600     72       2770 (0.51)    1944       2263 (0.31)    1675       2030 ( nan)    2030
+   660     74       2888 (0.51)    2092       2463 (0.31)    1860       2122 ( nan)    2122
+   720     68       3065 (0.51)    2218       2605 (0.32)    1965       2201 ( nan)    2201
+   780     64       3317 (0.58)    2376       3068 (0.31)    2336       2365 ( nan)    2365
+   840     59       3329 (0.59)    2438       3249 (0.36)    2525       2573 ( nan)    2573
+   900     59       3538 (0.64)    2542       3649 (0.34)    2851       2776 ( nan)    2776
+
+shp-5-02 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 31.4, range 0.0–48.4
+  queue: entered on 1.6% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.86, 0.86, 0.66, 0.21] at the timepoints
+  lights: P(red) median 0.15, mean wait | red median 9 s, delay per pass median 1.3 s
+  stops: P(stop) median 0.26, mean dwell | stop median 17 s, delay per pass median 4.6 s
+shp-5-02: held-out forecasts (67 s); constant-speed baseline 13.6 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   2196         16 (0.89)      15         87 (0.82)      74          0 ( nan)       0
+    60   1884        437 (0.74)     312        554 (0.51)     423        688 ( nan)     688
+   120   1843        683 (0.76)     482        833 (0.50)     640       1099 ( nan)    1099
+   180   1815        864 (0.78)     610       1033 (0.51)     790       1335 ( nan)    1335
+   240   1753       1023 (0.78)     722       1191 (0.52)     927       1499 ( nan)    1499
+   300   1709       1159 (0.78)     823       1372 (0.52)    1072       1670 ( nan)    1670
+   360   1681       1257 (0.78)     901       1499 (0.53)    1175       1812 ( nan)    1812
+   420   1620       1368 (0.77)     983       1656 (0.52)    1301       1988 ( nan)    1988
+   480   1592       1461 (0.77)    1043       1754 (0.54)    1378       2142 ( nan)    2142
+   540   1532       1530 (0.77)    1091       1860 (0.53)    1461       2258 ( nan)    2258
+   600   1494       1566 (0.77)    1135       1942 (0.53)    1536       2371 ( nan)    2371
+   660   1457       1599 (0.77)    1159       2020 (0.54)    1601       2489 ( nan)    2489
+   720   1391       1620 (0.77)    1169       2049 (0.54)    1616       2552 ( nan)    2552
+   780   1365       1665 (0.76)    1204       2111 (0.55)    1668       2666 ( nan)    2666
+   840   1318       1667 (0.74)    1211       2109 (0.56)    1669       2743 ( nan)    2743
+   900   1282       1673 (0.74)    1222       2138 (0.56)    1690       2810 ( nan)    2810
+
+shp-5-08 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 31.7, range 0.3–50.5
+  queue: entered on 0.7% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.98, 0.66, 0.74, 0.32] at the timepoints
+  lights: P(red) median 0.10, mean wait | red median 9 s, delay per pass median 0.7 s
+  stops: P(stop) median 0.43, mean dwell | stop median 15 s, delay per pass median 6.3 s
+shp-5-08: held-out forecasts (63 s); constant-speed baseline 14.7 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   2096         14 (0.90)      14         75 (0.86)      62          0 ( nan)       0
+    60   1799        460 (0.80)     324        577 (0.53)     429        692 ( nan)     692
+   120   1781        751 (0.80)     522        855 (0.52)     641       1085 ( nan)    1085
+   180   1725        971 (0.81)     674       1070 (0.51)     811       1394 ( nan)    1394
+   240   1705       1155 (0.80)     807       1225 (0.54)     938       1592 ( nan)    1592
+   300   1648       1323 (0.79)     929       1435 (0.52)    1097       1852 ( nan)    1852
+   360   1605       1488 (0.80)    1036       1575 (0.53)    1210       2051 ( nan)    2051
+   420   1565       1636 (0.79)    1144       1734 (0.53)    1333       2232 ( nan)    2232
+   480   1531       1793 (0.78)    1249       1877 (0.53)    1448       2379 ( nan)    2379
+   540   1508       1964 (0.78)    1365       2000 (0.55)    1537       2504 ( nan)    2504
+   600   1466       2123 (0.78)    1464       2101 (0.55)    1621       2648 ( nan)    2648
+   660   1446       2247 (0.77)    1546       2221 (0.56)    1715       2768 ( nan)    2768
+   720   1394       2379 (0.76)    1628       2325 (0.55)    1798       2866 ( nan)    2866
+   780   1355       2466 (0.76)    1689       2410 (0.56)    1863       2912 ( nan)    2912
+   840   1293       2510 (0.77)    1724       2466 (0.56)    1898       2968 ( nan)    2968
+   900   1267       2617 (0.77)    1799       2524 (0.56)    1949       3014 ( nan)    3014
+
+shp-62-01 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 19.3, range 3.1–47.1
+  queue: entered on 1.7% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.46, 0.11, 0.55] at the timepoints
+  lights: P(red) median 0.09, mean wait | red median 5 s, delay per pass median 0.4 s
+  stops: P(stop) median 0.21, mean dwell | stop median 7 s, delay per pass median 1.9 s
+shp-62-01: held-out forecasts (45 s); constant-speed baseline 9.5 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1536         46 (0.95)      32         69 (0.90)      54          0 ( nan)       0
+    60   1272        419 (0.77)     294        453 (0.55)     340        505 ( nan)     505
+   120   1217        552 (0.81)     403        577 (0.57)     436        770 ( nan)     770
+   180   1173        653 (0.82)     473        648 (0.60)     487       1015 ( nan)    1015
+   240   1097        730 (0.84)     514        699 (0.61)     523       1236 ( nan)    1236
+   300   1018        771 (0.85)     562        780 (0.60)     585       1453 ( nan)    1453
+   360    947        881 (0.86)     614        836 (0.59)     626       1671 ( nan)    1671
+   420    883        911 (0.86)     652        883 (0.59)     666       1882 ( nan)    1882
+   480    803        912 (0.86)     646        929 (0.60)     687       1997 ( nan)    1997
+   540    748        935 (0.84)     656        947 (0.61)     695       2059 ( nan)    2059
+   600    690        889 (0.84)     643        941 (0.61)     697       2110 ( nan)    2110
+   660    610        871 (0.85)     621        907 (0.64)     672       2068 ( nan)    2068
+   720    545        846 (0.84)     605        908 (0.66)     665       1999 ( nan)    1999
+   780    479        806 (0.84)     577        879 (0.66)     639       1838 ( nan)    1838
+   840    395        767 (0.89)     549        823 (0.72)     606       1682 ( nan)    1682
+   900    336        762 (0.87)     542        883 (0.70)     640       1548 ( nan)    1548
+
+shp-66-08 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 33.5, range 0.6–48.3
+  queue: entered on 2.0% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.91, 0.89, 0.32, 0.52] at the timepoints
+  lights: P(red) median 0.10, mean wait | red median 4 s, delay per pass median 0.7 s
+  stops: P(stop) median 0.36, mean dwell | stop median 11 s, delay per pass median 4.5 s
+shp-66-08: held-out forecasts (18 s); constant-speed baseline 17.1 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    556         10 (0.89)      11        110 (0.79)      97          0 ( nan)       0
+    60    496        523 (0.72)     368        703 (0.39)     548        721 ( nan)     721
+   120    483        883 (0.69)     640       1077 (0.40)     847       1106 ( nan)    1106
+   180    485       1119 (0.72)     823       1349 (0.39)    1071       1357 ( nan)    1357
+   240    474       1391 (0.68)    1014       1594 (0.41)    1276       1560 ( nan)    1560
+   300    462       1526 (0.70)    1123       1792 (0.42)    1425       1566 ( nan)    1566
+   360    459       1727 (0.68)    1246       1991 (0.45)    1598       1607 ( nan)    1607
+   420    459       1913 (0.66)    1381       2208 (0.46)    1787       1640 ( nan)    1640
+   480    438       2048 (0.66)    1460       2379 (0.45)    1934       1673 ( nan)    1673
+   540    440       2107 (0.66)    1512       2527 (0.45)    2067       1736 ( nan)    1736
+   600    424       2249 (0.68)    1611       2767 (0.42)    2274       1809 ( nan)    1809
+   660    422       2258 (0.71)    1577       2806 (0.46)    2283       1769 ( nan)    1769
+   720    411       2281 (0.71)    1598       2913 (0.50)    2370       1735 ( nan)    1735
+   780    404       2259 (0.75)    1590       2942 (0.50)    2413       1725 ( nan)    1725
+   840    403       2201 (0.76)    1548       2909 (0.54)    2390       1648 ( nan)    1648
+   900    383       1987 (0.80)    1391       2802 (0.57)    2265       1519 ( nan)    1519
+
+shp-66-58 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 35.3, range 2.5–50.5
+  queue: entered on 1.5% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.46, 0.34, 0.86, 0.32] at the timepoints
+  lights: P(red) median 0.07, mean wait | red median 3 s, delay per pass median 0.3 s
+  stops: P(stop) median 0.24, mean dwell | stop median 12 s, delay per pass median 2.5 s
+shp-66-58: held-out forecasts (20 s); constant-speed baseline 17.4 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    659         11 (0.92)      13         85 (0.83)      74          0 ( nan)       0
+    60    581        578 (0.73)     392        670 (0.40)     503        770 ( nan)     770
+   120    570        878 (0.78)     610        927 (0.47)     724       1123 ( nan)    1123
+   180    560       1087 (0.81)     757       1111 (0.48)     840       1351 ( nan)    1351
+   240    548       1242 (0.82)     887       1260 (0.49)     958       1618 ( nan)    1618
+   300    547       1387 (0.82)     973       1333 (0.51)    1018       1824 ( nan)    1824
+   360    531       1474 (0.82)    1034       1421 (0.54)    1093       1979 ( nan)    1979
+   420    527       1480 (0.87)    1027       1460 (0.54)    1129       2014 ( nan)    2014
+   480    509       1494 (0.86)    1045       1551 (0.55)    1177       2057 ( nan)    2057
+   540    496       1359 (0.87)     976       1558 (0.55)    1178       1999 ( nan)    1999
+   600    487       1269 (0.89)     921       1510 (0.60)    1131       1881 ( nan)    1881
+   660    473       1229 (0.89)     920       1486 (0.63)    1108       1808 ( nan)    1808
+   720    459       1179 (0.92)     879       1471 (0.66)    1105       1753 ( nan)    1753
+   780    442       1075 (0.93)     825       1433 (0.65)    1074       1680 ( nan)    1680
+   840    446       1025 (0.94)     784       1416 (0.67)    1050       1560 ( nan)    1560
+   900    425        978 (0.95)     744       1352 (0.70)     996       1434 ( nan)    1434
+
+shp-33-51 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 21.5, range 3.7–49.8
+  queue: entered on 0.6% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.92, 0.35, 0.21] at the timepoints
+  lights: P(red) median 0.25, mean wait | red median 14 s, delay per pass median 3.9 s
+  stops: P(stop) median 0.41, mean dwell | stop median 6 s, delay per pass median 1.8 s
+shp-33-51: held-out forecasts (37 s); constant-speed baseline 11.7 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1160         17 (0.92)      17         27 (0.84)      26          0 ( nan)       0
+    60   1021        271 (0.77)     197        423 (0.48)     317        598 ( nan)     598
+   120   1007        438 (0.79)     315        709 (0.46)     552       1017 ( nan)    1017
+   180    982        564 (0.80)     409        961 (0.47)     759       1362 ( nan)    1362
+   240    965        700 (0.82)     506       1169 (0.50)     934       1656 ( nan)    1656
+   300    944        785 (0.84)     574       1310 (0.52)    1068       1881 ( nan)    1881
+   360    932        874 (0.84)     634       1424 (0.53)    1175       2012 ( nan)    2012
+   420    929        890 (0.87)     662       1467 (0.55)    1205       2083 ( nan)    2083
+   480    921        926 (0.88)     686       1488 (0.58)    1217       2090 ( nan)    2090
+   540    898        930 (0.90)     694       1499 (0.61)    1217       2003 ( nan)    2003
+   600    902        920 (0.92)     676       1475 (0.62)    1189       1883 ( nan)    1883
+   660    885        863 (0.94)     620       1391 (0.66)    1118       1684 ( nan)    1684
+   720    876        762 (0.96)     536       1270 (0.69)    1027       1447 ( nan)    1447
+   780    870        637 (0.97)     450       1159 (0.71)     920       1172 ( nan)    1172
+   840    864        495 (0.99)     363        983 (0.76)     767        959 ( nan)     959
+   900    854        353 (0.99)     273        771 (0.82)     601        704 ( nan)     704
+
+shp-68-51 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 33.3, range 5.3–49.3
+  queue: entered on 1.0% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.97, 0.36] at the timepoints
+  lights: P(red) median 0.16, mean wait | red median 9 s, delay per pass median 1.4 s
+  stops: P(stop) median 0.30, mean dwell | stop median 9 s, delay per pass median 2.2 s
+shp-68-51: held-out forecasts (35 s); constant-speed baseline 23.5 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1084         12 (0.92)      12         80 (0.84)      66          0 ( nan)       0
+    60    927        522 (0.78)     362        754 (0.38)     575        826 ( nan)     826
+   120    930        828 (0.82)     581       1151 (0.40)     900       1197 ( nan)    1197
+   180    900       1048 (0.83)     738       1430 (0.43)    1137       1406 ( nan)    1406
+   240    877       1172 (0.84)     836       1673 (0.43)    1330       1485 ( nan)    1485
+   300    873       1232 (0.87)     868       1775 (0.47)    1419       1532 ( nan)    1532
+   360    846       1221 (0.87)     869       1835 (0.50)    1468       1536 ( nan)    1536
+   420    845       1245 (0.89)     884       1881 (0.54)    1518       1538 ( nan)    1538
+   480    823       1222 (0.90)     857       1863 (0.58)    1517       1491 ( nan)    1491
+   540    802       1169 (0.92)     813       1789 (0.64)    1439       1465 ( nan)    1465
+   600    792       1095 (0.94)     752       1714 (0.66)    1384       1352 ( nan)    1352
+   660    783        936 (0.96)     643       1581 (0.70)    1245       1191 ( nan)    1191
+   720    759        762 (0.95)     545       1362 (0.76)    1045        993 ( nan)     993
+   780    753        609 (0.97)     448       1062 (0.79)     793        803 ( nan)     803
+   840    744        473 (0.96)     341        732 (0.87)     525        633 ( nan)     633
+   900    734        310 (0.97)     229        425 (0.92)     301        383 ( nan)     383
+
+shp-6-11 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 22.9, range 0.0–47.1
+  queue: entered on 1.4% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.87, 0.34, 0.32] at the timepoints
+  lights: P(red) median 0.09, mean wait | red median 5 s, delay per pass median 0.4 s
+  stops: P(stop) median 0.44, mean dwell | stop median 13 s, delay per pass median 5.6 s
+shp-6-11: held-out forecasts (43 s); constant-speed baseline 13.1 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1411         24 (0.94)      21        117 (0.88)     101          0 ( nan)       0
+    60   1160        421 (0.78)     297        537 (0.58)     417        586 ( nan)     586
+   120   1093        628 (0.80)     445        796 (0.53)     617        963 ( nan)     963
+   180   1038        742 (0.82)     537        954 (0.57)     740       1217 ( nan)    1217
+   240    959        890 (0.80)     645       1113 (0.54)     860       1446 ( nan)    1446
+   300    891        961 (0.81)     704       1241 (0.55)     962       1619 ( nan)    1619
+   360    825        988 (0.83)     725       1316 (0.52)    1020       1750 ( nan)    1750
+   420    766       1062 (0.81)     765       1439 (0.48)    1105       1882 ( nan)    1882
+   480    724       1056 (0.82)     767       1510 (0.47)    1153       2002 ( nan)    2002
+   540    677       1092 (0.82)     789       1586 (0.44)    1210       2086 ( nan)    2086
+   600    611       1070 (0.83)     761       1573 (0.45)    1202       2021 ( nan)    2021
+   660    554       1051 (0.82)     752       1576 (0.47)    1175       1898 ( nan)    1898
+   720    493       1030 (0.80)     742       1560 (0.46)    1156       1839 ( nan)    1839
+   780    432        995 (0.80)     713       1428 (0.49)    1060       1726 ( nan)    1726
+   840    382       1022 (0.81)     715       1350 (0.51)    1022       1662 ( nan)    1662
+   900    333       1012 (0.80)     695       1272 (0.53)     944       1526 ( nan)    1526
+
+shp-6-64 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 25.9, range 4.3–47.4
+  queue: entered on 0.9% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.98, 0.31, 0.45] at the timepoints
+  lights: P(red) median 0.31, mean wait | red median 7 s, delay per pass median 3.3 s
+  stops: P(stop) median 0.64, mean dwell | stop median 13 s, delay per pass median 8.6 s
+shp-6-64: held-out forecasts (45 s); constant-speed baseline 13.0 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1515         13 (0.93)      13         60 (0.90)      51          0 ( nan)       0
+    60   1304        358 (0.79)     253        466 (0.58)     351        621 ( nan)     621
+   120   1260        557 (0.81)     396        692 (0.57)     519        991 ( nan)     991
+   180   1241        720 (0.84)     515        880 (0.59)     667       1304 ( nan)    1304
+   240   1229        864 (0.83)     616       1047 (0.57)     796       1547 ( nan)    1547
+   300   1202        978 (0.82)     705       1198 (0.57)     916       1791 ( nan)    1791
+   360   1184       1119 (0.83)     794       1377 (0.57)    1057       2018 ( nan)    2018
+   420   1154       1227 (0.83)     881       1516 (0.57)    1167       2191 ( nan)    2191
+   480   1129       1308 (0.84)     959       1624 (0.57)    1249       2279 ( nan)    2279
+   540   1101       1368 (0.84)    1011       1708 (0.57)    1317       2365 ( nan)    2365
+   600   1081       1441 (0.85)    1057       1696 (0.61)    1316       2315 ( nan)    2315
+   660   1050       1455 (0.86)    1076       1716 (0.64)    1330       2254 ( nan)    2254
+   720   1028       1504 (0.86)    1120       1703 (0.67)    1324       2128 ( nan)    2128
+   780    995       1492 (0.86)    1118       1691 (0.69)    1304       1976 ( nan)    1976
+   840    977       1488 (0.87)    1102       1625 (0.71)    1244       1822 ( nan)    1822
+   900    944       1453 (0.88)    1084       1528 (0.74)    1185       1699 ( nan)    1699
+
+shp-68-03 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 30.4, range 5.3–48.7
+  queue: entered on 0.7% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.37, 0.4] at the timepoints
+  lights: P(red) median 0.49, mean wait | red median 4 s, delay per pass median 3.4 s
+  stops: P(stop) median 0.34, mean dwell | stop median 5 s, delay per pass median 2.9 s
+shp-68-03: held-out forecasts (32 s); constant-speed baseline 25.9 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    968         15 (0.96)      14         94 (0.86)      80          0 ( nan)       0
+    60    843        465 (0.78)     332        774 (0.41)     598        617 ( nan)     617
+   120    843        712 (0.81)     524       1255 (0.35)     987        828 ( nan)     828
+   180    837        824 (0.85)     613       1598 (0.34)    1287        864 ( nan)     864
+   240    824        945 (0.85)     700       1904 (0.37)    1555        964 ( nan)     964
+   300    823       1040 (0.86)     745       2152 (0.41)    1775       1004 ( nan)    1004
+   360    797        993 (0.87)     722       2287 (0.45)    1889        925 ( nan)     925
+   420    789       1031 (0.87)     749       2318 (0.50)    1939        941 ( nan)     941
+   480    797       1028 (0.89)     744       2384 (0.54)    2005        913 ( nan)     913
+   540    791        941 (0.91)     680       2347 (0.56)    1969        808 ( nan)     808
+   600    776        738 (0.93)     549       2186 (0.62)    1823        593 ( nan)     593
+   660    766        634 (0.94)     488       1888 (0.70)    1561        539 ( nan)     539
+   720    760        423 (0.96)     345       1572 (0.75)    1298        354 ( nan)     354
+   780    760        265 (0.97)     239       1199 (0.79)     964        244 ( nan)     244
+   840    749        134 (0.98)     134        778 (0.84)     604        133 ( nan)     133
+   900    745         80 (0.98)      78        446 (0.92)     326         80 ( nan)      80
+
+shp-33-01 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 19.7, range 0.0–39.7
+  queue: entered on 1.4% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.96, 0.73, 0.27] at the timepoints
+  lights: P(red) median 0.14, mean wait | red median 11 s, delay per pass median 2.6 s
+  stops: P(stop) median 0.30, mean dwell | stop median 8 s, delay per pass median 2.9 s
+shp-33-01: held-out forecasts (33 s); constant-speed baseline 14.7 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1099         14 (0.92)      14         22 (0.90)      20          0 ( nan)       0
+    60    956        300 (0.71)     219        395 (0.47)     299        530 ( nan)     530
+   120    941        460 (0.68)     340        672 (0.45)     515        876 ( nan)     876
+   180    929        560 (0.64)     412        862 (0.46)     673       1171 ( nan)    1171
+   240    907        606 (0.61)     444        975 (0.50)     768       1377 ( nan)    1377
+   300    881        627 (0.58)     463       1025 (0.53)     818       1510 ( nan)    1510
+   360    880        591 (0.56)     444       1014 (0.57)     810       1550 ( nan)    1550
+   420    862        556 (0.53)     420        989 (0.60)     790       1409 ( nan)    1409
+   480    853        509 (0.49)     389        933 (0.65)     737       1259 ( nan)    1259
+   540    845        465 (0.46)     360        859 (0.67)     679       1067 ( nan)    1067
+   600    826        429 (0.42)     333        779 (0.69)     613        868 ( nan)     868
+   660    829        394 (0.38)     306        734 (0.71)     577        703 ( nan)     703
+   720    818        350 (0.35)     273        685 (0.73)     534        547 ( nan)     547
+   780    786        293 (0.28)     232        606 (0.75)     475        432 ( nan)     432
+   840    785        244 (0.24)     195        524 (0.78)     408        334 ( nan)     334
+   900    776        193 (0.19)     154        468 (0.80)     356        244 ( nan)     244
+
+shp-65-51 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 28.2, range 2.1–49.8
+  queue: entered on 1.2% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.92, 0.8, 0.83, 0.34] at the timepoints
+  lights: P(red) median 0.39, mean wait | red median 14 s, delay per pass median 5.9 s
+  stops: P(stop) median 0.35, mean dwell | stop median 9 s, delay per pass median 4.2 s
+shp-65-51: held-out forecasts (14 s); constant-speed baseline 12.8 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    425         11 (0.92)      12         40 (0.89)      35          0 ( nan)       0
+    60    368        453 (0.82)     311        485 (0.59)     364        612 ( nan)     612
+   120    360        674 (0.86)     467        702 (0.62)     520        906 ( nan)     906
+   180    343        869 (0.87)     606        885 (0.62)     663       1173 ( nan)    1173
+   240    341        972 (0.88)     698       1006 (0.63)     763       1403 ( nan)    1403
+   300    331       1125 (0.88)     794       1108 (0.65)     836       1578 ( nan)    1578
+   360    331       1264 (0.88)     901       1275 (0.63)     959       1787 ( nan)    1787
+   420    328       1406 (0.85)    1001       1455 (0.62)    1097       1962 ( nan)    1962
+   480    328       1547 (0.84)    1092       1542 (0.62)    1195       2070 ( nan)    2070
+   540    324       1721 (0.84)    1196       1696 (0.62)    1311       2122 ( nan)    2122
+   600    315       1772 (0.84)    1246       1731 (0.62)    1363       2185 ( nan)    2185
+   660    312       1852 (0.85)    1277       1788 (0.62)    1401       2197 ( nan)    2197
+   720    305       1852 (0.85)    1291       1789 (0.64)    1412       2184 ( nan)    2184
+   780    292       1801 (0.86)    1241       1736 (0.67)    1348       2151 ( nan)    2151
+   840    287       1884 (0.85)    1314       1873 (0.66)    1461       2180 ( nan)    2180
+   900    286       1925 (0.83)    1319       1842 (0.69)    1419       2063 ( nan)    2063
+
+shp-65-03 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 25.5, range 0.1–49.3
+  queue: entered on 1.2% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.91, 0.4, 0.9, 0.11] at the timepoints
+  lights: P(red) median 0.15, mean wait | red median 9 s, delay per pass median 1.0 s
+  stops: P(stop) median 0.50, mean dwell | stop median 13 s, delay per pass median 7.3 s
+shp-65-03: held-out forecasts (59 s); constant-speed baseline 13.9 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   2041         11 (0.93)      12         54 (0.88)      45          0 ( nan)       0
+    60   1806        389 (0.82)     271        491 (0.54)     365        610 ( nan)     610
+   120   1799        582 (0.81)     416        708 (0.55)     533        960 ( nan)     960
+   180   1797        721 (0.80)     514        851 (0.56)     644       1193 ( nan)    1193
+   240   1785        806 (0.80)     584        964 (0.56)     731       1375 ( nan)    1375
+   300   1785        897 (0.79)     641       1058 (0.58)     804       1461 ( nan)    1461
+   360   1760       1003 (0.78)     718       1176 (0.58)     900       1529 ( nan)    1529
+   420   1749       1063 (0.77)     767       1267 (0.57)     976       1584 ( nan)    1584
+   480   1741       1109 (0.75)     800       1326 (0.57)    1026       1599 ( nan)    1599
+   540   1728       1135 (0.77)     824       1391 (0.57)    1072       1594 ( nan)    1594
+   600   1734       1172 (0.77)     849       1430 (0.58)    1104       1585 ( nan)    1585
+   660   1716       1190 (0.76)     860       1456 (0.60)    1124       1566 ( nan)    1566
+   720   1713       1187 (0.77)     856       1464 (0.61)    1130       1554 ( nan)    1554
+   780   1692       1198 (0.75)     857       1473 (0.61)    1138       1514 ( nan)    1514
+   840   1690       1173 (0.76)     841       1464 (0.61)    1132       1486 ( nan)    1486
+   900   1701       1157 (0.75)     825       1440 (0.63)    1116       1459 ( nan)    1459
+
+shp-61-02 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 22.4, range 5.3–49.3
+  queue: entered on 2.0% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.97, 0.72] at the timepoints
+  lights: P(red) median 0.19, mean wait | red median 15 s, delay per pass median 4.1 s
+  stops: P(stop) median 0.35, mean dwell | stop median 17 s, delay per pass median 6.0 s
+shp-61-02: held-out forecasts (34 s); constant-speed baseline 11.8 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1119         21 (0.91)      19         33 (0.88)      30          0 ( nan)       0
+    60    991        358 (0.80)     246        367 (0.63)     276        498 ( nan)     498
+   120   1000        502 (0.83)     357        551 (0.62)     410        748 ( nan)     748
+   180    989        612 (0.83)     430        680 (0.65)     507        938 ( nan)     938
+   240    993        712 (0.83)     493        738 (0.68)     555       1078 ( nan)    1078
+   300   1010        757 (0.84)     531        760 (0.70)     576       1151 ( nan)    1151
+   360    995        762 (0.84)     534        758 (0.72)     572       1090 ( nan)    1090
+   420   1006        750 (0.84)     522        731 (0.72)     558       1012 ( nan)    1012
+   480    996        707 (0.84)     501        713 (0.74)     539        930 ( nan)     930
+   540   1002        644 (0.84)     456        650 (0.76)     495        786 ( nan)     786
+   600    992        576 (0.85)     413        594 (0.78)     456        665 ( nan)     665
+   660    995        551 (0.85)     393        582 (0.79)     447        601 ( nan)     601
+   720    997        507 (0.86)     355        533 (0.80)     404        519 ( nan)     519
+   780    990        445 (0.89)     308        469 (0.82)     348        443 ( nan)     443
+   840    988        370 (0.91)     253        394 (0.85)     284        369 ( nan)     369
+   900    992        311 (0.92)     216        328 (0.89)     233        317 ( nan)     317
+
+shp-61-51 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 22.9, range 1.1–49.8
+  queue: entered on 1.2% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.98, 0.81, 0.8] at the timepoints
+  lights: P(red) median 0.12, mean wait | red median 10 s, delay per pass median 2.1 s
+  stops: P(stop) median 0.25, mean dwell | stop median 13 s, delay per pass median 3.3 s
+shp-61-51: held-out forecasts (36 s); constant-speed baseline 15.0 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1213         12 (0.95)      12         23 (0.94)      20          0 ( nan)       0
+    60   1069        321 (0.81)     229        394 (0.58)     294        642 ( nan)     642
+   120   1026        553 (0.79)     392        662 (0.60)     495       1091 ( nan)    1091
+   180    980        730 (0.78)     518        883 (0.58)     672       1486 ( nan)    1486
+   240    956        883 (0.77)     631       1114 (0.56)     859       1837 ( nan)    1837
+   300    926       1052 (0.75)     763       1348 (0.57)    1058       2123 ( nan)    2123
+   360    876       1213 (0.75)     871       1557 (0.54)    1227       2350 ( nan)    2350
+   420    846       1357 (0.75)     993       1785 (0.54)    1413       2450 ( nan)    2450
+   480    814       1515 (0.74)    1108       1961 (0.53)    1563       2530 ( nan)    2530
+   540    773       1626 (0.73)    1192       2123 (0.54)    1696       2561 ( nan)    2561
+   600    760       1717 (0.75)    1262       2273 (0.54)    1794       2541 ( nan)    2541
+   660    729       1775 (0.74)    1312       2346 (0.56)    1849       2458 ( nan)    2458
+   720    699       1775 (0.75)    1307       2300 (0.60)    1805       2310 ( nan)    2310
+   780    665       1734 (0.76)    1286       2251 (0.62)    1767       2201 ( nan)    2201
+   840    636       1696 (0.77)    1237       2189 (0.64)    1700       2078 ( nan)    2078
+   900    619       1647 (0.77)    1190       2098 (0.68)    1611       1919 ( nan)    1919
+
+shp-104-52 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 33.4, range 3.1–50.6
+  queue: entered on 2.3% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.29, 0.86, 0.73, 0.78, 0.35, 0.09] at the timepoints
+  lights: P(red) median 0.11, mean wait | red median 8 s, delay per pass median 1.0 s
+  stops: P(stop) median 0.39, mean dwell | stop median 28 s, delay per pass median 9.9 s
+shp-104-52: held-out forecasts (52 s); constant-speed baseline 10.0 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1715         10 (0.83)      11        172 (0.68)     146          0 ( nan)       0
+    60   1583        403 (0.67)     279        687 (0.30)     552        765 ( nan)     765
+   120   1537        654 (0.64)     454        957 (0.32)     763       1234 ( nan)    1234
+   180   1505        806 (0.60)     589       1208 (0.31)     969       1671 ( nan)    1671
+   240   1461        934 (0.59)     692       1377 (0.31)    1117       2048 ( nan)    2048
+   300   1439       1067 (0.60)     783       1567 (0.31)    1268       2449 ( nan)    2449
+   360   1401       1177 (0.60)     865       1743 (0.31)    1396       2834 ( nan)    2834
+   420   1370       1300 (0.62)     942       1866 (0.31)    1513       3210 ( nan)    3210
+   480   1349       1386 (0.63)     996       1939 (0.30)    1574       3541 ( nan)    3541
+   540   1319       1462 (0.64)    1055       2028 (0.31)    1635       3867 ( nan)    3867
+   600   1296       1506 (0.64)    1101       2086 (0.32)    1675       4142 ( nan)    4142
+   660   1260       1546 (0.63)    1137       2141 (0.33)    1705       4329 ( nan)    4329
+   720   1228       1642 (0.62)    1192       2203 (0.33)    1747       4507 ( nan)    4507
+   780   1201       1721 (0.62)    1249       2287 (0.34)    1803       4700 ( nan)    4700
+   840   1167       1804 (0.62)    1297       2333 (0.34)    1829       4842 ( nan)    4842
+   900   1141       1826 (0.61)    1317       2320 (0.37)    1817       4957 ( nan)    4957
+
+shp-66-10 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 32.6, range 0.6–48.3
+  queue: entered on 1.9% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.91, 0.89, 0.32, 0.52, 0.6, 0.42] at the timepoints
+  lights: P(red) median 0.10, mean wait | red median 4 s, delay per pass median 0.4 s
+  stops: P(stop) median 0.39, mean dwell | stop median 11 s, delay per pass median 4.7 s
+shp-66-10: held-out forecasts (51 s); constant-speed baseline 14.4 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1678         19 (0.92)      18         79 (0.85)      66          0 ( nan)       0
+    60   1468        507 (0.72)     356        620 (0.45)     474        763 ( nan)     763
+   120   1446        781 (0.77)     564        904 (0.47)     700       1192 ( nan)    1192
+   180   1385        980 (0.77)     709       1109 (0.50)     857       1530 ( nan)    1530
+   240   1375       1119 (0.78)     815       1250 (0.52)     970       1796 ( nan)    1796
+   300   1349       1248 (0.80)     905       1397 (0.50)    1091       2110 ( nan)    2110
+   360   1312       1357 (0.79)     990       1521 (0.49)    1178       2372 ( nan)    2372
+   420   1282       1449 (0.78)    1060       1614 (0.49)    1242       2588 ( nan)    2588
+   480   1247       1554 (0.78)    1126       1683 (0.49)    1298       2766 ( nan)    2766
+   540   1226       1669 (0.78)    1197       1780 (0.51)    1358       2921 ( nan)    2921
+   600   1193       1729 (0.77)    1247       1790 (0.53)    1368       3031 ( nan)    3031
+   660   1167       1789 (0.77)    1282       1840 (0.54)    1401       3096 ( nan)    3096
+   720   1126       1882 (0.76)    1334       1913 (0.54)    1465       3174 ( nan)    3174
+   780   1093       1910 (0.77)    1363       1959 (0.55)    1504       3166 ( nan)    3166
+   840   1057       1962 (0.78)    1394       2000 (0.56)    1543       3209 ( nan)    3209
+   900   1036       1982 (0.79)    1407       2060 (0.56)    1590       3183 ( nan)    3183
+
+shp-66-51 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 33.5, range 2.1–50.5
+  queue: entered on 1.5% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.98, 0.46, 0.6, 0.34, 0.86, 0.32] at the timepoints
+  lights: P(red) median 0.08, mean wait | red median 4 s, delay per pass median 0.4 s
+  stops: P(stop) median 0.31, mean dwell | stop median 12 s, delay per pass median 3.9 s
+shp-66-51: held-out forecasts (60 s); constant-speed baseline 13.9 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1860         22 (0.91)      18         62 (0.88)      52          0 ( nan)       0
+    60   1608        523 (0.74)     359        608 (0.46)     453        717 ( nan)     717
+   120   1578        775 (0.77)     550        866 (0.51)     658       1059 ( nan)    1059
+   180   1542       1006 (0.79)     712       1094 (0.49)     835       1372 ( nan)    1372
+   240   1507       1213 (0.78)     857       1273 (0.51)     975       1579 ( nan)    1579
+   300   1485       1391 (0.77)     992       1395 (0.53)    1072       1775 ( nan)    1775
+   360   1450       1558 (0.76)    1104       1507 (0.52)    1155       1939 ( nan)    1939
+   420   1433       1675 (0.75)    1212       1654 (0.53)    1260       2111 ( nan)    2111
+   480   1379       1766 (0.74)    1301       1740 (0.53)    1338       2264 ( nan)    2264
+   540   1359       1868 (0.74)    1374       1790 (0.55)    1378       2301 ( nan)    2301
+   600   1328       2006 (0.75)    1465       1901 (0.54)    1462       2444 ( nan)    2444
+   660   1311       2123 (0.75)    1552       1962 (0.54)    1506       2497 ( nan)    2497
+   720   1278       2186 (0.75)    1602       2037 (0.55)    1556       2574 ( nan)    2574
+   780   1248       2275 (0.74)    1677       2135 (0.54)    1634       2664 ( nan)    2664
+   840   1235       2358 (0.74)    1745       2214 (0.52)    1704       2758 ( nan)    2758
+   900   1212       2446 (0.73)    1812       2271 (0.53)    1756       2805 ( nan)    2805
+
+shp-62-03 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 21.7, range 3.1–47.1
+  queue: entered on 1.7% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.46, 0.55] at the timepoints
+  lights: P(red) median 0.09, mean wait | red median 5 s, delay per pass median 0.4 s
+  stops: P(stop) median 0.22, mean dwell | stop median 9 s, delay per pass median 1.9 s
+shp-62-03: held-out forecasts (18 s); constant-speed baseline 10.1 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    606         40 (0.96)      31         97 (0.90)      84          0 ( nan)       0
+    60    505        344 (0.79)     240        483 (0.50)     369        591 ( nan)     591
+   120    480        545 (0.76)     379        688 (0.47)     537       1037 ( nan)    1037
+   180    458        643 (0.77)     457        831 (0.51)     644       1443 ( nan)    1443
+   240    415        679 (0.72)     480        879 (0.48)     679       1669 ( nan)    1669
+   300    398        718 (0.72)     513        962 (0.43)     740       1902 ( nan)    1902
+   360    363        743 (0.69)     535       1048 (0.39)     793       2134 ( nan)    2134
+   420    332        753 (0.69)     540       1087 (0.40)     830       2273 ( nan)    2273
+   480    306        775 (0.63)     565       1093 (0.38)     859       2348 ( nan)    2348
+   540    277        846 (0.56)     611       1125 (0.31)     886       2315 ( nan)    2315
+   600    248        874 (0.52)     625       1188 (0.34)     918       2288 ( nan)    2288
+   660    218        873 (0.47)     634       1135 (0.36)     896       2192 ( nan)    2192
+   720    188        929 (0.42)     673       1127 (0.35)     896       2134 ( nan)    2134
+   780    153        902 (0.39)     674       1170 (0.32)     924       2036 ( nan)    2036
+   840    126        930 (0.40)     709       1222 (0.30)     977       1957 ( nan)    1957
+   900    106        909 (0.39)     710       1264 (0.32)    1041       1765 ( nan)    1765
+
+shp-67-52 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 35.3, range 3.1–50.3
+  queue: entered on 1.8% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.98, 0.41, 0.64] at the timepoints
+  lights: P(red) median 0.12, mean wait | red median 7 s, delay per pass median 1.3 s
+  stops: P(stop) median 0.32, mean dwell | stop median 12 s, delay per pass median 4.1 s
+shp-67-52: held-out forecasts (13 s); constant-speed baseline 18.2 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    379         14 (0.93)      14        218 (0.82)     181          0 ( nan)       0
+    60    324        543 (0.79)     383        843 (0.42)     657        658 ( nan)     658
+   120    313        796 (0.82)     571       1259 (0.38)    1003        934 ( nan)     934
+   180    296       1020 (0.82)     742       1716 (0.36)    1371       1147 ( nan)    1147
+   240    297       1124 (0.84)     812       2010 (0.39)    1612       1255 ( nan)    1255
+   300    281       1349 (0.84)     943       2389 (0.29)    1920       1381 ( nan)    1381
+   360    262       1416 (0.84)    1032       2791 (0.25)    2260       1434 ( nan)    1434
+   420    256       1622 (0.82)    1130       3132 (0.22)    2551       1511 ( nan)    1511
+   480    248       1690 (0.83)    1185       3323 (0.23)    2702       1525 ( nan)    1525
+   540    242       1788 (0.81)    1270       3507 (0.24)    2860       1547 ( nan)    1547
+   600    226       1821 (0.82)    1280       3679 (0.24)    3006       1434 ( nan)    1434
+   660    221       1853 (0.85)    1297       3712 (0.27)    3055       1431 ( nan)    1431
+   720    212       1981 (0.82)    1370       3841 (0.27)    3155       1469 ( nan)    1469
+   780    204       2111 (0.78)    1465       4005 (0.30)    3344       1572 ( nan)    1572
+   840    190       2191 (0.79)    1500       4119 (0.35)    3466       1552 ( nan)    1552
+   900    176       2337 (0.78)    1572       4361 (0.37)    3692       1563 ( nan)    1563
+
+shp-34-01 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 33.2, range 3.7–44.4
+  queue: entered on 2.4% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.76] at the timepoints
+  lights: P(red) median 0.22, mean wait | red median 13 s, delay per pass median 3.2 s
+  stops: P(stop) median 0.38, mean dwell | stop median 9 s, delay per pass median 3.2 s
+shp-34-01: held-out forecasts (11 s); constant-speed baseline 15.3 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    326         30 (0.90)      24         78 (0.84)      63          0 ( nan)       0
+    60    271        563 (0.76)     384        579 (0.54)     442        595 ( nan)     595
+   120    266        691 (0.85)     493        734 (0.59)     550        693 ( nan)     693
+   180    250        740 (0.86)     515        818 (0.62)     617        705 ( nan)     705
+   240    235        786 (0.87)     560        914 (0.61)     681        801 ( nan)     801
+   300    214        797 (0.89)     561        984 (0.61)     736        803 ( nan)     803
+   360    207        778 (0.91)     541        972 (0.61)     721        754 ( nan)     754
+   420    195        687 (0.91)     483        977 (0.64)     733        705 ( nan)     705
+   480    181        640 (0.92)     431        904 (0.67)     691        647 ( nan)     647
+   540    171        529 (0.89)     362        786 (0.73)     594        539 ( nan)     539
+   600    163        372 (0.89)     262        583 (0.79)     429        383 ( nan)     383
+   660    154        199 (0.94)     133        330 (0.86)     242        180 ( nan)     180
+   720    145         56 (0.97)      44        175 (0.92)     123         42 ( nan)      42
+   780    147         17 (0.99)      14         81 (0.99)      52          2 ( nan)       2
+   840    151          9 (0.98)       7         21 (0.99)      18          3 ( nan)       3
+   900    153          2 (0.99)       3          1 (1.00)       5          1 ( nan)       1
+
+shp-34-51 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 30.9, range 1.1–36.5
+  queue: entered on 1.7% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.97, 0.8] at the timepoints
+  lights: P(red) median 0.19, mean wait | red median 17 s, delay per pass median 2.2 s
+  stops: P(stop) median 0.26, mean dwell | stop median 4 s, delay per pass median 1.5 s
+shp-34-51: held-out forecasts (11 s); constant-speed baseline 13.3 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    358         31 (0.83)      25         77 (0.76)      60          0 ( nan)       0
+    60    306        504 (0.70)     351        604 (0.50)     448        763 ( nan)     763
+   120    299        848 (0.71)     570        967 (0.43)     721       1215 ( nan)    1215
+   180    279       1082 (0.72)     753       1310 (0.40)     991       1589 ( nan)    1589
+   240    256       1293 (0.70)     906       1525 (0.43)    1175       1874 ( nan)    1874
+   300    244       1542 (0.71)    1078       1824 (0.44)    1405       2155 ( nan)    2155
+   360    223       1644 (0.76)    1173       1989 (0.45)    1513       2286 ( nan)    2286
+   420    214       1693 (0.76)    1243       2006 (0.52)    1530       2288 ( nan)    2288
+   480    192       1734 (0.73)    1303       1941 (0.58)    1474       2170 ( nan)    2170
+   540    182       1566 (0.76)    1225       1832 (0.63)    1370       2075 ( nan)    2075
+   600    163       1431 (0.72)    1084       1480 (0.69)    1101       1825 ( nan)    1825
+   660    155       1674 (0.74)    1201       1384 (0.80)    1037       1716 ( nan)    1716
+   720    139       1631 (0.73)    1184       1257 (0.86)     932       1714 ( nan)    1714
+   780    128       1435 (0.80)    1013       1104 (0.85)     792       1522 ( nan)    1522
+   840    115       1111 (0.78)     821        999 (0.83)     686       1231 ( nan)    1231
+   900    106        929 (0.80)     731        835 (0.81)     656        998 ( nan)     998
+
+shp-64-02 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 29.7, range 0.1–48.8
+  queue: entered on 0.5% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.98, 0.92, 0.16] at the timepoints
+  lights: P(red) median 0.21, mean wait | red median 9 s, delay per pass median 2.1 s
+  stops: P(stop) median 0.31, mean dwell | stop median 5 s, delay per pass median 1.9 s
+shp-64-02: held-out forecasts (14 s); constant-speed baseline 14.2 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    442         26 (0.91)      19         53 (0.86)      44          0 ( nan)       0
+    60    391        472 (0.69)     326        655 (0.37)     496        684 ( nan)     684
+   120    377        708 (0.71)     489       1042 (0.37)     802       1040 ( nan)    1040
+   180    379        917 (0.70)     639       1297 (0.38)    1032       1286 ( nan)    1286
+   240    369       1026 (0.69)     736       1495 (0.39)    1204       1436 ( nan)    1436
+   300    364       1043 (0.74)     747       1604 (0.41)    1297       1466 ( nan)    1466
+   360    364       1105 (0.72)     794       1714 (0.41)    1392       1489 ( nan)    1489
+   420    355       1045 (0.74)     753       1785 (0.40)    1440       1420 ( nan)    1420
+   480    355       1008 (0.75)     740       1832 (0.44)    1482       1355 ( nan)    1355
+   540    339        937 (0.74)     690       1767 (0.47)    1437       1215 ( nan)    1215
+   600    339        896 (0.77)     659       1806 (0.50)    1475       1117 ( nan)    1117
+   660    335        847 (0.77)     610       1786 (0.56)    1457       1036 ( nan)    1036
+   720    327        814 (0.77)     580       1781 (0.57)    1466       1061 ( nan)    1061
+   780    318        745 (0.79)     524       1686 (0.63)    1377       1027 ( nan)    1027
+   840    309        643 (0.81)     464       1602 (0.66)    1298        968 ( nan)     968
+   900    312        581 (0.82)     428       1568 (0.67)    1258        963 ( nan)     963
+
+shp-67-03 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 34.4, range 2.7–48.3
+  queue: entered on 2.1% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.95, 0.45, 0.16] at the timepoints
+  lights: P(red) median 0.15, mean wait | red median 7 s, delay per pass median 1.1 s
+  stops: P(stop) median 0.24, mean dwell | stop median 11 s, delay per pass median 2.4 s
+shp-67-03: held-out forecasts (15 s); constant-speed baseline 18.0 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    438         95 (0.87)      90        569 (0.76)     483          0 ( nan)       0
+    60    389        671 (0.75)     493       1262 (0.35)    1037        700 ( nan)     700
+   120    389       1137 (0.66)     844       1856 (0.26)    1553       1083 ( nan)    1083
+   180    378       1552 (0.62)    1174       2422 (0.23)    2050       1417 ( nan)    1417
+   240    368       2001 (0.55)    1524       2953 (0.21)    2536       1765 ( nan)    1765
+   300    362       2453 (0.51)    1827       3425 (0.20)    2930       2094 ( nan)    2094
+   360    355       2887 (0.47)    2225       3906 (0.24)    3420       2459 ( nan)    2459
+   420    351       3265 (0.47)    2489       4293 (0.24)    3780       2744 ( nan)    2744
+   480    338       3633 (0.45)    2840       4748 (0.25)    4196       3068 ( nan)    3068
+   540    337       3897 (0.45)    3044       5065 (0.26)    4494       3296 ( nan)    3296
+   600    332       4196 (0.46)    3297       5392 (0.27)    4787       3490 ( nan)    3490
+   660    327       4558 (0.47)    3549       5705 (0.27)    5076       3684 ( nan)    3684
+   720    311       4701 (0.51)    3726       5879 (0.31)    5252       3804 ( nan)    3804
+   780    310       4907 (0.55)    3896       6120 (0.32)    5443       3892 ( nan)    3892
+   840    302       5112 (0.54)    4077       6320 (0.34)    5648       4033 ( nan)    4033
+   900    295       5142 (0.54)    4145       6374 (0.36)    5708       4211 ( nan)    4211
+
+shp-23-07 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 22.7, range 0.0–47.2
+  queue: entered on 1.2% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.98, 0.6, 0.67, 0.53, 0.42, 0.53] at the timepoints
+  lights: P(red) median 0.14, mean wait | red median 9 s, delay per pass median 1.0 s
+  stops: P(stop) median 0.34, mean dwell | stop median 17 s, delay per pass median 5.2 s
+shp-23-07: held-out forecasts (24 s); constant-speed baseline 12.5 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    778         24 (0.93)      23         34 (0.89)      31          0 ( nan)       0
+    60    686        327 (0.81)     236        452 (0.47)     343        583 ( nan)     583
+   120    677        532 (0.77)     373        690 (0.47)     528        886 ( nan)     886
+   180    652        681 (0.68)     477        891 (0.43)     685       1165 ( nan)    1165
+   240    647        787 (0.66)     556       1052 (0.40)     813       1430 ( nan)    1430
+   300    622        867 (0.62)     626       1198 (0.41)     930       1644 ( nan)    1644
+   360    606        968 (0.60)     702       1314 (0.41)    1033       1824 ( nan)    1824
+   420    585       1058 (0.60)     772       1453 (0.41)    1147       2000 ( nan)    2000
+   480    567       1105 (0.60)     806       1502 (0.44)    1196       2130 ( nan)    2130
+   540    554       1133 (0.61)     827       1569 (0.44)    1246       2249 ( nan)    2249
+   600    547       1192 (0.60)     875       1633 (0.45)    1313       2376 ( nan)    2376
+   660    537       1210 (0.60)     887       1661 (0.47)    1349       2423 ( nan)    2423
+   720    510       1236 (0.59)     911       1748 (0.48)    1426       2506 ( nan)    2506
+   780    488       1224 (0.58)     908       1757 (0.50)    1435       2477 ( nan)    2477
+   840    484       1178 (0.58)     880       1728 (0.49)    1411       2423 ( nan)    2423
+   900    472       1133 (0.58)     851       1698 (0.51)    1365       2381 ( nan)    2381
+
+shp-64-53 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 24.8, range 4.2–38.7
+  queue: entered on 0.6% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.61, 0.47] at the timepoints
+  lights: P(red) median 0.16, mean wait | red median 11 s, delay per pass median 1.4 s
+  stops: P(stop) median 0.33, mean dwell | stop median 5 s, delay per pass median 1.7 s
+shp-64-53: held-out forecasts (11 s); constant-speed baseline 16.7 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    339         11 (0.93)      13         31 (0.92)      31          0 ( nan)       0
+    60    284        467 (0.72)     323        610 (0.44)     462        660 ( nan)     660
+   120    268        761 (0.70)     539       1008 (0.43)     790       1013 ( nan)    1013
+   180    258        916 (0.71)     677       1253 (0.42)    1004       1245 ( nan)    1245
+   240    243        997 (0.72)     732       1495 (0.37)    1188       1366 ( nan)    1366
+   300    232       1141 (0.72)     805       1633 (0.34)    1308       1391 ( nan)    1391
+   360    226       1235 (0.71)     862       1854 (0.35)    1467       1401 ( nan)    1401
+   420    213       1314 (0.65)     945       1940 (0.35)    1565       1371 ( nan)    1371
+   480    201       1442 (0.65)    1048       2071 (0.35)    1690       1338 ( nan)    1338
+   540    185       1629 (0.64)    1161       2305 (0.36)    1886       1357 ( nan)    1357
+   600    173       1642 (0.67)    1187       2345 (0.41)    1940       1475 ( nan)    1475
+   660    159       1762 (0.67)    1267       2599 (0.42)    2156       1443 ( nan)    1443
+   720    143       1669 (0.69)    1201       2609 (0.43)    2170       1332 ( nan)    1332
+   780    133       1593 (0.75)    1133       2644 (0.45)    2206       1327 ( nan)    1327
+   840    122       1473 (0.80)    1031       2512 (0.52)    2058       1217 ( nan)    1217
+   900    109       1319 (0.83)     918       2248 (0.58)    1819       1107 ( nan)    1107
+
+shp-63-51 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 26.1, range 5.3–37.5
+  queue: entered on 1.3% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.93, 0.8, 0.49] at the timepoints
+  lights: P(red) median 0.16, mean wait | red median 14 s, delay per pass median 4.3 s
+  stops: P(stop) median 0.53, mean dwell | stop median 12 s, delay per pass median 5.5 s
+shp-63-51: held-out forecasts (11 s); constant-speed baseline 12.5 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    385         12 (0.92)      13         57 (0.89)      47          0 ( nan)       0
+    60    323        377 (0.83)     266        460 (0.55)     346        582 ( nan)     582
+   120    297        595 (0.81)     417        731 (0.53)     555        989 ( nan)     989
+   180    290        768 (0.83)     550        902 (0.54)     688       1307 ( nan)    1307
+   240    274        972 (0.78)     695       1122 (0.48)     863       1630 ( nan)    1630
+   300    252       1193 (0.77)     834       1352 (0.44)    1034       1882 ( nan)    1882
+   360    232       1362 (0.78)     935       1487 (0.50)    1138       2020 ( nan)    2020
+   420    218       1580 (0.74)    1091       1584 (0.52)    1221       2172 ( nan)    2172
+   480    213       1747 (0.76)    1183       1631 (0.62)    1253       2272 ( nan)    2272
+   540    195       1819 (0.77)    1242       1721 (0.57)    1302       2340 ( nan)    2340
+   600    183       1921 (0.78)    1308       1816 (0.56)    1393       2479 ( nan)    2479
+   660    162       2020 (0.81)    1344       1784 (0.62)    1351       2411 ( nan)    2411
+   720    158       2155 (0.77)    1421       1940 (0.52)    1427       2471 ( nan)    2471
+   780    137       2199 (0.80)    1478       2087 (0.53)    1538       2468 ( nan)    2468
+   840    121       2248 (0.80)    1557       2123 (0.55)    1540       2410 ( nan)    2410
+   900    108       2378 (0.76)    1669       2191 (0.59)    1582       2377 ( nan)    2377
+
+shp-63-05 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 19.6, range 2.5–45.6
+  queue: entered on 1.7% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.94, 0.85, 0.49] at the timepoints
+  lights: P(red) median 0.19, mean wait | red median 9 s, delay per pass median 1.7 s
+  stops: P(stop) median 0.39, mean dwell | stop median 14 s, delay per pass median 4.5 s
+shp-63-05: held-out forecasts (11 s); constant-speed baseline 10.2 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    363         40 (0.89)      23        218 (0.86)     188          0 ( nan)       0
+    60    305        354 (0.83)     242        510 (0.63)     399        492 ( nan)     492
+   120    298        466 (0.85)     342        703 (0.61)     543        753 ( nan)     753
+   180    294        616 (0.88)     435        823 (0.63)     634        957 ( nan)     957
+   240    280        674 (0.89)     484        911 (0.64)     711       1118 ( nan)    1118
+   300    281        724 (0.90)     518        866 (0.63)     663       1239 ( nan)    1239
+   360    269        674 (0.92)     504        774 (0.71)     585       1314 ( nan)    1314
+   420    258        640 (0.93)     490        654 (0.78)     497       1244 ( nan)    1244
+   480    254        626 (0.94)     482        642 (0.79)     475       1310 ( nan)    1310
+   540    247        574 (0.94)     458        589 (0.83)     428       1292 ( nan)    1292
+   600    243        551 (0.95)     432        514 (0.87)     376       1296 ( nan)    1296
+   660    241        563 (0.95)     424        502 (0.86)     369       1214 ( nan)    1214
+   720    233        543 (0.95)     435        526 (0.87)     404       1213 ( nan)    1213
+   780    236        525 (0.96)     427        556 (0.88)     436       1214 ( nan)    1214
+   840    222        473 (0.95)     403        539 (0.88)     417       1139 ( nan)    1139
+   900    214        413 (0.96)     350        473 (0.90)     349       1028 ( nan)    1028
+
+shp-32-07 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 28.1, range 2.3–48.6
+  queue: entered on 1.4% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.32, 0.92, 0.1] at the timepoints
+  lights: P(red) median 0.20, mean wait | red median 19 s, delay per pass median 4.3 s
+  stops: P(stop) median 0.22, mean dwell | stop median 12 s, delay per pass median 2.7 s
+shp-32-07: held-out forecasts (3 s); constant-speed baseline 12.2 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    112         12 (0.92)      12         70 (0.86)      58          0 ( nan)       0
+    60     95        491 (0.69)     332        579 (0.44)     418        705 ( nan)     705
+   120     93        709 (0.78)     481        814 (0.47)     606        985 ( nan)     985
+   180     94        812 (0.76)     571        959 (0.51)     705       1049 ( nan)    1049
+   240     92        791 (0.86)     564        991 (0.58)     708        980 ( nan)     980
+   300     90        841 (0.91)     596       1113 (0.54)     781       1153 ( nan)    1153
+   360     88        965 (0.85)     648       1236 (0.52)     873       1278 ( nan)    1278
+   420     83        900 (0.89)     640       1296 (0.55)     911       1265 ( nan)    1265
+   480     87        848 (0.94)     657       1229 (0.60)     884       1286 ( nan)    1286
+   540     84        890 (0.90)     662       1209 (0.65)     884       1343 ( nan)    1343
+   600     79        933 (0.95)     674       1117 (0.71)     823       1392 ( nan)    1392
+   660     78       1011 (0.94)     692       1158 (0.71)     824       1429 ( nan)    1429
+   720     78       1020 (0.92)     724       1177 (0.71)     839       1494 ( nan)    1494
+   780     78       1007 (0.91)     724       1064 (0.78)     756       1623 ( nan)    1623
+   840     75       1068 (0.96)     723       1079 (0.75)     781       1606 ( nan)    1606
+   900     75       1144 (0.97)     757       1154 (0.69)     834       1613 ( nan)    1613
+
+shp-32-51 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 28.3, range 1.5–49.8
+  queue: entered on 1.4% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.93, 0.25, 0.8, 0.37] at the timepoints
+  lights: P(red) median 0.19, mean wait | red median 10 s, delay per pass median 2.4 s
+  stops: P(stop) median 0.36, mean dwell | stop median 14 s, delay per pass median 4.5 s
+shp-32-51: held-out forecasts (9 s); constant-speed baseline 14.2 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    284         11 (0.96)      12         44 (0.92)      36          0 ( nan)       0
+    60    242        458 (0.80)     322        467 (0.62)     350        597 ( nan)     597
+   120    235        644 (0.86)     458        673 (0.60)     503        919 ( nan)     919
+   180    226        836 (0.86)     594        881 (0.58)     662       1208 ( nan)    1208
+   240    219       1038 (0.84)     722       1073 (0.57)     791       1424 ( nan)    1424
+   300    214       1146 (0.86)     801       1144 (0.57)     845       1556 ( nan)    1556
+   360    204       1267 (0.82)     915       1347 (0.58)     998       1738 ( nan)    1738
+   420    199       1356 (0.77)    1003       1459 (0.56)    1097       1795 ( nan)    1795
+   480    198       1420 (0.77)    1055       1515 (0.54)    1160       1927 ( nan)    1927
+   540    191       1435 (0.78)    1074       1626 (0.54)    1226       2020 ( nan)    2020
+   600    185       1483 (0.79)    1097       1647 (0.56)    1237       2014 ( nan)    2014
+   660    175       1478 (0.80)    1106       1636 (0.57)    1231       2015 ( nan)    2015
+   720    169       1571 (0.78)    1140       1670 (0.57)    1275       2044 ( nan)    2044
+   780    162       1579 (0.79)    1142       1655 (0.57)    1279       2008 ( nan)    2008
+   840    158       1542 (0.78)    1126       1618 (0.59)    1232       1931 ( nan)    1931
+   900    152       1512 (0.76)    1119       1503 (0.66)    1150       1817 ( nan)    1817
+
+shp-46-04 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 38.0, range 3.3–47.7
+  queue: entered on 1.6% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.59] at the timepoints
+  lights: P(red) median 0.21, mean wait | red median 10 s, delay per pass median 3.9 s
+  stops: P(stop) median 0.27, mean dwell | stop median 13 s, delay per pass median 3.2 s
+shp-46-04: held-out forecasts (8 s); constant-speed baseline 25.2 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    225         12 (0.86)      12        128 (0.76)     113          0 ( nan)       0
+    60    202        572 (0.85)     400        739 (0.54)     581        893 ( nan)     893
+   120    199        857 (0.88)     621       1154 (0.49)     897       1445 ( nan)    1445
+   180    189       1083 (0.90)     760       1511 (0.48)    1175       1969 ( nan)    1969
+   240    179       1338 (0.88)     944       1899 (0.44)    1477       2498 ( nan)    2498
+   300    174       1652 (0.83)    1148       2278 (0.41)    1803       2964 ( nan)    2964
+   360    167       1952 (0.80)    1356       2652 (0.47)    2111       3398 ( nan)    3398
+   420    156       2363 (0.81)    1622       2938 (0.46)    2392       3971 ( nan)    3971
+   480    152       2869 (0.74)    1932       3364 (0.45)    2744       4382 ( nan)    4382
+   540    145       3217 (0.74)    2211       3702 (0.48)    3068       4692 ( nan)    4692
+   600    138       3707 (0.72)    2532       3996 (0.44)    3315       5024 ( nan)    5024
+   660    132       4093 (0.72)    2822       4107 (0.50)    3403       5291 ( nan)    5291
+   720    127       4473 (0.69)    3075       4458 (0.51)    3759       5478 ( nan)    5478
+   780    119       4833 (0.69)    3338       4716 (0.54)    3922       5713 ( nan)    5713
+   840    112       4955 (0.70)    3469       4848 (0.57)    4035       5733 ( nan)    5733
+   900    104       5132 (0.70)    3574       4787 (0.58)    3993       5898 ( nan)    5898
+
+shp-46-56 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 41.0, range 5.3–51.1
+  queue: entered on 0.8% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.88, 0.57] at the timepoints
+  lights: P(red) median 0.32, mean wait | red median 11 s, delay per pass median 2.8 s
+  stops: P(stop) median 0.34, mean dwell | stop median 6 s, delay per pass median 3.1 s
+shp-46-56: held-out forecasts (7 s); constant-speed baseline 28.5 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    184         43 (0.90)      43         94 (0.88)      90          0 ( nan)       0
+    60    161        637 (0.87)     448        772 (0.49)     587        925 ( nan)     925
+   120    153        907 (0.90)     680       1067 (0.58)     786       1215 ( nan)    1215
+   180    151       1059 (0.90)     796       1231 (0.60)     919       1359 ( nan)    1359
+   240    140       1131 (0.89)     851       1409 (0.61)    1066       1458 ( nan)    1458
+   300    137       1277 (0.91)     921       1613 (0.60)    1200       1428 ( nan)    1428
+   360    132       1455 (0.90)    1012       1859 (0.54)    1401       1529 ( nan)    1529
+   420    128       1499 (0.90)    1035       2075 (0.51)    1584       1633 ( nan)    1633
+   480    126       1454 (0.94)    1005       2265 (0.51)    1723       1652 ( nan)    1652
+   540    121       1429 (0.93)     998       2386 (0.53)    1844       1610 ( nan)    1610
+   600    119       1390 (0.97)     978       2396 (0.52)    1839       1480 ( nan)    1480
+   660    117       1379 (0.97)     980       2506 (0.56)    1919       1316 ( nan)    1316
+   720    110       1333 (0.96)     970       2430 (0.60)    1905       1302 ( nan)    1302
+   780    103       1259 (0.98)     940       2448 (0.59)    1886       1208 ( nan)    1208
+   840    100       1131 (0.97)     871       2368 (0.59)    1828       1045 ( nan)    1045
+   900     91        812 (1.00)     673       2017 (0.65)    1553        854 ( nan)     854
+
+shp-33-02 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 19.7, range 0.0–39.7
+  queue: entered on 1.6% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.96, 0.73, 0.27] at the timepoints
+  lights: P(red) median 0.14, mean wait | red median 11 s, delay per pass median 2.6 s
+  stops: P(stop) median 0.30, mean dwell | stop median 8 s, delay per pass median 3.2 s
+shp-33-02: held-out forecasts (2 s); constant-speed baseline 15.0 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0     79         12 (0.99)      11         10 (0.92)      10          0 ( nan)       0
+    60     73        306 (0.75)     219        406 (0.52)     306        573 ( nan)     573
+   120     71        505 (0.77)     350        687 (0.51)     529        980 ( nan)     980
+   180     69        709 (0.70)     485        947 (0.49)     741       1336 ( nan)    1336
+   240     67        859 (0.60)     586       1161 (0.42)     903       1566 ( nan)    1566
+   300     63        971 (0.62)     648       1216 (0.43)     959       1631 ( nan)    1631
+   360     59        931 (0.61)     623       1224 (0.61)     968       1595 ( nan)    1595
+   420     61        844 (0.62)     574       1225 (0.57)     984       1522 ( nan)    1522
+   480     59        674 (0.61)     470       1243 (0.51)     985       1420 ( nan)    1420
+   540     57        538 (0.63)     383       1282 (0.46)    1004       1253 ( nan)    1253
+   600     55        410 (0.60)     321       1270 (0.42)     971       1061 ( nan)    1061
+   660     54        389 (0.56)     307       1272 (0.44)     964        957 ( nan)     957
+   720     53        393 (0.53)     292       1222 (0.47)     943        804 ( nan)     804
+   780     51        351 (0.47)     280       1124 (0.53)     853        605 ( nan)     605
+   840     50        332 (0.42)     258        971 (0.62)     722        431 ( nan)     431
+   900     48        307 (0.35)     230        799 (0.71)     579        281 ( nan)     281
+
+shp-66-07 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 33.1, range 0.6–48.3
+  queue: entered on 2.0% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.91, 0.32, 0.52, 0.6, 0.42] at the timepoints
+  lights: P(red) median 0.11, mean wait | red median 4 s, delay per pass median 0.7 s
+  stops: P(stop) median 0.38, mean dwell | stop median 10 s, delay per pass median 4.6 s
+shp-66-07: held-out forecasts (5 s); constant-speed baseline 15.0 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    165         30 (0.89)      29         74 (0.86)      58          0 ( nan)       0
+    60    143        529 (0.82)     381        650 (0.49)     490        733 ( nan)     733
+   120    133        793 (0.87)     549        959 (0.46)     720       1085 ( nan)    1085
+   180    130        955 (0.84)     683       1285 (0.51)     942       1433 ( nan)    1433
+   240    126       1095 (0.87)     782       1447 (0.52)    1055       1516 ( nan)    1516
+   300    121       1349 (0.88)     926       1584 (0.58)    1155       1787 ( nan)    1787
+   360    116       1474 (0.85)    1033       1722 (0.59)    1275       1850 ( nan)    1850
+   420    102       1595 (0.88)    1117       1791 (0.67)    1324       1922 ( nan)    1922
+   480    102       1704 (0.87)    1207       1877 (0.70)    1369       1959 ( nan)    1959
+   540    101       1837 (0.88)    1268       2044 (0.68)    1487       1852 ( nan)    1852
+   600     96       1959 (0.88)    1361       2244 (0.69)    1636       1719 ( nan)    1719
+   660     95       1944 (0.89)    1362       2432 (0.67)    1734       1719 ( nan)    1719
+   720     95       2110 (0.93)    1472       2783 (0.68)    1958       1709 ( nan)    1709
+   780     92       2172 (0.91)    1596       3262 (0.62)    2318       1771 ( nan)    1771
+   840     90       2164 (0.84)    1629       3417 (0.57)    2391       1720 ( nan)    1720
+   900     84       2576 (0.83)    1817       3585 (0.54)    2554       1950 ( nan)    1950
+
+shp-66-09 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 32.6, range 0.6–48.3
+  queue: entered on 1.4% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.91, 0.89, 0.32, 0.52, 0.6, 0.42, 0.4] at the timepoints
+  lights: P(red) median 0.10, mean wait | red median 4 s, delay per pass median 0.4 s
+  stops: P(stop) median 0.41, mean dwell | stop median 11 s, delay per pass median 4.5 s
+shp-66-09: held-out forecasts (6 s); constant-speed baseline 16.2 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    177         17 (0.75)      15         64 (0.73)      57          0 ( nan)       0
+    60    162        608 (0.57)     412        750 (0.41)     584        888 ( nan)     888
+   120    153        815 (0.65)     609       1176 (0.41)     939       1462 ( nan)    1462
+   180    155        938 (0.73)     752       1571 (0.42)    1274       1854 ( nan)    1854
+   240    151       1183 (0.70)     935       2071 (0.38)    1660       2287 ( nan)    2287
+   300    144       1702 (0.74)    1164       2487 (0.40)    2019       2698 ( nan)    2698
+   360    142       2022 (0.74)    1406       2687 (0.39)    2225       3004 ( nan)    3004
+   420    137       2415 (0.74)    1707       2893 (0.47)    2433       3332 ( nan)    3332
+   480    136       2554 (0.75)    1918       2988 (0.48)    2554       3478 ( nan)    3478
+   540    136       2620 (0.78)    2057       2955 (0.51)    2563       3430 ( nan)    3430
+   600    129       2725 (0.78)    2198       2913 (0.54)    2556       3416 ( nan)    3416
+   660    125       2725 (0.78)    2278       2930 (0.57)    2585       3371 ( nan)    3371
+   720    118       2843 (0.76)    2430       3123 (0.57)    2737       3585 ( nan)    3585
+   780    115       3015 (0.77)    2525       3261 (0.56)    2835       3701 ( nan)    3701
+   840    114       2953 (0.77)    2560       3357 (0.55)    2860       3720 ( nan)    3720
+   900    108       3076 (0.77)    2621       3476 (0.56)    2954       3847 ( nan)    3847
+
+shp-66-52 fitted: noise σ 31.5 ft, outliers 0.64%; segment speed (mph) median 33.4, range 2.6–49.8
+  queue: entered on 1.2% of moving steps (median over segments), mean queue 27 s
+  holds: P(hold | early) [0.8, 0.98, 0.46, 0.6, 0.34, 0.86, 0.32] at the timepoints
+  lights: P(red) median 0.08, mean wait | red median 3 s, delay per pass median 0.4 s
+  stops: P(stop) median 0.29, mean dwell | stop median 11 s, delay per pass median 2.9 s
+shp-66-52: held-out forecasts (5 s); constant-speed baseline 13.8 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0    168         66 (0.95)      39        121 (0.90)      92          0 ( nan)       0
+    60    152        631 (0.69)     441        769 (0.38)     579        797 ( nan)     797
+   120    146       1050 (0.68)     740       1105 (0.37)     849       1153 ( nan)    1153
+   180    145       1496 (0.63)    1023       1364 (0.39)    1045       1475 ( nan)    1475
+   240    148       1824 (0.62)    1247       1456 (0.45)    1163       1747 ( nan)    1747
+   300    141       2258 (0.61)    1567       1737 (0.50)    1372       1980 ( nan)    1980
+   360    144       2373 (0.56)    1732       1938 (0.48)    1535       2186 ( nan)    2186
+   420    140       2534 (0.60)    1846       2060 (0.44)    1614       2222 ( nan)    2222
+   480    131       2518 (0.59)    1855       2086 (0.40)    1612       2167 ( nan)    2167
+   540    134       2607 (0.59)    1897       2124 (0.46)    1636       2148 ( nan)    2148
+   600    138       2728 (0.63)    1969       2177 (0.45)    1690       2181 ( nan)    2181
+   660    133       2827 (0.64)    1997       2196 (0.49)    1679       2086 ( nan)    2086
+   720    125       2778 (0.61)    1979       2189 (0.52)    1680       2093 ( nan)    2093
+   780    131       2899 (0.64)    2003       2231 (0.51)    1651       2152 ( nan)    2152
+   840    128       2974 (0.61)    2038       2271 (0.52)    1664       2163 ( nan)    2163
+   900    122       2919 (0.66)    1998       2279 (0.48)    1650       2192 ( nan)    2192
+
+peak GPU memory: 17.9 GB allocated, 18.4 GB reserved
+saved the parameters, network rows and split to notebook/experiments/E017-all-routes-network/runs/net/network_fit.npz

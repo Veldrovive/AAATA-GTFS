@@ -148,6 +148,11 @@ the parameters are indexed by:
   fully shared parameters fail for the express 104 (forecasts ~1,200 ft behind at 10 min):
   route 4's stop waits go into the shared queue. Next to discuss: a per-shape baseline on
   the same split, and per-route offsets on movement and queue entry.
+- E017 (all routes, user's call: "more data could fix the stop attribution"): it largely
+  does. P(stop) on route 4 0.05 → 0.4, 104's bias halves, forecasts improve on all three
+  compared shapes; σ 31.5 ft and likelihood worse; 12.5 h on one GPU, not converged.
+  Fitting all routes needed shape-grouped Adam minibatches and batches bounded by cells ×
+  seconds (`--adam-shapes`, `--max-cell-seconds`).
 
 ## Steps
 

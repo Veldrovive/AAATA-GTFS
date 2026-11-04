@@ -1,8 +1,8 @@
 # E017: Parameters shared through the street network, all routes
 
 - **Date:** 2026-11-03
-- **Status:** running
-- **Commit:** (filled in after the run; from a clean worktree)
+- **Status:** done
+- **Commit:** b44a55e (the retry; clean worktree, log says `code: b44a55e`). First attempt 794a5ef, out of memory.
 - **Data:** as E016: 2026-10-25 19:16 to 2026-11-01 12:17 (local), the database pulled
   2026-11-02 (sha256 607b4aef…; the remote had nothing newer on 11-03); passed as
   `--start 2026-10-25T19:00 --end 2026-11-01T12:20`. All 87 static shapes; 75 with at
@@ -66,4 +66,48 @@ uv run scripts/fit_network.py --routes all --start 2026-10-25T19:00 --end 2026-1
   could leave rarely-driven groups near their starting values.
 
 ## Results
+Retry ran 2026-11-03 23:16 to 2026-11-04 12:40 on GPU 7: Adam 600 steps in 3.1 h (−6.959
+at the end, all training trips), then 17 L-BFGS evaluations in 9.1 h (~32 min each; −6.9465
+at evaluation 10, still rising), forecasts ~1.5 h. **Peak GPU memory 17.9 GB allocated,
+18.4 GB reserved** (cap 18.6 GiB: close; use ≤ 1.2e8 cell-seconds next time). 75 shapes,
+7,240 training trips; 12 shapes left out (< 8 usable trips, mostly detoured).
+
+**Routes 4 and 104 against E016, on the same held-out trips** (same data, seed, split):
+
+| | held-out log-lik E016 → E017 | CRPS 600 s (ft) | 80% coverage 600 s | median bias 600 s (ft) |
+|---|---|---|---|---|
+| `shp-4-55` | −6.812 → −6.947 | 1,210 → **1,143** | 0.80 → 0.79 | −258 → **−83** (first 30 trips) |
+| `shp-4-06` | −6.996 → −7.054 | 1,135 → **1,094** | 0.82 → 0.67 | |
+| `shp-104-52` | −6.343 → −6.538 | 1,387 → **1,101** | 0.59 → 0.64 | −1,203 → **−594** |
+
+At 900 s: `shp-104-52` CRPS 1,747 → 1,317, bias −1,696 → −719; `shp-4-06` coverage 0.57.
+
+**Stop waits moved out of the shared queue.** P(stop) median on route 4: 0.05 / 0.04 →
+**0.38 / 0.46** (dwell | stop 17 s); route 104 0.15 → 0.39 (28 s). P(red) median 0.03 →
+0.12–0.15. Queue entry 2.9–3.6% → 1.8–2.3% of moving steps (27 s). But σ rose 9.7 → **31.5 ft**
+(the one-step likelihood's loss), and route 4's segment speeds still include a few at the
+51 mph cap and one at 0 mph.
+
+**All 75 shapes**: held-out −6.959 per observation (training −6.938). CRPS at 600 s
+weighted by forecasts **954 ft against 1,932 for constant speed**; the model wins on 75 of
+75 shapes; coverage 0.81 overall, but 0.42–0.53 on `shp-33-01`, `shp-67-03`, `shp-23-60`,
+`shp-62-03`, `shp-23-08`.
+
 ## Conclusions
+- **The user's hypothesis holds: more data fixes much of the stop attribution.** With
+  every route sharing stretches, waits only some routes make can't sit in the shared
+  queue: they move to stop and light rows (P(stop) on route 4 0.05 → 0.4), and route 104's
+  forecast bias halves (−1,203 → −594 ft at 10 min; CRPS −21%). My prediction (bias shrinks
+  but stays −500 to −1,000 ft) also held: 104 is still behind, and still overconfident
+  (0.64 coverage), so per-route terms remain worth testing.
+- **Long-horizon forecasts improve on every compared shape (3–21% CRPS at 600 s), but
+  one-step likelihood is worse** (−0.06 to −0.20 per observation) with σ 31.5 ft instead of
+  ~10: the pooled fit spreads observation noise over all routes, and is less converged (17
+  L-BFGS evaluations against E016's 61, for 11× the trips). Likelihood and forecasts rank
+  the fits differently again (hypothesis 8).
+- The pooled model beats constant speed everywhere (954 vs 1,932 ft at 10 min), but some
+  shapes are badly calibrated; those are the ones to look at first (detours, short turns?).
+- Cost: ~12.5 h on one H100 for 75 shapes, not converged. Next fits need warm starts (from
+  this one, `after_adam.pt` / `network_fit.npz`) and longer L-BFGS, or several GPUs.
+- Next to discuss: per-route offsets (104 is still biased), a per-route or per-shape σ, and
+  continuing this fit from its parameters to convergence.

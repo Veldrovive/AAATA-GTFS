@@ -51,7 +51,7 @@ each launch, and a few ran with uncommitted edits to `fit_shape.py` (noted).
 (what we now believe, and what to try next)
 ```
 
-## Current hypotheses (2026-11-03, after E016)
+## Current hypotheses (2026-11-04, after E017)
 
 What we believe now, and the evidence (experiment ids). Revise this section after
 every experiment.
@@ -96,11 +96,12 @@ every experiment.
     an unused queue and top-speed segments, with lights holding the waits (as in E010
     without a queue). Starting values and warm starts matter for every new route, and for
     P002's network.
-14. **Fully shared network parameters don't fit an express** (E016): route 104 shares
-    93% of its path with route 4, inherits its pace (route 4's stop waits sit in the
-    shared queue), and its forecasts fall ~1,200 ft behind at 10 min. Sharing needs
-    per-route terms (P002). For route 4 itself, the shared fit looks like its per-shape
-    ones (a per-shape baseline on the same split is still to run).
+14. **Pooling every route moves stop waits where they belong** (E016, E017): with only
+    routes 4 and 104, route 4's stop waits sat in the shared queue and the express 104
+    inherited them (forecasts ~1,200 ft behind at 10 min). With all routes, waits only some
+    routes make move to their stop rows (P(stop) 0.05 → 0.4), 104's bias halves (−594 ft)
+    and long-horizon forecasts improve on every shape compared; but σ grows to ~30 ft and
+    one-step likelihood falls. 104 is still behind: per-route terms remain to test.
 
 ## Plans
 
@@ -137,4 +138,4 @@ Held-out log-likelihood is per observation (higher is better); CRPS in ft at 60 
 | [E014](experiments/E014-three-weekdays/README.md) | 10-28 | The E009 recipe on three weekdays of route 4 (stop-closure detours kept): same parameters? Better than E009's on the same held-out trips? | Same model: on the same held-out trips, `shp-4-55` −6.758 vs E009's −6.767, CRPS 600 s 1,204 vs 1,170; `shp-4-06` −7.022 vs −7.044, 881 vs 886 | done |
 | [E015](experiments/E015-route-22-all-days/README.md) | 11-02 | The E009 recipe on route 22 (`shp-22-04`), all days pooled, weekend included: does it carry over? | Predicts well: held out −6.839, CRPS 869 ft at 600 s (constant speed 1,969), calibrated. Parameters unphysical: σ 68 ft, queue unused, 6 segments at 51 mph, lights carry waits (another optimum?) | done |
 | [E016](experiments/E016-washtenaw-network/README.md) | 11-03 | First fit with parameters shared through the street network (P002): routes 4 and 104 | Works (13 GB, ~6 h, not converged at 60 L-BFGS). Route 4 like its per-shape fits (held out −6.81 / −7.00, CRPS 600 s 1,210 / 1,135). Express 104 inherits route 4's pace: forecasts −1,200 ft behind at 600 s, coverage 0.59 | done |
-| [E017](experiments/E017-all-routes-network/README.md) | 11-03 | All routes in one network: does more data move stop waits out of the shared queue and fix the express 104? | | running |
+| [E017](experiments/E017-all-routes-network/README.md) | 11-03 | All routes in one network: does more data move stop waits out of the shared queue and fix the express 104? | Yes, mostly: P(stop) on route 4 0.05 → 0.4; 104's bias at 600 s −1,203 → −594 ft, CRPS −21%; route 4 CRPS −4–6%. But σ 9.7 → 31.5 ft, held-out log-lik worse (−0.06 to −0.20). All 75 shapes: CRPS 600 s 954 vs constant speed 1,932. 12.5 h, not converged | done |
