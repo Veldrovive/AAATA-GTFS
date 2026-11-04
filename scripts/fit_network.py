@@ -53,7 +53,7 @@ def main() -> None:
     parser.add_argument("--data-path", type=Path, default=DATA_PATH, help=f"Data directory (default: {DATA_PATH})")
     parser.add_argument("--start", type=parse_time, help="ISO-8601 (local if naive; default: the earliest data)")
     parser.add_argument("--end", type=parse_time, help="ISO-8601 (local if naive; default: the latest data)")
-    parser.add_argument("--routes", default="4,104", help="Comma-separated route ids (default: 4,104, Washtenaw)")
+    parser.add_argument("--routes", default="4,104", help="Comma-separated route ids, or \"all\" (default: 4,104, Washtenaw)")
     parser.add_argument("--static-version", help="Static GTFS version id (default: the latest fetched)")
     parser.add_argument("--min-trips", type=int, default=8,
                         help="Leave out shapes with fewer trajectories than this (default: 8)")
@@ -85,6 +85,9 @@ def main() -> None:
     parser.add_argument("--max-iter", type=int, default=100, help="L-BFGS iterations (default: 100)")
     parser.add_argument("--adam-iters", type=int, default=0, help="Minibatch Adam steps before L-BFGS (default: 0)")
     parser.add_argument("--batch-size", type=int, default=16, help="Trips per Adam minibatch (default: 16)")
+    parser.add_argument("--adam-shapes", type=int,
+                        help="Draw each Adam minibatch from this many shapes (in proportion to their observations), "
+                             "--batch-size / this many trips each: faster with many shapes (default: trips at random)")
     parser.add_argument("--lr", type=float, default=0.05, help="Adam learning rate (default: 0.05)")
     parser.add_argument("--lbfgs-chunk", type=int,
                         help="Trips per forward / backward pass in L-BFGS (~0.6 GB per trip; default: each shape at once)")
@@ -130,7 +133,7 @@ def main() -> None:
     if static_version is None:
         sys.exit("no static GTFS loaded")
     resolver = GeometryResolver(session, static, args.data_path)
-    shapes = static_shapes(static, resolver, static_version, args.routes.split(","))
+    shapes = static_shapes(static, resolver, static_version, None if args.routes == "all" else args.routes.split(","))
     settings = NetworkSettings(args.node_ft, args.match_ft, args.match_angle_deg)
     net = build_network(shapes, load_signals(blob), settings)
     rows, layouts = network_layouts(net, max_group_ft=args.group_ft, cell_ft=args.cell_ft, max_advance=args.max_advance)
@@ -192,9 +195,13 @@ def main() -> None:
     t0 = time.time()
     if args.adam_iters:
         fit_network_adam(params, data, n_iter=args.adam_iters, lr=args.lr, batch_size=args.batch_size,
-                         seed=args.seed if args.fit_seed is None else args.fit_seed)
+                         seed=args.seed if args.fit_seed is None else args.fit_seed, shapes_per_batch=args.adam_shapes)
         print(f"Adam: {args.adam_iters} minibatches of {args.batch_size} trips in {time.time() - t0:.0f} s; "
               f"mean log-lik {network_log_likelihood(data):.4f}", flush=True)
+        if args.out is not None:
+            # A long run can be stopped during L-BFGS; keep what Adam found.
+            args.out.mkdir(parents=True, exist_ok=True)
+            torch.save(params.state_dict(), args.out / "after_adam.pt")
     history = fit_network_lbfgs(params, data, max_iter=args.max_iter, chunk=args.lbfgs_chunk) if args.max_iter else []
     print(f"fit: {len(history)} L-BFGS evaluations, {time.time() - t0:.0f} s in all")
     lls["fitted"] = (network_log_likelihood(data, "train"), network_log_likelihood(data, "test"))

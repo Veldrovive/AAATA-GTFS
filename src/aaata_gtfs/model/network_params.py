@@ -202,24 +202,43 @@ def network_log_likelihood(shapes: Sequence[ShapeData], which: str = "train") ->
 
 def fit_network_adam(
     params: NetworkParameters, shapes: Sequence[ShapeData], n_iter: int = 300, lr: float = 0.05,
-    batch_size: int = 16, seed: int = 0, log_every: int = 10,
+    batch_size: int = 16, seed: int = 0, log_every: int = 10, shapes_per_batch: int | None = None,
 ) -> list[float]:
     """Adam on minibatches drawn from all shapes' training trips (each shape's
-    part of a minibatch runs as one batch on its own model)."""
+    part of a minibatch runs as one batch on its own model).
+
+    With `shapes_per_batch` K, each minibatch is K shapes (drawn with replacement,
+    in proportion to their training observations) with `batch_size // K` trips
+    each, and the loss is the mean over those shapes of their trips' mean
+    log-likelihood per observation: about the same objective, but each step
+    costs K forward passes instead of one per shape the trips happen to come
+    from (with many shapes, nearly `batch_size`)."""
     rng = np.random.default_rng(seed)
     pool = [(i, j) for i, s in enumerate(shapes) for j in range(len(s.train))]
+    weights = np.array([n_scored(s.train) for s in shapes], dtype=float)
+    weights /= weights.sum()
     optimizer = torch.optim.Adam(params.parameters(), lr=lr)
     history = []
+    zero = torch.zeros((), dtype=params.log_sigma.dtype, device=params.log_sigma.device)
     for it in range(n_iter):
-        chosen = [pool[k] for k in rng.choice(len(pool), min(batch_size, len(pool)), replace=False)]
         optimizer.zero_grad()
-        loss = torch.zeros((), dtype=params.log_sigma.dtype, device=params.log_sigma.device)
-        n = 0
-        for i in sorted({i for i, _ in chosen}):
-            trips = [shapes[i].train[j] for k, j in chosen if k == i]
-            loss = loss - shapes[i].model.log_likelihood(shapes[i].view, make_batch(trips)).sum()
-            n += n_scored(trips)
-        loss = loss / max(n, 1)
+        if shapes_per_batch:
+            per_shape = max(batch_size // shapes_per_batch, 1)
+            loss = zero
+            for i in rng.choice(len(shapes), shapes_per_batch, replace=True, p=weights):
+                train = shapes[i].train
+                trips = [train[j] for j in rng.choice(len(train), min(per_shape, len(train)), replace=False)]
+                ll = shapes[i].model.log_likelihood(shapes[i].view, make_batch(trips)).sum()
+                loss = loss - ll / max(n_scored(trips), 1) / shapes_per_batch
+        else:
+            chosen = [pool[k] for k in rng.choice(len(pool), min(batch_size, len(pool)), replace=False)]
+            loss = zero
+            n = 0
+            for i in sorted({i for i, _ in chosen}):
+                trips = [shapes[i].train[j] for k, j in chosen if k == i]
+                loss = loss - shapes[i].model.log_likelihood(shapes[i].view, make_batch(trips)).sum()
+                n += n_scored(trips)
+            loss = loss / max(n, 1)
         loss.backward()
         optimizer.step()
         history.append(-loss.item())

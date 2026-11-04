@@ -184,7 +184,8 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     (rows per group, light node, (stop node, route); σ, outliers, queue exit global),
     `LayoutView` (a shape's rows gathered; a `forward.ParameterSource`, so `ForwardModel`
     runs on it), `set_from_layouts` (start from per-shape starting values),
-    `fit_network_adam` / `fit_network_lbfgs`, `network_log_likelihood`. `evaluate.py`:
+    `fit_network_adam` (`shapes_per_batch`: minibatches of a few shapes, for many shapes) /
+    `fit_network_lbfgs`, `network_log_likelihood`. `evaluate.py`:
     the scoring and summaries `fit_shape.py` and `fit_network.py` share (`code_version`,
     `model_scores`, `constant_speed_scores`, `summarise`, `print_forecast_table`).
     `forward` and `fit` need torch (the `model` extra); the rest only numpy. **`forward.py` must agree with
@@ -218,7 +219,8 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   agency cross-check), `fetch_osm_signals.py` and `fetch_osm_roads.py` (run rarely, by hand; each writes a blob),
   `fit_network.py` (P002: fits `--routes` together with
   parameters shared through the network; same recipe flags, data preparation and split as
-  `fit_shape.py`, so held-out trips match per shape; `--group-ft`; saves `network_fit.npz`),
+  `fit_shape.py`, so held-out trips match per shape; `--routes all`, `--group-ft`, `--adam-shapes`;
+  saves `after_adam.pt` and `network_fit.npz`),
   `plot_network.py` (builds the P002 network for
   `--routes` and maps it; `--node-ft`, `--match-ft`, `--match-angle-deg`, `--grid-nodes`,
   `--serve`), `fit_shape.py` (fits the model to one shape's training trips and scores held-out

@@ -239,3 +239,29 @@ def ModelParams_with(mp, layout):  # noqa: N802
 
     return replace(mp, queue_entry=np.full(layout.n_segments, 0.02), queue_exit=0.1,
                    p_hold=np.full(len(layout.stops), 0.8))
+
+
+def test_network_adam_by_shapes_improves_the_fit() -> None:
+    pytest.importorskip("torch")
+    from aaata_gtfs.model.chain import ReferenceChain, default_params
+    from aaata_gtfs.model.forward import ForwardModel
+    from aaata_gtfs.model.network import network_layouts
+    from aaata_gtfs.model.network_params import (
+        NetworkParameters, ShapeData, fit_network_adam, network_log_likelihood,
+    )
+    from aaata_gtfs.model.simulate import simulate_trips
+
+    net = two_route_network()
+    rows, layouts = network_layouts(net)
+    truth = NetworkParameters(rows, max_advance=3)
+    truth.set_from_layouts([(nl, ModelParams_with(default_params(nl.layout, seed=3), nl.layout), 1.0)
+                            for nl in layouts.values()])
+    params = NetworkParameters(rows, max_advance=3)
+    data = []
+    for k, nl in enumerate(layouts.values()):
+        trips = simulate_trips(ReferenceChain(nl.layout, truth.view(nl).to_params()), 6, np.random.default_rng(k))
+        data.append(ShapeData(nl.layout.key, ForwardModel(nl.layout), params.view(nl), trips, []))
+    before = network_log_likelihood(data)
+    history = fit_network_adam(params, data, n_iter=15, batch_size=4, shapes_per_batch=2, lr=0.1)
+    assert len(history) == 15
+    assert network_log_likelihood(data) > before
