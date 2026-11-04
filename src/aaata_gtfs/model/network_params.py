@@ -200,48 +200,77 @@ def network_log_likelihood(shapes: Sequence[ShapeData], which: str = "train") ->
     return total / max(n, 1)
 
 
+def trip_cost(trip: TripObservations, n_cells: int) -> int:
+    """A trip's forward / backward cost and memory: cells × seconds (its time steps)."""
+    return n_cells * (int(trip.steps[-1]) + 1)
+
+
+def cost_batches(trips: Sequence[TripObservations], n_cells: int, max_cost: float | None = None,
+                 max_trips: int | None = None) -> list[list[TripObservations]]:
+    """Trips in order, cut into batches of at most `max_trips` trips and (when
+    given) at most `max_cost` cells × seconds each (a trip costlier than that
+    is a batch of its own), so long routes get fewer trips per batch."""
+    batches: list[list[TripObservations]] = []
+    cost = 0.0
+    for t in trips:
+        c = trip_cost(t, n_cells)
+        if (not batches or (max_trips is not None and len(batches[-1]) >= max_trips)
+                or (max_cost is not None and cost + c > max_cost)):
+            batches.append([])
+            cost = 0.0
+        batches[-1].append(t)
+        cost += c
+    return batches
+
+
 def fit_network_adam(
     params: NetworkParameters, shapes: Sequence[ShapeData], n_iter: int = 300, lr: float = 0.05,
     batch_size: int = 16, seed: int = 0, log_every: int = 10, shapes_per_batch: int | None = None,
+    max_cost: float | None = None,
 ) -> list[float]:
-    """Adam on minibatches drawn from all shapes' training trips (each shape's
-    part of a minibatch runs as one batch on its own model).
+    """Adam on minibatches drawn from all shapes' training trips.
 
     With `shapes_per_batch` K, each minibatch is K shapes (drawn with replacement,
     in proportion to their training observations) with `batch_size // K` trips
     each, and the loss is the mean over those shapes of their trips' mean
     log-likelihood per observation: about the same objective, but each step
     costs K forward passes instead of one per shape the trips happen to come
-    from (with many shapes, nearly `batch_size`)."""
+    from (with many shapes, nearly `batch_size`). Without it, trips are drawn at
+    random and the loss is their mean log-likelihood per observation.
+
+    Each shape's part runs forward and backward on its own (in `cost_batches` of
+    at most `max_cost` cells × seconds), accumulating the gradient, so memory is
+    one such batch's, not the whole minibatch's."""
     rng = np.random.default_rng(seed)
     pool = [(i, j) for i, s in enumerate(shapes) for j in range(len(s.train))]
     weights = np.array([n_scored(s.train) for s in shapes], dtype=float)
     weights /= weights.sum()
     optimizer = torch.optim.Adam(params.parameters(), lr=lr)
     history = []
-    zero = torch.zeros((), dtype=params.log_sigma.dtype, device=params.log_sigma.device)
     for it in range(n_iter):
         optimizer.zero_grad()
+        # (shape, its trips, the divisor of their summed log-likelihood)
+        parts: list[tuple[int, list[TripObservations], float]] = []
         if shapes_per_batch:
             per_shape = max(batch_size // shapes_per_batch, 1)
-            loss = zero
             for i in rng.choice(len(shapes), shapes_per_batch, replace=True, p=weights):
                 train = shapes[i].train
                 trips = [train[j] for j in rng.choice(len(train), min(per_shape, len(train)), replace=False)]
-                ll = shapes[i].model.log_likelihood(shapes[i].view, make_batch(trips)).sum()
-                loss = loss - ll / max(n_scored(trips), 1) / shapes_per_batch
+                parts.append((int(i), trips, max(n_scored(trips), 1) * shapes_per_batch))
         else:
             chosen = [pool[k] for k in rng.choice(len(pool), min(batch_size, len(pool)), replace=False)]
-            loss = zero
-            n = 0
+            n = max(sum(len(shapes[i].train[j].steps) - 1 for i, j in chosen), 1)
             for i in sorted({i for i, _ in chosen}):
-                trips = [shapes[i].train[j] for k, j in chosen if k == i]
-                loss = loss - shapes[i].model.log_likelihood(shapes[i].view, make_batch(trips)).sum()
-                n += n_scored(trips)
-            loss = loss / max(n, 1)
-        loss.backward()
+                parts.append((i, [shapes[i].train[j] for k, j in chosen if k == i], float(n)))
+        total = 0.0
+        for i, trips, scale in parts:
+            s = shapes[i]
+            for batch in cost_batches(trips, s.model.layout.n_cells, max_cost):
+                loss = -s.model.log_likelihood(s.view, make_batch(batch)).sum() / scale
+                loss.backward()
+                total += loss.item()
         optimizer.step()
-        history.append(-loss.item())
+        history.append(-total)
         if log_every and it % log_every == 0:
             log.info("iter %d: mean log-lik %.4f", it, history[-1])
     return history
@@ -249,14 +278,13 @@ def fit_network_adam(
 
 def fit_network_lbfgs(
     params: NetworkParameters, shapes: Sequence[ShapeData], max_iter: int = 100, lr: float = 1.0,
-    chunk: int | None = None, log_every: int = 10,
+    chunk: int | None = None, log_every: int = 10, max_cost: float | None = None,
 ) -> list[float]:
-    """Full-batch L-BFGS over every shape's training trips, `chunk` trips at a
-    time per forward / backward pass (the gradient is accumulated)."""
-    batches = []
-    for s in shapes:
-        size = chunk or max(len(s.train), 1)
-        batches += [(s, make_batch(s.train[i:i + size])) for i in range(0, len(s.train), size)]
+    """Full-batch L-BFGS over every shape's training trips, at most `chunk` trips
+    and `max_cost` cells × seconds per forward / backward pass (the gradient is
+    accumulated)."""
+    batches = [(s, make_batch(b)) for s in shapes
+               for b in cost_batches(s.train, s.model.layout.n_cells, max_cost, chunk)]
     scale = max(sum(n_scored(s.train) for s in shapes), 1)
     optimizer = torch.optim.LBFGS(params.parameters(), lr=lr, max_iter=max_iter, line_search_fn="strong_wolfe")
     history: list[float] = []

@@ -29,6 +29,15 @@ forward passes instead of one per shape touched), 600 steps; then only 15 L-BFGS
 evaluations (~35 min each, estimated from E016). Adam's parameters are saved before
 L-BFGS (`after_adam.pt`). Estimated ~3 h Adam, ~9 h L-BFGS, ~2 h forecasts.
 
+**First attempt (794a5ef) ran out of memory** after 60 Adam steps (22:42–23:02; minibatch
+log-likelihood −8.19 → −7.04 / −7.15): an Adam step summed four shapes' likelihoods and
+ran one backward pass, holding all four graphs, and route 6's shapes (~2,900 cells, hour-long
+trips) took it past our 20 GB cap (18.6 GiB; the GPU had 55 GB free, so nobody else was
+affected). Log in `runs/failed/`. Fixed for the retry: Adam runs forward / backward per
+shape, accumulating the gradient, and both Adam and L-BFGS cut each shape's trips into
+batches of at most `--max-cell-seconds` cells × seconds (route 6, 8 trips, measured 7.0 GB
+at ~8.6e7: ~80 bytes each). The retry uses `--max-cell-seconds 1.5e8` (~12 GB).
+
 ```bash
 bash notebook/experiments/E017-all-routes-network/run.sh 7
 ```
@@ -39,7 +48,8 @@ which runs
 CUDA_VISIBLE_DEVICES=7 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
 uv run scripts/fit_network.py --routes all --start 2026-10-25T19:00 --end 2026-11-01T12:20 \
   --trim-terminals --queue --soft-holds --start-min-mph 8 \
-  --adam-iters 600 --batch-size 32 --adam-shapes 4 --max-iter 15 --lbfgs-chunk 20 --max-gpu-gb 20 \
+  --adam-iters 600 --batch-size 32 --adam-shapes 4 --max-iter 15 --lbfgs-chunk 20 \
+  --max-cell-seconds 1.5e8 --max-gpu-gb 20 \
   --device cuda:0 --out runs/net
 ```
 

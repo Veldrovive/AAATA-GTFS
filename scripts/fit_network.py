@@ -91,6 +91,10 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=0.05, help="Adam learning rate (default: 0.05)")
     parser.add_argument("--lbfgs-chunk", type=int,
                         help="Trips per forward / backward pass in L-BFGS (~0.6 GB per trip; default: each shape at once)")
+    parser.add_argument("--max-cell-seconds", type=float,
+                        help="At most this many cells × seconds (summed over a batch's trips) per forward / backward "
+                             "pass, in Adam and L-BFGS: bounds GPU memory on long routes (~117 bytes each; "
+                             "1e8 ≈ 12 GB; default: no limit)")
     parser.add_argument("--device", default="cpu", help="torch device, e.g. cuda:0 (default: cpu)")
     parser.add_argument("--threads", type=int, help="torch CPU threads")
     parser.add_argument("--max-gpu-gb", type=float, help="Cap this process's GPU memory, GB (default: no cap)")
@@ -195,14 +199,16 @@ def main() -> None:
     t0 = time.time()
     if args.adam_iters:
         fit_network_adam(params, data, n_iter=args.adam_iters, lr=args.lr, batch_size=args.batch_size,
-                         seed=args.seed if args.fit_seed is None else args.fit_seed, shapes_per_batch=args.adam_shapes)
+                         seed=args.seed if args.fit_seed is None else args.fit_seed, shapes_per_batch=args.adam_shapes,
+                         max_cost=args.max_cell_seconds)
         print(f"Adam: {args.adam_iters} minibatches of {args.batch_size} trips in {time.time() - t0:.0f} s; "
               f"mean log-lik {network_log_likelihood(data):.4f}", flush=True)
         if args.out is not None:
             # A long run can be stopped during L-BFGS; keep what Adam found.
             args.out.mkdir(parents=True, exist_ok=True)
             torch.save(params.state_dict(), args.out / "after_adam.pt")
-    history = fit_network_lbfgs(params, data, max_iter=args.max_iter, chunk=args.lbfgs_chunk) if args.max_iter else []
+    history = (fit_network_lbfgs(params, data, max_iter=args.max_iter, chunk=args.lbfgs_chunk,
+                                 max_cost=args.max_cell_seconds) if args.max_iter else [])
     print(f"fit: {len(history)} L-BFGS evaluations, {time.time() - t0:.0f} s in all")
     lls["fitted"] = (network_log_likelihood(data, "train"), network_log_likelihood(data, "test"))
     shape_lls["fitted"] = per_shape_ll()

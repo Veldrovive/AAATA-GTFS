@@ -265,3 +265,18 @@ def test_network_adam_by_shapes_improves_the_fit() -> None:
     history = fit_network_adam(params, data, n_iter=15, batch_size=4, shapes_per_batch=2, lr=0.1)
     assert len(history) == 15
     assert network_log_likelihood(data) > before
+
+
+def test_cost_batches_bound_cells_times_seconds() -> None:
+    from aaata_gtfs.model.data import TripObservations
+    from aaata_gtfs.model.network_params import cost_batches, trip_cost
+
+    def trip(seconds: int) -> TripObservations:
+        steps = np.arange(0, seconds + 1, 30)
+        return TripObservations(steps, np.zeros(len(steps)), np.zeros(0, dtype=int), 0, "t", "d", "v")
+
+    trips = [trip(s) for s in (600, 600, 3000, 600, 600, 600)]
+    batches = cost_batches(trips, 100, max_cost=1.3e5, max_trips=3)
+    assert [len(b) for b in batches] == [2, 1, 2, 1]  # the long trip alone; at most 2 short ones fit
+    assert all(sum(trip_cost(t, 100) for t in b) <= 1.3e5 or len(b) == 1 for b in batches)
+    assert [len(b) for b in cost_batches(trips, 100, max_trips=4)] == [4, 2]

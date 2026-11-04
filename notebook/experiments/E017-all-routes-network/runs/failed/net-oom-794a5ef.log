@@ -1,0 +1,115 @@
+command: scripts/fit_network.py --routes all --start 2026-10-25T19:00 --end 2026-11-01T12:20 --data-path /scratch4/home/adempst/projects/AAATA-GTFS/data --trim-terminals --queue --soft-holds --start-min-mph 8 --adam-iters 600 --batch-size 32 --adam-shapes 4 --max-iter 15 --lbfgs-chunk 20 --max-gpu-gb 20 --device cuda:0 --out notebook/experiments/E017-all-routes-network/runs/net
+code: 794a5ef; data: 2026-10-25T19:00:00-04:00 to 2026-11-01T12:20:00-05:00
+network (static 18b3288bc4f1, routes all): 58,755 nodes, 59,040 edges; 2337 parameter groups (median 475 ft), 538 lights, 1472 (stop, route) rows
+  static:18b3288bc4f1:shp-4-55: 1816 cells, 93 segments (90 groups), 34 stops, 38 lights; 320 training trips (25279 observations), 107 held out
+  static:18b3288bc4f1:shp-4-06: 1794 cells, 105 segments (104 groups), 33 stops, 37 lights; 269 training trips (19674 observations), 90 held out
+  static:18b3288bc4f1:shp-28-10: 788 cells, 37 segments (37 groups), 17 stops, 15 lights; 164 training trips (5258 observations), 54 held out
+  static:18b3288bc4f1:shp-28-12: 586 cells, 31 segments (30 groups), 15 stops, 11 lights; 152 training trips (3412 observations), 51 held out
+  static:18b3288bc4f1:shp-22-01: 1 trips, left out
+  static:18b3288bc4f1:shp-25-09: 932 cells, 46 segments (45 groups), 15 stops, 17 lights; 141 training trips (5056 observations), 47 held out
+  static:18b3288bc4f1:shp-25-52: 927 cells, 42 segments (42 groups), 16 stops, 17 lights; 142 training trips (5980 observations), 47 held out
+  static:18b3288bc4f1:shp-26-02: 922 cells, 34 segments (33 groups), 16 stops, 13 lights; 143 training trips (4305 observations), 48 held out
+  static:18b3288bc4f1:shp-30-51: 1227 cells, 53 segments (47 groups), 22 stops, 15 lights; 140 training trips (4773 observations), 47 held out
+  static:18b3288bc4f1:shp-26-01: 634 cells, 24 segments (24 groups), 13 stops, 9 lights; 129 training trips (2624 observations), 43 held out
+  static:18b3288bc4f1:shp-27-04: 1211 cells, 48 segments (48 groups), 28 stops, 16 lights; 145 training trips (5931 observations), 48 held out
+  static:18b3288bc4f1:shp-30-05: 1279 cells, 50 segments (49 groups), 23 stops, 20 lights; 136 training trips (5948 observations), 45 held out
+  static:18b3288bc4f1:shp-47-02: 678 cells, 32 segments (32 groups), 16 stops, 7 lights; 145 training trips (3788 observations), 48 held out
+  static:18b3288bc4f1:shp-27-52: 1173 cells, 44 segments (42 groups), 25 stops, 15 lights; 142 training trips (5861 observations), 48 held out
+  static:18b3288bc4f1:shp-3-03: 2585 cells, 100 segments (96 groups), 38 stops, 23 lights; 142 training trips (12256 observations), 47 held out
+  static:18b3288bc4f1:shp-3-53: 0 trips, left out
+  static:18b3288bc4f1:shp-42-03: 972 cells, 32 segments (32 groups), 21 stops, 4 lights; 134 training trips (3836 observations), 44 held out
+  static:18b3288bc4f1:shp-42-52: 1289 cells, 41 segments (39 groups), 26 stops, 6 lights; 137 training trips (5189 observations), 46 held out
+  static:18b3288bc4f1:shp-43-02: 830 cells, 30 segments (29 groups), 11 stops, 10 lights; 139 training trips (2640 observations), 46 held out
+  static:18b3288bc4f1:shp-43-51: 777 cells, 29 segments (29 groups), 14 stops, 9 lights; 140 training trips (2970 observations), 47 held out
+  static:18b3288bc4f1:shp-44-02: 1069 cells, 33 segments (32 groups), 14 stops, 11 lights; 139 training trips (3967 observations), 46 held out
+  static:18b3288bc4f1:shp-45-03: 884 cells, 29 segments (28 groups), 17 stops, 5 lights; 138 training trips (3700 observations), 46 held out
+  static:18b3288bc4f1:shp-45-51: 827 cells, 33 segments (33 groups), 14 stops, 3 lights; 129 training trips (2825 observations), 43 held out
+  static:18b3288bc4f1:shp-47-51: 611 cells, 24 segments (24 groups), 11 stops, 8 lights; 146 training trips (3036 observations), 48 held out
+  static:18b3288bc4f1:shp-6-01: 2848 cells, 104 segments (104 groups), 50 stops, 34 lights; 123 training trips (12323 observations), 41 held out
+  static:18b3288bc4f1:shp-6-51: 2979 cells, 109 segments (105 groups), 52 stops, 34 lights; 136 training trips (14002 observations), 45 held out
+  static:18b3288bc4f1:shp-22-04: 1666 cells, 54 segments (54 groups), 33 stops, 13 lights; 127 training trips (7203 observations), 42 held out
+  static:18b3288bc4f1:shp-31-04: 731 cells, 35 segments (34 groups), 16 stops, 11 lights; 134 training trips (3359 observations), 45 held out
+  static:18b3288bc4f1:shp-44-52: 830 cells, 25 segments (25 groups), 11 stops, 9 lights; 132 training trips (2889 observations), 44 held out
+  static:18b3288bc4f1:shp-31-51: 759 cells, 34 segments (33 groups), 17 stops, 13 lights; 16 training trips (258 observations), 5 held out
+  static:18b3288bc4f1:shp-32-06: 982 cells, 46 segments (45 groups), 21 stops, 15 lights; 129 training trips (4903 observations), 43 held out
+  static:18b3288bc4f1:shp-46-02: 1312 cells, 39 segments (39 groups), 20 stops, 10 lights; 124 training trips (4011 observations), 42 held out
+  static:18b3288bc4f1:shp-46-51: 1236 cells, 34 segments (33 groups), 15 stops, 7 lights; 127 training trips (4352 observations), 42 held out
+  static:18b3288bc4f1:shp-32-52: 982 cells, 44 segments (44 groups), 18 stops, 18 lights; 124 training trips (4787 observations), 42 held out
+  static:18b3288bc4f1:shp-67-02: 2021 cells, 80 segments (79 groups), 32 stops, 23 lights; 116 training trips (8150 observations), 39 held out
+  static:18b3288bc4f1:shp-67-51: 2002 cells, 77 segments (75 groups), 27 stops, 22 lights; 116 training trips (8355 observations), 39 held out
+  static:18b3288bc4f1:shp-5-01: 2280 cells, 93 segments (91 groups), 47 stops, 31 lights; 146 training trips (12781 observations), 48 held out
+  static:18b3288bc4f1:shp-5-07: 2274 cells, 91 segments (91 groups), 48 stops, 30 lights; 148 training trips (12456 observations), 49 held out
+  static:18b3288bc4f1:shp-62-52: 0 trips, left out
+  static:18b3288bc4f1:shp-23-61: 3 trips, left out
+  static:18b3288bc4f1:shp-23-08: 1597 cells, 66 segments (66 groups), 33 stops, 19 lights; 14 training trips (1052 observations), 4 held out
+  static:18b3288bc4f1:shp-23-06: 1570 cells, 65 segments (64 groups), 32 stops, 20 lights; 163 training trips (11082 observations), 54 held out
+  static:18b3288bc4f1:shp-23-60: 1614 cells, 76 segments (75 groups), 34 stops, 22 lights; 6 training trips (326 observations), 2 held out
+  static:18b3288bc4f1:shp-5-02: 1728 cells, 69 segments (68 groups), 35 stops, 25 lights; 93 training trips (6180 observations), 31 held out
+  static:18b3288bc4f1:shp-5-08: 1802 cells, 88 segments (88 groups), 37 stops, 26 lights; 91 training trips (5961 observations), 30 held out
+  static:18b3288bc4f1:shp-62-01: 780 cells, 38 segments (38 groups), 18 stops, 9 lights; 122 training trips (4495 observations), 40 held out
+  static:18b3288bc4f1:shp-66-08: 1547 cells, 58 segments (58 groups), 25 stops, 16 lights; 33 training trips (1672 observations), 11 held out
+  static:18b3288bc4f1:shp-66-58: 1606 cells, 89 segments (88 groups), 25 stops, 18 lights; 37 training trips (1883 observations), 12 held out
+  static:18b3288bc4f1:shp-33-51: 687 cells, 26 segments (26 groups), 17 stops, 6 lights; 112 training trips (3481 observations), 37 held out
+  static:18b3288bc4f1:shp-68-51: 1137 cells, 29 segments (29 groups), 16 stops, 1 lights; 114 training trips (3004 observations), 38 held out
+  static:18b3288bc4f1:shp-6-11: 942 cells, 41 segments (41 groups), 18 stops, 13 lights; 110 training trips (4155 observations), 37 held out
+  static:18b3288bc4f1:shp-6-64: 985 cells, 42 segments (42 groups), 18 stops, 13 lights; 110 training trips (4622 observations), 36 held out
+  static:18b3288bc4f1:shp-68-03: 1195 cells, 31 segments (31 groups), 18 stops, 3 lights; 112 training trips (2739 observations), 37 held out
+  static:18b3288bc4f1:shp-33-01: 913 cells, 31 segments (31 groups), 21 stops, 6 lights; 98 training trips (3256 observations), 32 held out
+  static:18b3288bc4f1:shp-65-51: 1574 cells, 66 segments (66 groups), 30 stops, 19 lights; 20 training trips (1285 observations), 7 held out
+  static:18b3288bc4f1:shp-65-03: 1541 cells, 64 segments (62 groups), 29 stops, 21 lights; 95 training trips (5685 observations), 32 held out
+  static:18b3288bc4f1:shp-61-02: 717 cells, 37 segments (37 groups), 14 stops, 12 lights; 97 training trips (3262 observations), 32 held out
+  static:18b3288bc4f1:shp-61-51: 1037 cells, 45 segments (44 groups), 15 stops, 11 lights; 90 training trips (3459 observations), 30 held out
+  static:18b3288bc4f1:shp-104-02: 6 trips, left out
+  static:18b3288bc4f1:shp-104-52: 1674 cells, 82 segments (82 groups), 6 stops, 33 lights; 62 training trips (5299 observations), 20 held out
+  static:18b3288bc4f1:shp-66-10: 2051 cells, 78 segments (78 groups), 38 stops, 19 lights; 68 training trips (5215 observations), 22 held out
+  static:18b3288bc4f1:shp-66-51: 2081 cells, 109 segments (108 groups), 38 stops, 20 lights; 69 training trips (5577 observations), 23 held out
+  static:18b3288bc4f1:shp-62-03: 713 cells, 35 segments (35 groups), 17 stops, 9 lights; 56 training trips (1840 observations), 18 held out
+  static:18b3288bc4f1:shp-67-52: 1633 cells, 61 segments (60 groups), 23 stops, 20 lights; 26 training trips (1261 observations), 9 held out
+  static:18b3288bc4f1:shp-23-59: 0 trips, left out
+  static:18b3288bc4f1:shp-34-01: 643 cells, 33 segments (32 groups), 17 stops, 10 lights; 41 training trips (890 observations), 14 held out
+  static:18b3288bc4f1:shp-34-51: 637 cells, 33 segments (32 groups), 17 stops, 11 lights; 35 training trips (886 observations), 12 held out
+  static:18b3288bc4f1:shp-64-02: 1071 cells, 44 segments (44 groups), 28 stops, 9 lights; 37 training trips (1489 observations), 12 held out
+  static:18b3288bc4f1:shp-67-03: 1685 cells, 68 segments (68 groups), 27 stops, 22 lights; 23 training trips (1218 observations), 8 held out
+  static:18b3288bc4f1:shp-23-07: 1599 cells, 66 segments (66 groups), 33 stops, 19 lights; 35 training trips (2328 observations), 12 held out
+  static:18b3288bc4f1:shp-62-51: 0 trips, left out
+  static:18b3288bc4f1:shp-64-53: 1064 cells, 43 segments (43 groups), 27 stops, 9 lights; 28 training trips (952 observations), 10 held out
+  static:18b3288bc4f1:shp-62-02: 0 trips, left out
+  static:18b3288bc4f1:shp-63-51: 900 cells, 37 segments (37 groups), 19 stops, 11 lights; 29 training trips (1090 observations), 10 held out
+  static:18b3288bc4f1:shp-63-05: 927 cells, 38 segments (37 groups), 16 stops, 12 lights; 22 training trips (1010 observations), 8 held out
+  static:18b3288bc4f1:shp-32-07: 1332 cells, 59 segments (59 groups), 23 stops, 16 lights; 8 training trips (445 observations), 2 held out
+  static:18b3288bc4f1:shp-32-51: 1419 cells, 61 segments (60 groups), 21 stops, 19 lights; 15 training trips (786 observations), 5 held out
+  static:18b3288bc4f1:shp-46-04: 1785 cells, 37 segments (37 groups), 16 stops, 11 lights; 15 training trips (602 observations), 5 held out
+  static:18b3288bc4f1:shp-46-56: 1916 cells, 35 segments (34 groups), 14 stops, 12 lights; 15 training trips (539 observations), 5 held out
+  static:18b3288bc4f1:shp-42-04: 7 trips, left out
+  static:18b3288bc4f1:shp-33-02: 992 cells, 33 segments (33 groups), 22 stops, 6 lights; 8 training trips (280 observations), 2 held out
+  static:18b3288bc4f1:shp-66-07: 2389 cells, 86 segments (86 groups), 35 stops, 23 lights; 7 training trips (642 observations), 2 held out
+  static:18b3288bc4f1:shp-66-09: 2453 cells, 91 segments (91 groups), 46 stops, 19 lights; 6 training trips (497 observations), 2 held out
+  static:18b3288bc4f1:shp-66-52: 2393 cells, 106 segments (106 groups), 45 stops, 19 lights; 8 training trips (677 observations), 2 held out
+2026-11-03 22:44:42,364 iter 0: mean log-lik -8.1912
+2026-11-03 22:47:06,774 iter 10: mean log-lik -8.1874
+2026-11-03 22:49:59,721 iter 20: mean log-lik -7.7843
+2026-11-03 22:52:59,589 iter 30: mean log-lik -7.4682
+2026-11-03 22:55:54,894 iter 40: mean log-lik -7.1246
+2026-11-03 22:58:53,069 iter 50: mean log-lik -7.0395
+2026-11-03 23:01:45,277 iter 60: mean log-lik -7.1491
+  static:18b3288bc4f1:shp-66-53: 5 trips, left out
+  static:18b3288bc4f1:shp-66-59: 3 trips, left out
+  static:18b3288bc4f1:shp-66-60: 1 trips, left out
+Traceback (most recent call last):
+  File "/home/adempst/.claude/jobs/9a239be5/tmp/wt-e017/scripts/fit_network.py", line 276, in <module>
+    main()
+    ~~~~^^
+  File "/home/adempst/.claude/jobs/9a239be5/tmp/wt-e017/scripts/fit_network.py", line 197, in main
+    fit_network_adam(params, data, n_iter=args.adam_iters, lr=args.lr, batch_size=args.batch_size,
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                     seed=args.seed if args.fit_seed is None else args.fit_seed, shapes_per_batch=args.adam_shapes)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/adempst/.claude/jobs/9a239be5/tmp/wt-e017/src/aaata_gtfs/model/network_params.py", line 231, in fit_network_adam
+    ll = shapes[i].model.log_likelihood(shapes[i].view, make_batch(trips)).sum()
+         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/adempst/.claude/jobs/9a239be5/tmp/wt-e017/src/aaata_gtfs/model/forward.py", line 265, in log_likelihood
+    state = self._step(p, state, n, sched)
+  File "/home/adempst/.claude/jobs/9a239be5/tmp/wt-e017/src/aaata_gtfs/model/forward.py", line 334, in _step
+    advancing = move * (1 - a) + queue * r
+                                 ~~~~~~^~~
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 MiB. GPU 0 has a total capacity of 79.18 GiB of which 54.72 GiB is free. Process 3889274 has 5.22 GiB memory in use. Including non-PyTorch memory, this process has 19.22 GiB memory in use. 18.63 GiB allowed; Of the allocated memory 18.62 GiB is allocated by PyTorch, and 4.92 MiB is reserved by PyTorch but unallocated.
