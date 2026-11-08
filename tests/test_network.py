@@ -369,3 +369,32 @@ def test_lbfgs_iterates_without_reevaluating_and_stops_on_a_plateau() -> None:
     # Each iteration's closing point isn't evaluated again by the next one.
     assert len(set(history)) == len(history)
 
+
+def test_trip_cache_key_follows_the_database_and_settings(tmp_path) -> None:
+    from aaata_gtfs.model.trip_cache import cache_key
+
+    db = tmp_path / "a.sqlite3"
+    db.write_bytes(b"one")
+    first = cache_key(db, {"start": 1, "routes": "all"})
+    assert first == cache_key(db, {"routes": "all", "start": 1})  # order doesn't matter
+    assert first != cache_key(db, {"start": 2, "routes": "all"})
+    db.write_bytes(b"two")
+    assert first != cache_key(db, {"start": 1, "routes": "all"})
+
+
+def test_trip_cache_round_trip_and_unreadable_entry(tmp_path) -> None:
+    from aaata_gtfs.model.data import TripObservations
+    from aaata_gtfs.model.trip_cache import cache_path, load_cached, save_cached
+
+    path = cache_path(tmp_path, "k")
+    assert load_cached(path) is None
+    steps = np.arange(3) * 30
+    save_cached(path, ({"s": [TripObservations(steps, np.ones(3), np.zeros(0, dtype=int), 5, "t", "d", "v")]}, 2))
+    loaded = load_cached(path)
+    assert loaded is not None
+    by_shape, other = loaded
+    assert other == 2 and by_shape["s"][0].start_ts == 5 and np.array_equal(by_shape["s"][0].steps, steps)
+    assert list(path.parent.iterdir()) == [path]  # no temporary file left
+    path.write_bytes(b"not a pickle")
+    assert load_cached(path) is None
+

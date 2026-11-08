@@ -193,12 +193,17 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     `ReferenceChain`**: change both together; `test_model.py` checks they match.
   - `model/network_params.py` validation: with `fit_network.py --val-dates`, training trips
     on those service dates are held apart (the test split is untouched) and `Validator`
-    scores a fixed sample of them for log-likelihood and forecast error. Forecast CRPS at
+    scores a fixed sample of them for log-likelihood and forecast error, plus the
+    log-likelihood of a fixed training sample (`train_check/log_lik`). Forecast CRPS at
     `--val-horizon` drives stopping (`PlateauTracker`): Adam halves its rate on a plateau and
     hands over to L-BFGS after `--lr-halvings`; L-BFGS stops at the next plateau; both end on
     the best parameters (`best.pt`); `--adam-iters` / `--max-iter` are budgets. L-BFGS runs one
     iteration per `step`, with a cache so the next step doesn't re-evaluate its closing point.
     `--init` warm-starts; don't warm-start from a fit trained on the validation days.
+  - `model/trip_cache.py` — `fit_network.py` caches its prepared trips in
+    `<data>/cache/trips/`, keyed by the database file's hash, the settings that decide them and
+    the source of the modules in `SOURCES` (add a module there if prepared trips start to
+    depend on it). `--no-trip-cache` rebuilds. Deleting the folder is always safe.
   - `datasync.py` — copying the data between machines through an rclone remote (cloud
     drive folder): `push` (consistent snapshot via SQLite's backup API, gzipped, plus a
     `Manifest` and the blobs) and `pull` (replaces the local DB, deleting its stale

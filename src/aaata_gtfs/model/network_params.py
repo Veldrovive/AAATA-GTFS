@@ -243,15 +243,16 @@ def split_validation_days(
     return [t for t in trips if t.service_date not in dates], [t for t in trips if t.service_date in dates]
 
 
-def validation_subset(shapes: Sequence[ShapeData], max_trips: int, seed: int = 0) -> list[list[TripObservations]]:
-    """Per shape, a fixed sample of its validation trips: about `max_trips` in all,
-    in proportion to each shape's, and at least one from every shape that has any."""
-    total = sum(len(s.val) for s in shapes)
+def trip_sample(per_shape: Sequence[Sequence[TripObservations]], max_trips: int,
+                seed: int = 0) -> list[list[TripObservations]]:
+    """Per shape, a fixed sample of its trips: about `max_trips` in all, in
+    proportion to each shape's, and at least one from every shape that has any."""
+    total = sum(len(trips) for trips in per_shape)
     rng = np.random.default_rng(seed)
     out = []
-    for s in shapes:
-        n = min(len(s.val), math.ceil(max_trips * len(s.val) / max(total, 1)))
-        out.append([s.val[int(i)] for i in sorted(rng.choice(len(s.val), n, replace=False))] if n else [])
+    for trips in per_shape:
+        n = min(len(trips), math.ceil(max_trips * len(trips) / max(total, 1)))
+        out.append([trips[int(i)] for i in sorted(rng.choice(len(trips), n, replace=False))] if n else [])
     return out
 
 
@@ -259,13 +260,16 @@ def validation_subset(shapes: Sequence[ShapeData], max_trips: int, seed: int = 0
 class ValidationScores:
     log_lik: float  # mean per observation
     forecasts: list[HorizonScore]  # pooled over the shapes, weighted by forecasts
+    train_log_lik: float  # on the fixed sample of training trips
 
 
 class Validator:
-    """Scores the current parameters on a fixed sample of the validation trips.
+    """Scores the current parameters on fixed samples of the trips.
 
-    Calling it logs log-likelihood and forecast error at each horizon and returns
-    the CRPS at `target_horizon`, the number the optimisers stop on."""
+    Calling it logs the validation trips' log-likelihood and forecast error at
+    each horizon, and the log-likelihood of a sample of training trips (minibatch
+    scores are too noisy to compare with validation), and returns the validation
+    CRPS at `target_horizon`, the number the optimisers stop on."""
 
     def __init__(
         self, shapes: Sequence[ShapeData], horizons: Sequence[int], target_horizon: int = 600, max_trips: int = 500,
@@ -276,31 +280,38 @@ class Validator:
         self.chunk = chunk
         self.max_cost = max_cost
         self.log_metrics = log_metrics
-        self.parts = [(s, trips) for s, trips in zip(shapes, validation_subset(shapes, max_trips, seed)) if trips]
+        def sample(per_shape: Sequence[Sequence[TripObservations]]) -> list[tuple[ShapeData, list[TripObservations]]]:
+            return [(s, trips) for s, trips in zip(shapes, trip_sample(per_shape, max_trips, seed)) if trips]
+
+        self.parts = sample([s.val for s in shapes])
+        self.train_parts = sample([s.train for s in shapes])
         if not self.parts:
             raise ValueError("no validation trips: do --val-dates match the data?")
         self.n_trips = sum(len(trips) for _, trips in self.parts)
 
-    def score(self) -> ValidationScores:
+    def _log_lik(self, parts: Sequence[tuple[ShapeData, list[TripObservations]]]) -> float:
         total, n = 0.0, 0
-        scores = []
+        for s, trips in parts:
+            for batch in cost_batches(trips, s.model.layout.n_cells, self.max_cost):
+                total += float(s.model.log_likelihood(s.view, make_batch(batch)).sum())
+            n += n_scored(trips)
+        return total / max(n, 1)
+
+    def score(self) -> ValidationScores:
         with torch.no_grad():
-            for s, trips in self.parts:
-                for batch in cost_batches(trips, s.model.layout.n_cells, self.max_cost):
-                    total += float(s.model.log_likelihood(s.view, make_batch(batch)).sum())
-                n += n_scored(trips)
-                scores.append(model_scores(s.model, s.view, trips, self.horizons, self.chunk))
-        return ValidationScores(total / max(n, 1), combine_scores(scores))
+            scores = [model_scores(s.model, s.view, trips, self.horizons, self.chunk) for s, trips in self.parts]
+            return ValidationScores(self._log_lik(self.parts), combine_scores(scores), self._log_lik(self.train_parts))
 
     def __call__(self, step: int, phase: str) -> float:
         t0 = time.time()
         result = self.score()
-        metrics = {"opt_step": float(step), "val/log_lik": result.log_lik, "val/seconds": time.time() - t0}
+        metrics = {"opt_step": float(step), "val/log_lik": result.log_lik, "train_check/log_lik": result.train_log_lik,
+                   "val/seconds": time.time() - t0}
         for f in result.forecasts:
             metrics |= {f"val/crps_{f.horizon_s}s": f.crps_ft, f"val/median_abs_{f.horizon_s}s": f.median_abs_ft,
                         f"val/bias_{f.horizon_s}s": f.median_bias_ft, f"val/coverage_{f.horizon_s}s": f.coverage}
-        log.info("validation (%s, step %d, %.0f s): log-lik %.4f; CRPS %s", phase, step, metrics["val/seconds"],
-                 result.log_lik, ", ".join(f"{f.horizon_s} s {f.crps_ft:.0f} ft" for f in result.forecasts))
+        log.info("validation (%s, step %d, %.0f s): log-lik %.4f (train sample %.4f); CRPS %s", phase, step,
+                 metrics["val/seconds"], result.log_lik, result.train_log_lik, ", ".join(f"{f.horizon_s} s {f.crps_ft:.0f} ft" for f in result.forecasts))
         if self.log_metrics is not None:
             self.log_metrics(metrics)
         return next(f.crps_ft for f in result.forecasts if f.horizon_s == self.target)

@@ -29,7 +29,11 @@ scored for log-likelihood and forecast CRPS, median error, bias and coverage at 
 without one is a plateau. Adam (budget 2,000 steps, lr 0.05) then goes back to its best
 parameters and halves the rate, twice; the next plateau hands over to L-BFGS (budget 30
 iterations), which stops at its next plateau. Final parameters: the best seen. The E017
-recipe otherwise. Metrics go to Weights & Biases (project `aaata-gtfs`, run E019).
+recipe otherwise. Each check also scores the log-likelihood of a fixed sample of ~500
+training trips, to compare with validation. Prepared trips are cached by database hash,
+settings and code (`<data>/cache/trips/`). Metrics go to Weights & Biases (project
+`aaata-gtfs`, run `E019-2`; a first launch, `E019`, was stopped during preparation to add
+the training check and the cache).
 
 ```bash
 bash notebook/experiments/E019-all-routes-early-stopping/run.sh 0 /scratch4/home/adempst/projects/AAATA-GTFS/data

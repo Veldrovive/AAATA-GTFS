@@ -51,6 +51,7 @@ from aaata_gtfs.model.network_params import (
     split_validation_days,
 )
 from aaata_gtfs.model.simulate import HorizonScore, combine_scores
+from aaata_gtfs.model.trip_cache import cache_key, cache_path, load_cached, save_cached
 from aaata_gtfs.osm import latest_signals_blob, load_signals
 from aaata_gtfs.queries import data_time_range
 from aaata_gtfs.shapes import GeometryResolver
@@ -108,6 +109,8 @@ def main() -> None:
                         help="Smallest relative fall in CRPS that counts as improvement (default: 0.002)")
     parser.add_argument("--lr-halvings", type=int, default=2,
                         help="Adam learning-rate halvings before handing over to L-BFGS (default: 2)")
+    parser.add_argument("--no-trip-cache", action="store_true",
+                        help="Rebuild the trips instead of using <data>/cache/trips (and don't store them)")
     parser.add_argument("--wandb-project", default="aaata-gtfs", help="Weights & Biases project (default: aaata-gtfs)")
     parser.add_argument("--wandb-name", help="Weights & Biases run name (default: the --out folder's path)")
     parser.add_argument("--no-wandb", action="store_true", help="Don't log to Weights & Biases")
@@ -187,15 +190,32 @@ def main() -> None:
 
     # Each shape's trips: those on its static geometry with its usual stop list (as fit_shape.py's group).
     usual = {s.key: tuple(st.stop_id for st in s.geometry.stops) for s in shapes}
-    trajectories = reconstruct_from_db(session, resolver, start, end).trajectories
-    by_shape: dict[str, list] = {k: [] for k in layouts}
-    other = 0
-    for t in trajectories:
-        key = t.geometry.key
-        if key in by_shape and tuple(s.stop_id for s in t.geometry.stops) == usual[key]:
-            by_shape[key].append(trip_observations(t, layouts[key].layout, static))
-        elif key in by_shape:
-            other += 1
+    # The slow part, and the same for the same database, settings and code.
+    cache_file = cache_path(args.data_path, cache_key(path, {
+        "start": start, "end": end, "static_version": static_version, "routes": args.routes, "signals": blob.name,
+        "node_ft": args.node_ft, "match_ft": args.match_ft, "match_angle_deg": args.match_angle_deg,
+        "group_ft": args.group_ft, "cell_ft": args.cell_ft, "max_advance": args.max_advance,
+    }))
+    prepared_trips = None if args.no_trip_cache else load_cached(cache_file)
+    if prepared_trips is not None:
+        print(f"trips: loaded from {cache_file}", flush=True)
+    else:
+        prepared_at = time.time()
+        trajectories = reconstruct_from_db(session, resolver, start, end).trajectories
+        by_shape_built: dict[str, list] = {k: [] for k in layouts}
+        other_built = 0
+        for t in trajectories:
+            key = t.geometry.key
+            if key in by_shape_built and tuple(s.stop_id for s in t.geometry.stops) == usual[key]:
+                by_shape_built[key].append(trip_observations(t, layouts[key].layout, static))
+            elif key in by_shape_built:
+                other_built += 1
+        prepared_trips = (by_shape_built, other_built)
+        print(f"trips: built in {time.time() - prepared_at:.0f} s", flush=True)
+        if not args.no_trip_cache:
+            save_cached(cache_file, prepared_trips)
+            print(f"trips: cached in {cache_file}", flush=True)
+    by_shape, other = prepared_trips
     if other:
         print(f"left out {other} trajectories of these shapes with another stop list")
 
