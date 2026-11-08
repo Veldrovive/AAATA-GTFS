@@ -280,3 +280,92 @@ def test_cost_batches_bound_cells_times_seconds() -> None:
     assert [len(b) for b in batches] == [2, 1, 2, 1]  # the long trip alone; at most 2 short ones fit
     assert all(sum(trip_cost(t, 100) for t in b) <= 1.3e5 or len(b) == 1 for b in batches)
     assert [len(b) for b in cost_batches(trips, 100, max_trips=4)] == [4, 2]
+
+
+def _fit_setup():  # a small network with simulated trips, and parameters to fit
+    from aaata_gtfs.model.chain import ReferenceChain, default_params
+    from aaata_gtfs.model.forward import ForwardModel
+    from aaata_gtfs.model.network import network_layouts
+    from aaata_gtfs.model.network_params import NetworkParameters, ShapeData
+    from aaata_gtfs.model.simulate import simulate_trips
+
+    rows, layouts = network_layouts(two_route_network())
+    truth = NetworkParameters(rows, max_advance=3)
+    truth.set_from_layouts([(nl, ModelParams_with(default_params(nl.layout, seed=3), nl.layout), 1.0)
+                            for nl in layouts.values()])
+    params = NetworkParameters(rows, max_advance=3)
+    data = []
+    for k, nl in enumerate(layouts.values()):
+        trips = simulate_trips(ReferenceChain(nl.layout, truth.view(nl).to_params()), 4, np.random.default_rng(k))
+        data.append(ShapeData(nl.layout.key, ForwardModel(nl.layout), params.view(nl), trips, [], trips[:2]))
+    return params, data
+
+
+def test_plateau_tracker_counts_real_improvements_and_restores() -> None:
+    torch = pytest.importorskip("torch")
+    from aaata_gtfs.model.network_params import PlateauTracker
+
+    p = torch.nn.Linear(1, 1)
+    tracker = PlateauTracker(p, min_improvement=0.01)
+    assert tracker.update(100.0)
+    kept = p.weight.detach().clone()
+    p.weight.data += 1
+    assert not tracker.update(99.5)  # within 1%
+    assert not tracker.update(float("nan"))
+    assert tracker.since == 2 and tracker.best == 100.0
+    tracker.restore()
+    assert torch.equal(p.weight, kept)
+    assert tracker.update(98.0) and tracker.since == 0
+
+
+def test_split_validation_days_keeps_every_trip_once() -> None:
+    from aaata_gtfs.model.data import TripObservations
+    from aaata_gtfs.model.network_params import split_validation_days
+
+    steps = np.arange(3) * 30
+    trips = [TripObservations(steps, np.zeros(3), np.zeros(0, dtype=int), 0, str(i), d, "v")
+             for i, d in enumerate(["20261102", "20261104", "20261107", "20261102"])]
+    train, val = split_validation_days(trips, {"20261104", "20261107"})
+    assert [t.trip_id for t in train] == ["0", "3"] and [t.trip_id for t in val] == ["1", "2"]
+
+
+def test_adam_halves_on_a_plateau_then_stops_on_the_best_parameters() -> None:
+    pytest.importorskip("torch")
+    from aaata_gtfs.model.network_params import fit_network_adam
+
+    params, data = _fit_setup()
+    scores = iter([100.0, 90.0, 95.0, 95.0, 95.0, 95.0, 95.0, 95.0, 95.0])
+    lrs: list[float] = []
+    snapshots = []
+
+    def validate(step: int, phase: str) -> float:
+        snapshots.append(params.log_sigma.item())
+        return next(scores)
+
+    history = fit_network_adam(params, data, n_iter=50, lr=0.1, batch_size=2, validate=validate, validate_every=1,
+                               patience=2, lr_halvings=1, log_every=0,
+                               log_metrics=lambda m: lrs.append(m["adam/lr"]))
+    # Checks at 0, 1 (best) then two bad (halve), two bad (stop): 5 steps.
+    assert len(history) == 5
+    assert lrs == [0.1, 0.1, 0.1, 0.05, 0.05]
+    assert params.log_sigma.item() == snapshots[1]
+
+
+def test_lbfgs_iterates_without_reevaluating_and_stops_on_a_plateau() -> None:
+    pytest.importorskip("torch")
+    from aaata_gtfs.model.network_params import fit_network_lbfgs
+
+    params, data = _fit_setup()
+    scores = iter([100.0, 90.0, 95.0, 95.0, 95.0])
+    snapshots = []
+
+    def validate(step: int, phase: str) -> float:
+        snapshots.append((step, params.log_sigma.item()))
+        return next(scores)
+
+    history = fit_network_lbfgs(params, data, max_iter=20, validate=validate, patience=2, step_offset=10)
+    assert [s for s, _ in snapshots] == [10, 11, 12, 13]  # stopped after two iterations without improvement
+    assert params.log_sigma.item() == snapshots[1][1]
+    # Each iteration's closing point isn't evaluated again by the next one.
+    assert len(set(history)) == len(history)
+

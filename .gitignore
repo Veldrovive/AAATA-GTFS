@@ -13,3 +13,4 @@ wheels/
 data/
 .env
 study/
+wandb/

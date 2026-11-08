@@ -191,6 +191,14 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     `model_scores`, `constant_speed_scores`, `summarise`, `print_forecast_table`).
     `forward` and `fit` need torch (the `model` extra); the rest only numpy. **`forward.py` must agree with
     `ReferenceChain`**: change both together; `test_model.py` checks they match.
+  - `model/network_params.py` validation: with `fit_network.py --val-dates`, training trips
+    on those service dates are held apart (the test split is untouched) and `Validator`
+    scores a fixed sample of them for log-likelihood and forecast error. Forecast CRPS at
+    `--val-horizon` drives stopping (`PlateauTracker`): Adam halves its rate on a plateau and
+    hands over to L-BFGS after `--lr-halvings`; L-BFGS stops at the next plateau; both end on
+    the best parameters (`best.pt`); `--adam-iters` / `--max-iter` are budgets. L-BFGS runs one
+    iteration per `step`, with a cache so the next step doesn't re-evaluate its closing point.
+    `--init` warm-starts; don't warm-start from a fit trained on the validation days.
   - `datasync.py` — copying the data between machines through an rclone remote (cloud
     drive folder): `push` (consistent snapshot via SQLite's backup API, gzipped, plus a
     `Manifest` and the blobs) and `pull` (replaces the local DB, deleting its stale
@@ -311,6 +319,10 @@ Add or update tests when changing behavior. Tests build modified feed messages b
 parsed `FeedMessage`s and re-serialising (`tests/conftest.py`), and fake the network with
 `httpx.MockTransport` (see `tests/test_collector.py`); use `asyncio.run` inside a test
 rather than pytest-asyncio.
+
+**Starting a fit:** `scripts/fit_network.py` logs to Weights & Biases (project
+`aaata-gtfs`) and prints `wandb run: <url>` near the top of its log. Whenever you start a
+training run, **tell the user that link** as soon as it appears; don't just say it started.
 
 ## Conventions
 

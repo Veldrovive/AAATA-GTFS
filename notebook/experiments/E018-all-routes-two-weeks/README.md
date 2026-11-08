@@ -1,8 +1,8 @@
 # E018: The E017 recipe (all routes, network) on two weeks of data
 
 - **Date:** 2026-11-08
-- **Status:** running
-- **Commit:** (filled in after launch, from the log's `code:` line)
+- **Status:** abandoned (stopped 2026-11-08 at L-BFGS evaluation 1, in favour of E019)
+- **Commit:** 8d224e1
 - **Data:** 2026-10-25 19:16 to 2026-11-08 06:16 (local), the database pulled 2026-11-08
   from `aaata:aaata-gtfs-2` (pushed from haven 11-08 06:17; 389 MB). Passed as
   `--start 2026-10-25T19:00 --end 2026-11-08T06:20`. Ten weekdays (10-26 to 10-30,
@@ -35,4 +35,10 @@ bash notebook/experiments/E018-all-routes-two-weeks/run.sh 0 /scratch4/home/adem
 ```
 
 ## Results
+Stopped by decision after Adam: 600 steps in 3.1 h, mean training log-likelihood −6.9636
+(`runs/net.log`, `runs/net/after_adam.pt`). 79 shapes, 14,687 training trips, 692,279
+observations, 4,894 held out; reconstruction took about an hour. No L-BFGS or forecasts.
+
 ## Conclusions
+Replaced by E019, which holds validation days apart and stops on forecast error. Don't
+warm-start E019 from this fit: it trained on those days.

@@ -11,6 +11,14 @@ the shapes' trips, then L-BFGS; the fit is scored per shape and overall by
 held-out log-likelihood and position forecasts against a constant-speed
 baseline. Needs the `model` extra and an OSM signals blob.
 
+With `--val-dates`, training trips on those days are held apart for validation
+and both optimisers stop on forecast error there (`--val-horizon`): Adam halves
+its rate at a plateau and hands over to L-BFGS after `--lr-halvings` halvings;
+L-BFGS stops at the next plateau; `--adam-iters` and `--max-iter` are budgets.
+
+Progress goes to Weights & Biases (`--wandb-project`; `--no-wandb` to skip), and
+the run's link is printed at the top of the log.
+
     uv run scripts/fit_network.py --routes 4,104 --trim-terminals --queue --soft-holds \\
         --adam-iters 300 --batch-size 16 --lbfgs-chunk 20 --device cuda:0 --out runs/net
 """
@@ -39,8 +47,10 @@ from aaata_gtfs.model.network import (
     MATCH_ANGLE_DEG, MATCH_FT, NODE_FT, NetworkSettings, build_network, network_layouts, static_shapes,
 )
 from aaata_gtfs.model.network_params import (
-    NetworkParameters, ShapeData, fit_network_adam, fit_network_lbfgs, network_log_likelihood,
+    NetworkParameters, ShapeData, Validator, fit_network_adam, fit_network_lbfgs, network_log_likelihood,
+    split_validation_days,
 )
+from aaata_gtfs.model.simulate import HorizonScore, combine_scores
 from aaata_gtfs.osm import latest_signals_blob, load_signals
 from aaata_gtfs.queries import data_time_range
 from aaata_gtfs.shapes import GeometryResolver
@@ -82,8 +92,25 @@ def main() -> None:
     parser.add_argument("--start-min-mph", type=float, default=0.0,
                         help="Start segment speeds from ping intervals at least this fast (default: 0, all)")
     # Fitting.
-    parser.add_argument("--max-iter", type=int, default=100, help="L-BFGS iterations (default: 100)")
-    parser.add_argument("--adam-iters", type=int, default=0, help="Minibatch Adam steps before L-BFGS (default: 0)")
+    parser.add_argument("--max-iter", type=int, default=100, help="L-BFGS iterations, at most (default: 100)")
+    parser.add_argument("--adam-iters", type=int, default=0, help="Minibatch Adam steps before L-BFGS, at most (default: 0)")
+    parser.add_argument("--init", type=Path, help="Start from these saved parameters (best.pt, after_adam.pt)")
+    # Validation.
+    parser.add_argument("--val-dates", type=lambda v: set(v.split(",")), default=set(),
+                        help="Comma-separated service dates (YYYYMMDD) held apart for validation (default: none, "
+                             "the optimisers run their full budgets)")
+    parser.add_argument("--val-trips", type=int, default=500, help="Validation trips scored at each check (default: 500)")
+    parser.add_argument("--val-every", type=int, default=100, help="Adam steps between checks (default: 100)")
+    parser.add_argument("--val-horizon", type=int, default=600,
+                        help="Forecast horizon whose CRPS decides when to stop, s (default: 600)")
+    parser.add_argument("--patience", type=int, default=3, help="Checks without improvement that make a plateau (default: 3)")
+    parser.add_argument("--min-improvement", type=float, default=0.002,
+                        help="Smallest relative fall in CRPS that counts as improvement (default: 0.002)")
+    parser.add_argument("--lr-halvings", type=int, default=2,
+                        help="Adam learning-rate halvings before handing over to L-BFGS (default: 2)")
+    parser.add_argument("--wandb-project", default="aaata-gtfs", help="Weights & Biases project (default: aaata-gtfs)")
+    parser.add_argument("--wandb-name", help="Weights & Biases run name (default: the --out folder's path)")
+    parser.add_argument("--no-wandb", action="store_true", help="Don't log to Weights & Biases")
     parser.add_argument("--batch-size", type=int, default=16, help="Trips per Adam minibatch (default: 16)")
     parser.add_argument("--adam-shapes", type=int,
                         help="Draw each Adam minibatch from this many shapes (in proportion to their observations), "
@@ -130,6 +157,19 @@ def main() -> None:
     print(f"command: {shlex.join(sys.argv)}", flush=True)
     print(f"code: {version}; data: {datetime.fromtimestamp(start, LOCAL_TZ).isoformat()} to "
           f"{datetime.fromtimestamp(end, LOCAL_TZ).isoformat()}", flush=True)
+    run = None
+    if not args.no_wandb:
+        import wandb
+        run = wandb.init(project=args.wandb_project, name=args.wandb_name or (str(args.out) if args.out else None),
+                         config={**{k: v if not isinstance(v, (set, Path)) else str(sorted(v) if isinstance(v, set) else v)
+                                    for k, v in vars(args).items()}, "code": version, "command": shlex.join(sys.argv)})
+        run.define_metric("opt_step")
+        run.define_metric("*", step_metric="opt_step")
+        print(f"wandb run: {run.url}", flush=True)
+
+    def log_metrics(metrics: dict[str, float]) -> None:
+        if run is not None:
+            run.log(metrics)
 
     # The network and each shape's layout on it.
     static = StaticGtfs(session)
@@ -160,7 +200,7 @@ def main() -> None:
         print(f"left out {other} trajectories of these shapes with another stop list")
 
     torch_device = torch.device(args.device)
-    prepared: list[tuple[str, ForwardModel, list, list]] = []
+    prepared: list[tuple[str, ForwardModel, list, list, list]] = []
     starts = []
     for key, trips in by_shape.items():
         nl = layouts[key]
@@ -172,14 +212,18 @@ def main() -> None:
         order = np.random.default_rng(args.seed).permutation(len(trips))
         n_test = round(args.holdout * len(trips))
         test = [trips[i] for i in order[:n_test]]
-        train = [trips[i] for i in order[n_test:]][: args.max_trips]
+        train, val = split_validation_days([trips[i] for i in order[n_test:]], args.val_dates)
+        train = train[: args.max_trips]
+        if not train:
+            print(f"  {key}: no training trips outside the validation days, left out")
+            continue
         lay = nl.layout
         print(f"  {key}: {lay.n_cells} cells, {lay.n_segments} segments ({len(set(nl.segment_group))} groups), "
               f"{len(lay.stops)} stops, {len(lay.lights)} lights; {len(train)} training trips "
-              f"({n_scored(train)} observations), {len(test)} held out", flush=True)
+              f"({n_scored(train)} observations), {len(val)} validation, {len(test)} held out", flush=True)
         starts.append((nl, starting_params(lay, train, min_speed_mph=args.start_min_mph, queue=args.queue,
                                            soft_holds=args.soft_holds), float(len(train))))
-        prepared.append((key, ForwardModel(lay, device=torch_device), train, test))
+        prepared.append((key, ForwardModel(lay, device=torch_device), train, test, val))
     if not prepared:
         sys.exit("no shapes with enough trips")
 
@@ -187,7 +231,18 @@ def main() -> None:
     params.set_from_layouts(starts)
     initial_state = {k: v.detach().clone() for k, v in params.state_dict().items()}
     params = params.to(torch_device)
-    data = [ShapeData(key, model, params.view(layouts[key]), train, test) for key, model, train, test in prepared]
+    if args.init is not None:
+        params.load_state_dict(torch.load(args.init, map_location=torch_device))
+    data = [ShapeData(key, model, params.view(layouts[key]), train, test, val) for key, model, train, test, val in prepared]
+    validate = None
+    if args.val_dates:
+        validate = Validator(data, [60, 300, 900], args.val_horizon, args.val_trips, args.chunk, args.max_cell_seconds,
+                             args.seed, log_metrics)
+        print(f"validation: {sum(len(d.val) for d in data)} trips on {','.join(sorted(args.val_dates))}; "
+              f"{validate.n_trips} scored at each check, stopping on CRPS at {args.val_horizon} s", flush=True)
+    if args.out is not None:
+        args.out.mkdir(parents=True, exist_ok=True)
+    checkpoint = args.out / "best.pt" if args.out is not None and validate is not None else None
     timepoints = {d.key: sorted({int(j) for t in d.train for j in np.flatnonzero(t.sched_steps != NO_HOLD)})
                   for d in data}
 
@@ -197,18 +252,23 @@ def main() -> None:
     lls = {"start": (network_log_likelihood(data, "train"), network_log_likelihood(data, "test"))}
     shape_lls = {"start": per_shape_ll()}
     t0 = time.time()
+    adam_steps = 0
     if args.adam_iters:
-        fit_network_adam(params, data, n_iter=args.adam_iters, lr=args.lr, batch_size=args.batch_size,
-                         seed=args.seed if args.fit_seed is None else args.fit_seed, shapes_per_batch=args.adam_shapes,
-                         max_cost=args.max_cell_seconds)
-        print(f"Adam: {args.adam_iters} minibatches of {args.batch_size} trips in {time.time() - t0:.0f} s; "
+        adam_steps = len(fit_network_adam(
+            params, data, n_iter=args.adam_iters, lr=args.lr, batch_size=args.batch_size,
+            seed=args.seed if args.fit_seed is None else args.fit_seed, shapes_per_batch=args.adam_shapes,
+            max_cost=args.max_cell_seconds, validate=validate, validate_every=args.val_every, patience=args.patience,
+            min_improvement=args.min_improvement, lr_halvings=args.lr_halvings, checkpoint=checkpoint,
+            log_metrics=log_metrics))
+        print(f"Adam: {adam_steps} minibatches of {args.batch_size} trips in {time.time() - t0:.0f} s; "
               f"mean log-lik {network_log_likelihood(data):.4f}", flush=True)
         if args.out is not None:
             # A long run can be stopped during L-BFGS; keep what Adam found.
-            args.out.mkdir(parents=True, exist_ok=True)
             torch.save(params.state_dict(), args.out / "after_adam.pt")
     history = (fit_network_lbfgs(params, data, max_iter=args.max_iter, chunk=args.lbfgs_chunk,
-                                 max_cost=args.max_cell_seconds) if args.max_iter else [])
+                                 max_cost=args.max_cell_seconds, validate=validate, patience=args.patience,
+                                 min_improvement=args.min_improvement, checkpoint=checkpoint, log_metrics=log_metrics,
+                                 step_offset=adam_steps) if args.max_iter else [])
     print(f"fit: {len(history)} L-BFGS evaluations, {time.time() - t0:.0f} s in all")
     lls["fitted"] = (network_log_likelihood(data, "train"), network_log_likelihood(data, "test"))
     shape_lls["fitted"] = per_shape_ll()
@@ -230,6 +290,8 @@ def main() -> None:
     start_params = NetworkParameters(rows, args.max_advance, queue=args.queue, soft_holds=args.soft_holds)
     start_params.load_state_dict(initial_state)
     start_params = start_params.to(torch_device)
+    fitted_scores: list[list[HorizonScore]] = []
+    baseline_scores: list[list[HorizonScore]] = []
     for d in data:
         name = d.key.rsplit(":", 1)[-1]
         summarise(f"\n{name} fitted", d.view.to_params(), d.model, timepoints[d.key])
@@ -243,6 +305,17 @@ def main() -> None:
         print(f"{name}: held-out forecasts ({time.time() - t0:.0f} s); constant-speed baseline "
               f"{speed / FTPS_PER_MPH:.1f} mph", flush=True)
         print_forecast_table(results)
+        fitted_scores.append(results["fitted"])
+        baseline_scores.append(results["constant speed"])
+    print("\nheld-out forecasts, all shapes (weighted by forecasts)")
+    overall = {"fitted": combine_scores(fitted_scores), "constant speed": combine_scores(baseline_scores)}
+    print_forecast_table(overall)
+    if run is not None:
+        run.summary.update({"test/log_lik": lls["fitted"][1], "train/log_lik": lls["fitted"][0]})
+        for name, scores in overall.items():
+            tag = name.replace(" ", "_")
+            run.summary.update({f"test/{tag}/crps_{f.horizon_s}s": f.crps_ft for f in scores}
+                               | {f"test/{tag}/coverage_{f.horizon_s}s": f.coverage for f in scores})
     if args.device.startswith("cuda"):
         dev = torch.device(args.device)
         print(f"\npeak GPU memory: {torch.cuda.max_memory_allocated(dev) / 1e9:.1f} GB allocated, "
@@ -263,7 +336,7 @@ def main() -> None:
             arrays[f"{name}_light_row"] = nl.light_row
             arrays[f"{name}_stop_row"] = nl.stop_row
             arrays[f"{name}_boundaries"] = np.array(nl.layout.boundaries, dtype=int)
-            for part, trips in (("train", d.train), ("test", d.test)):
+            for part, trips in (("train", d.train), ("val", d.val), ("test", d.test)):
                 arrays[f"{name}_{part}_trip_id"] = np.array([t.trip_id or "" for t in trips])
                 arrays[f"{name}_{part}_service_date"] = np.array([t.service_date or "" for t in trips])
         arrays["shape_keys"] = np.array([d.key for d in data])
@@ -276,6 +349,8 @@ def main() -> None:
         arrays["history"] = np.array(history)
         np.savez(args.out / "network_fit.npz", allow_pickle=False, **arrays)
         print(f"saved the parameters, network rows and split to {args.out / 'network_fit.npz'}")
+    if run is not None:
+        run.finish()
 
 
 if __name__ == "__main__":
