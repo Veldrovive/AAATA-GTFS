@@ -37,7 +37,7 @@ bash notebook/experiments/E018-all-routes-two-weeks/run.sh 0 /scratch4/home/adem
 ## Results
 Stopped by decision after Adam: 600 steps in 3.1 h, mean training log-likelihood −6.9636
 (`runs/net.log`, `runs/net/after_adam.pt`). 79 shapes, 14,687 training trips, 692,279
-observations, 4,894 held out; reconstruction took about an hour. No L-BFGS or forecasts.
+observations, 4,894 held out; preparation (reconstruction, starting values, first scores) took about 20 minutes. No L-BFGS or forecasts.
 
 ## Conclusions
 Replaced by E019, which holds validation days apart and stops on forecast error. Don't
