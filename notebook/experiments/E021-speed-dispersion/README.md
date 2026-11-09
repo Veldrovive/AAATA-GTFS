@@ -1,7 +1,7 @@
 # E021: Decoupling the speed mean and variance in a group
 
 - **Date:** 2026-11-09
-- **Status:** running
+- **Status:** paused 2026-11-09 for GPU space; see RESTART.md
 - **Commit:** (the commit of this entry; each run's log has its `code:` line)
 - **Data:** as E019 (2026-10-25 19:16 to 2026-11-08 06:16 local; the cached trips,
   `--start 2026-10-25T19:00 --end 2026-11-08T06:20`). Validation days 2026-11-04 and 11-07.

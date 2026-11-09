@@ -1,0 +1,15 @@
+command: fit_variant.py --variant baseline --extras-steps 0 --joint-steps 0 --routes 4,104,22,25,28,43 --device cuda:0 --max-gpu-gb 9.5 --max-cost 6e7 --out runs/reference
+code: c195af5
+loaded 79 shapes, 12671 training, 2016 validation, 4894 test trips; 598854 training observations
+11 shapes of routes ['104', '22', '25', '28', '4', '43']: 2907 training, 454 validation trips
+start: selection-half CRPS 600 s 991.4
+fitted in 0 s
+all validation trips (report and selection halves):
+  log-lik per observation -7.0146
+  n: [21562, 20262, 18669, 17380]
+  crps: [318.985, 779.621, 1016.143, 1100.135]
+  median_abs: [456.814, 1084.241, 1401.338, 1512.403]
+  bias: [17.583, 118.149, 326.469, 497.629]
+  coverage: [0.764, 0.769, 0.767, 0.755]
+  var_ratio: [0.823, 0.986, 1.197, 1.456]
+parameters: {"sigma_ft": 46.70753568185243, "outlier": 0.00816690996758422, "mean_queue_s": 30.07133335531052}
