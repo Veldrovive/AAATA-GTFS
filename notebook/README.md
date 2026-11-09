@@ -51,7 +51,7 @@ each launch, and a few ran with uncommitted edits to `fit_shape.py` (noted).
 (what we now believe, and what to try next)
 ```
 
-## Current hypotheses (2026-11-04, after E017)
+## Current hypotheses (2026-11-09, after E019)
 
 What we believe now, and the evidence (experiment ids). Revise this section after
 every experiment.
@@ -103,6 +103,12 @@ every experiment.
     and long-horizon forecasts improve on every shape compared; but σ grows to ~30 ft and
     one-step likelihood falls. 104 is still behind: per-route terms remain to test.
 
+15. **Forecast error plateaus long before likelihood does** (E019): by Adam step 200 CRPS at
+    600 s stops improving and the rest of the fit moves mainly the overall pace (100–200 ft
+    of bias at 10 min for 0.0007 per observation of likelihood). Train and validation stay
+    within 0.02. With forecasts calibrated but wide, this reads as missing information
+    in the model (time of day: E012, E013), not as an optimiser or data limit.
+
 ## Plans
 
 Work planned but not started, usually waiting on data or a decision:
@@ -140,4 +146,4 @@ Held-out log-likelihood is per observation (higher is better); CRPS in ft at 60 
 | [E016](experiments/E016-washtenaw-network/README.md) | 11-03 | First fit with parameters shared through the street network (P002): routes 4 and 104 | Works (13 GB, ~6 h, not converged at 60 L-BFGS). Route 4 like its per-shape fits (held out −6.81 / −7.00, CRPS 600 s 1,210 / 1,135). Express 104 inherits route 4's pace: forecasts −1,200 ft behind at 600 s, coverage 0.59 | done |
 | [E017](experiments/E017-all-routes-network/README.md) | 11-03 | All routes in one network: does more data move stop waits out of the shared queue and fix the express 104? | Yes, mostly: P(stop) on route 4 0.05 → 0.4; 104's bias at 600 s −1,203 → −594 ft, CRPS −21%; route 4 CRPS −4–6%. But σ 9.7 → 31.5 ft, held-out log-lik worse (−0.06 to −0.20). All 75 shapes: CRPS 600 s 954 vs constant speed 1,932. 12.5 h, not converged | done |
 | [E018](experiments/E018-all-routes-two-weeks/README.md) | 11-08 | The E017 recipe on two weeks of data (10-25 to 11-08): same parameters and scores? | Stopped after Adam (−6.9636) to move to validation-driven stopping (E019) | abandoned |
-| [E019](experiments/E019-all-routes-early-stopping/README.md) | 11-08 | Two weeks, all routes, Adam and L-BFGS stopped on validation-day forecast error: how far does each need to go? | | running |
+| [E019](experiments/E019-all-routes-early-stopping/README.md) | 11-08 | Two weeks, all routes, Adam and L-BFGS stopped on validation-day forecast error: how far does each need to go? | Forecasts plateau by Adam step 200 of 1,100 while log-lik keeps rising; L-BFGS adds nothing. Test CRPS 600 s 972 ft vs constant speed 1,983, coverage 0.80, held out −7.007 | done |
