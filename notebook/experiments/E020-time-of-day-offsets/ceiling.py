@@ -9,7 +9,9 @@ the "oracle" is the validation trips' own mean error per label (no shrinkage):
 the most any correction of this structure could recover in-sample (optimistic).
 
 CRPS here is 2 × mean pinball loss over 19 quantile levels: an approximation,
-compared only with itself. Usage: uv run python .../ceiling.py
+compared only with itself. Three corrections: subtract the mean or median error
+per label, or multiply the forecast advance from the origin by the factor minimising
+the pinball loss per label (what a speed offset does); all clipped to the route. Usage: uv run python .../ceiling.py
 """
 
 from collections.abc import Callable
@@ -47,23 +49,6 @@ def pinball(quant: np.ndarray, truth: np.ndarray) -> np.ndarray:
     """2 × mean pinball loss per forecast: an approximation of CRPS on these 19 quantile levels."""
     d = truth[:, None] - quant
     return 2 * np.mean(np.maximum(QUANTILES * d, (QUANTILES - 1) * d), axis=1)
-
-
-def shifted_score(rec: Records, shift: np.ndarray, n_trips: int) -> TripTable:
-    """Trip table after moving each forecast's quantiles by `-shift` (forecast − error)."""
-    moved = rec.quant.astype(float) - shift[:, None]
-    new_err = rec.err - shift
-    # Inside the central 80% (quantile levels 0.05 ... 0.95 at index 1 and 17 of 19: 10%, 90%).
-    inside = (moved[:, 1] <= rec.truth) & (rec.truth <= moved[:, 17])
-    return trip_table(rec, n_trips, values=pinball(moved, rec.truth), err=new_err, inside=inside)
-
-
-def group_means(key: np.ndarray, values: np.ndarray, shrink: float) -> dict[int, float]:
-    """Mean of `values` per key with shrinkage by count/(count + shrink)."""
-    u, inv = np.unique(key, return_inverse=True)
-    sums = np.bincount(inv, values)
-    counts = np.bincount(inv)
-    return {int(a): float(s / (n + shrink)) for a, s, n in zip(u, sums, counts)}
 
 
 def print_tables(prepared: Prepared, per_shape: list, val: Records, cov: dict[str, np.ndarray], n_trips: int) -> None:
@@ -136,20 +121,66 @@ def main() -> None:
             mult *= sizes[name]
         return key
 
-    print(f"\n{'structure':<24}" + "".join(f"{'train-fit %' + str(h):>13}{'oracle %' + str(h):>13}" for h in HORIZONS))
-    for name, keys in structures:
-        tkey = shrink_key(train_cov, train_rec, keys)
-        vkey = shrink_key(val_cov, val_rec, keys)
-        train_mean = group_means(tkey, train_rec.err, shrink=20.0)
-        shift = np.array([train_mean.get(int(k), 0.0) for k in vkey])
-        fitted = shifted_score(val_rec, shift, n_val)
-        oracle_mean = group_means(vkey, val_rec.err, shrink=0.0)
-        oracle_shift = np.array([oracle_mean[int(k)] for k in vkey])
-        oracle = shifted_score(val_rec, oracle_shift, n_val)
-        fit_pct = 100 * (1 - (fitted.sum_crps.sum(0) / fitted.count.sum(0)) / base_crps)
-        ora_pct = 100 * (1 - (oracle.sum_crps.sum(0) / oracle.count.sum(0)) / base_crps)
-        print(f"{name:<24}" + "".join(f"{fit_pct[k]:13.1f}{ora_pct[k]:13.1f}" for k in range(4)))
-    print("\n(percent CRPS reduction: fitted on the training sample's forecast errors, oracle on the validation errors)")
+    lengths = np.array([s.nl.layout.n_cells * s.nl.layout.cell_ft for s in prepared.shapes])
+
+    def fitted_quant(rec: Records, method: str, value: np.ndarray) -> np.ndarray:
+        """Quantiles after a correction: `shift` subtracts `value` ft; `scale` multiplies the advance from the origin."""
+        q = rec.quant.astype(float)
+        end = lengths[rec.shape][:, None]
+        if method == "shift":
+            q = q - value[:, None]
+        else:
+            start = rec.origin_dist_ft[:, None]
+            q = start + (q - start) * value[:, None]
+        return np.clip(q, 0.0, end)
+
+    def score_of(rec: Records, method: str, value: np.ndarray, n_trips: int) -> TripTable:
+        moved = fitted_quant(rec, method, value)
+        inside = (moved[:, 1] <= rec.truth) & (rec.truth <= moved[:, 17])
+        return trip_table(rec, n_trips, values=pinball(moved, rec.truth), err=moved[:, 9] - rec.truth, inside=inside)
+
+    def per_cell(key: np.ndarray, rec: Records, method: str, shrink: float) -> dict[int, float]:
+        """Per key: for `mean` / `median` a shift (ft), for `scale` the advance multiplier minimising pinball."""
+        u, inv = np.unique(key, return_inverse=True)
+        if method == "mean":
+            s = np.bincount(inv, rec.err) / (np.bincount(inv) + shrink)
+            return {int(a): float(v) for a, v in zip(u, s)}
+        if method == "median":
+            out = {}
+            order = np.argsort(inv, kind="stable")
+            for a, idx in zip(u, np.split(order, np.cumsum(np.bincount(inv))[:-1])):
+                n = len(idx)
+                out[int(a)] = float(np.median(rec.err[idx])) * n / (n + shrink)
+            return out
+        grid = np.arange(0.6, 1.5001, 0.02)
+        losses = np.zeros((len(grid), len(u)))
+        for j, rho in enumerate(grid):
+            moved = fitted_quant(rec, "scale", np.full(len(rec.crps), rho))
+            losses[j] = np.bincount(inv, pinball(moved, rec.truth), minlength=len(u))
+        best = grid[losses.argmin(0)]
+        counts = np.bincount(inv)
+        shrunk = 1 + (best - 1) * counts / (counts + shrink)
+        return {int(a): float(v) for a, v in zip(u, shrunk)}
+
+    for method in ("mean", "median", "scale"):
+        kind = "scale" if method == "scale" else "shift"
+        neutral = 1.0 if method == "scale" else 0.0
+        base_m = score_of(val_rec, kind, np.full(len(val_rec.crps), neutral), n_val)
+        base_c = base_m.sum_crps.sum(0) / base_m.count.sum(0)
+        print(f"\ncorrection: {method}; positive = CRPS reduced. Baseline (with clipping to the route): "
+              + ", ".join(f"{h}s {v:.0f}" for h, v in zip(HORIZONS, base_c)))
+        print(f"{'structure':<24}" + "".join(f"{'train-fit %' + str(h):>13}{'oracle %' + str(h):>13}" for h in HORIZONS))
+        for name, keys in structures:
+            tkey, vkey = shrink_key(train_cov, train_rec, keys), shrink_key(val_cov, val_rec, keys)
+            fit_cells = per_cell(tkey, train_rec, method, 20.0)
+            oracle_cells = per_cell(vkey, val_rec, method, 0.0)
+            fit_v = np.array([fit_cells.get(int(k), neutral) for k in vkey])
+            ora_v = np.array([oracle_cells[int(k)] for k in vkey])
+            fitted, oracle = score_of(val_rec, kind, fit_v, n_val), score_of(val_rec, kind, ora_v, n_val)
+            fit_pct = 100 * (1 - (fitted.sum_crps.sum(0) / fitted.count.sum(0)) / base_c)
+            ora_pct = 100 * (1 - (oracle.sum_crps.sum(0) / oracle.count.sum(0)) / base_c)
+            print(f"{name:<24}" + "".join(f"{fit_pct[k]:13.1f}{ora_pct[k]:13.1f}" for k in range(4)), flush=True)
+    print("\n(CRPS reduction: fitted on the training sample's forecasts, oracle on the validation forecasts themselves)")
 
 
 if __name__ == "__main__":
