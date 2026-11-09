@@ -37,7 +37,7 @@ the training check and the cache; `E019-2` (`361xiv8i`, commit 318a845) ran 16:1
 19:12 on 11-08, through Adam step 460, and died without an error when the agent session
 restarted (it wasn't in tmux; the machine stayed up). Its log and `best.pt` are in
 `runs/failed/`: CRPS at 600 s 1,548 → 1,069 → 1,023 → 1,053 → 1,052 ft at steps 0, 100, 200,
-300, 400; log-likelihood still rising (−6.989 at step 400). Restarted from scratch in tmux.
+300, 400; log-likelihood still rising (−6.989 at step 400). Restarted from scratch in tmux (session `AAATA`, window `E019`).
 
 ```bash
 bash notebook/experiments/E019-all-routes-early-stopping/run.sh 0 /scratch4/home/adempst/projects/AAATA-GTFS/data
