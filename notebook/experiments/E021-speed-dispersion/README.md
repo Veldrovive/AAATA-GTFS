@@ -55,6 +55,18 @@ PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True CUDA_VISIBLE_DEVICES=2 uv run d
     --device cuda:0 --max-gpu-gb 20 --out runs/diagnostics > runs/diagnostics.log 2>&1
 ```
 
+The first pass's PIT histogram piles up at low values, which I read as stationary buses being
+observed almost exactly while σ is ~47 ft. So a second pass, `diagnostics2.py`, compares on
+E019's validation sample the observed and predicted chance of standing still (position change
+under 25 ft) and the mean and sd of the speed **given the bus moved at least 100 ft**
+(the same conditioning on both sides), by predicted speed; and the spread calibration per group.
+
+```bash
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True CUDA_VISIBLE_DEVICES=2 uv run diagnostics2.py \
+    --device cuda:0 --max-gpu-gb 20 --records runs/diagnostics/one_step_records.npz \
+    --out runs/diagnostics/conditional.json > runs/diagnostics2.log 2>&1
+```
+
 ### Part B (to be specified after Part A; committed before running)
 
 ## Results
