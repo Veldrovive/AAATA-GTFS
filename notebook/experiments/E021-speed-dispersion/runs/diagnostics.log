@@ -1,0 +1,434 @@
+loaded 79 shapes, 12671 training, 2016 validation, 4894 test trips; 598854 training observations
+per group: mean advance (mph) [0.0, 16.6, 23.3, 26.8, 33.4, 39.4, 51.1] percentiles [0, 10, 25, 50, 75, 90, 100]
+per group: per-second advance var (cells²) [0.001, 0.399, 0.47, 0.562, 0.695, 1.25, 1.663]
+per group: v / vmax [0.07, 0.21, 0.24, 0.28, 0.5, 0.56, 0.85]
+per group: v / vmin (above 1 means room to narrow) [1.0, 2.3, 2.59, 3.58, 5.0, 10.47, 826.78]
+per group: P(advance 0) [0.0, 0.037, 0.052, 0.117, 0.25, 0.273, 0.998] P(top advance) [0.0, 0.012, 0.035, 0.109, 0.25, 0.473, 0.999]
+queue exit 0.033254262063620886 per-group queue entry [0.002, 0.005, 0.006, 0.012, 0.02, 0.037, 0.476]
+road displacement over 30 s (ft): mean [0.0, 392.0, 649.0, 779.0, 1162.0, 1429.0, 2042.0], sd [2.0, 248.0, 344.0, 446.0, 478.0, 556.0, 806.0]; iid moves alone sd [5.0, 87.0, 94.0, 103.0, 114.0, 153.0, 177.0]
+road displacement over 300 s (ft): mean [1.0, 3923.0, 6490.0, 7786.0, 11620.0, 14288.0, 20424.0], sd [7.0, 1042.0, 1492.0, 1882.0, 2153.0, 2503.0, 3588.0]; iid moves alone sd [15.0, 274.0, 297.0, 324.0, 361.0, 484.0, 558.0]
+static:18b3288bc4f1:shp-4-55: 7654 intervals
+static:18b3288bc4f1:shp-4-06: 6471 intervals
+static:18b3288bc4f1:shp-28-10: 1185 intervals
+static:18b3288bc4f1:shp-28-12: 639 intervals
+static:18b3288bc4f1:shp-25-09: 1298 intervals
+static:18b3288bc4f1:shp-25-52: 1359 intervals
+static:18b3288bc4f1:shp-26-02: 1027 intervals
+static:18b3288bc4f1:shp-30-51: 1594 intervals
+static:18b3288bc4f1:shp-26-01: 724 intervals
+static:18b3288bc4f1:shp-27-04: 1736 intervals
+static:18b3288bc4f1:shp-30-05: 1925 intervals
+static:18b3288bc4f1:shp-47-02: 1185 intervals
+static:18b3288bc4f1:shp-27-52: 1908 intervals
+static:18b3288bc4f1:shp-3-03: 2946 intervals
+static:18b3288bc4f1:shp-42-03: 1245 intervals
+static:18b3288bc4f1:shp-42-52: 1629 intervals
+static:18b3288bc4f1:shp-43-02: 831 intervals
+static:18b3288bc4f1:shp-43-51: 917 intervals
+static:18b3288bc4f1:shp-44-02: 1346 intervals
+static:18b3288bc4f1:shp-45-03: 1190 intervals
+static:18b3288bc4f1:shp-45-51: 968 intervals
+static:18b3288bc4f1:shp-47-51: 1042 intervals
+static:18b3288bc4f1:shp-6-01: 1928 intervals
+static:18b3288bc4f1:shp-6-51: 3048 intervals
+static:18b3288bc4f1:shp-22-04: 2429 intervals
+static:18b3288bc4f1:shp-31-04: 887 intervals
+static:18b3288bc4f1:shp-44-52: 1060 intervals
+static:18b3288bc4f1:shp-31-51: 351 intervals
+static:18b3288bc4f1:shp-32-06: 1470 intervals
+static:18b3288bc4f1:shp-46-02: 1366 intervals
+static:18b3288bc4f1:shp-46-51: 1318 intervals
+static:18b3288bc4f1:shp-32-52: 1467 intervals
+static:18b3288bc4f1:shp-67-02: 2566 intervals
+static:18b3288bc4f1:shp-67-51: 2321 intervals
+static:18b3288bc4f1:shp-5-01: 4173 intervals
+static:18b3288bc4f1:shp-5-07: 3760 intervals
+static:18b3288bc4f1:shp-23-08: 1438 intervals
+static:18b3288bc4f1:shp-23-06: 2517 intervals
+static:18b3288bc4f1:shp-5-02: 857 intervals
+static:18b3288bc4f1:shp-5-08: 1113 intervals
+static:18b3288bc4f1:shp-62-01: 839 intervals
+static:18b3288bc4f1:shp-66-08: 1317 intervals
+static:18b3288bc4f1:shp-66-58: 1395 intervals
+static:18b3288bc4f1:shp-33-51: 810 intervals
+static:18b3288bc4f1:shp-68-51: 634 intervals
+static:18b3288bc4f1:shp-6-11: 610 intervals
+static:18b3288bc4f1:shp-6-64: 642 intervals
+static:18b3288bc4f1:shp-68-03: 676 intervals
+static:18b3288bc4f1:shp-33-01: 796 intervals
+static:18b3288bc4f1:shp-65-51: 1269 intervals
+static:18b3288bc4f1:shp-65-03: 1085 intervals
+static:18b3288bc4f1:shp-61-02: 810 intervals
+static:18b3288bc4f1:shp-61-51: 743 intervals
+static:18b3288bc4f1:shp-104-52: 1186 intervals
+static:18b3288bc4f1:shp-66-10: 609 intervals
+static:18b3288bc4f1:shp-66-51: 1217 intervals
+static:18b3288bc4f1:shp-62-03: 374 intervals
+static:18b3288bc4f1:shp-67-52: 276 intervals
+static:18b3288bc4f1:shp-34-01: 154 intervals
+static:18b3288bc4f1:shp-34-51: 232 intervals
+static:18b3288bc4f1:shp-64-02: 373 intervals
+static:18b3288bc4f1:shp-67-03: 300 intervals
+static:18b3288bc4f1:shp-23-07: 413 intervals
+static:18b3288bc4f1:shp-64-53: 312 intervals
+static:18b3288bc4f1:shp-63-51: 335 intervals
+static:18b3288bc4f1:shp-63-05: 288 intervals
+static:18b3288bc4f1:shp-32-07: 42 intervals
+static:18b3288bc4f1:shp-32-51: 153 intervals
+static:18b3288bc4f1:shp-46-04: 102 intervals
+static:18b3288bc4f1:shp-46-56: 102 intervals
+static:18b3288bc4f1:shp-42-04: 46 intervals
+static:18b3288bc4f1:shp-33-02: 70 intervals
+static:18b3288bc4f1:shp-66-07: 73 intervals
+static:18b3288bc4f1:shp-66-09: 160 intervals
+static:18b3288bc4f1:shp-66-52: 64 intervals
+static:18b3288bc4f1:shp-66-59: 30 intervals
+{
+ "n_intervals": 86570,
+ "dt_median": 30.0,
+ "overall": {
+  "residual_rms_ftps": 15.077544907168873,
+  "pred_sd_ftps": 17.304058912685058,
+  "ratio_mse_to_pred_var": 0.7592158938501636,
+  "mean_resid_ftps": 0.6596615368141303,
+  "z_sd": 1.0500678074315928,
+  "z_mean": 0.03336686632188556,
+  "z_kurtosis": 37.46841874429331,
+  "pit_hist": [
+   5551,
+   12212,
+   9343,
+   8652,
+   8552,
+   8433,
+   8366,
+   8077,
+   8030,
+   9354
+  ],
+  "share_abs_z_gt_3": 0.008132147395171537
+ },
+ "by_pred_speed": [
+  {
+   "bin": "<5",
+   "n": 6882,
+   "mean_pred_mph": 0.9929016503210848,
+   "mean_obs_mph": 3.8886193479846387,
+   "obs_var_mph2": 50.91306920718606,
+   "pred_var_mph2": 211.13597526901881,
+   "resid_rms_mph": 16.567837878376558,
+   "pred_sd_mph": 7.354220120494134,
+   "z_sd": 1.4723441620372915,
+   "pit_hist": [
+    165,
+    1630,
+    767,
+    763,
+    617,
+    564,
+    456,
+    470,
+    554,
+    896
+   ]
+  },
+  {
+   "bin": "5-10",
+   "n": 22670,
+   "mean_pred_mph": 7.584514729844799,
+   "mean_obs_mph": 7.730403141175859,
+   "obs_var_mph2": 61.845765599577625,
+   "pred_var_mph2": 65.61186088773547,
+   "resid_rms_mph": 7.7721196774286065,
+   "pred_sd_mph": 7.979588156867505,
+   "z_sd": 1.0681173406947777,
+   "pit_hist": [
+    1122,
+    3978,
+    2436,
+    2128,
+    2119,
+    2140,
+    2244,
+    2080,
+    1992,
+    2431
+   ]
+  },
+  {
+   "bin": "10-15",
+   "n": 19449,
+   "mean_pred_mph": 12.437895868832257,
+   "mean_obs_mph": 12.307716078840137,
+   "obs_var_mph2": 81.02224055851157,
+   "pred_var_mph2": 145.18308182073977,
+   "resid_rms_mph": 8.868626593337881,
+   "pred_sd_mph": 11.961982268349523,
+   "z_sd": 0.9772953336626073,
+   "pit_hist": [
+    1359,
+    2444,
+    2161,
+    2064,
+    2171,
+    1907,
+    1843,
+    1732,
+    1799,
+    1969
+   ]
+  },
+  {
+   "bin": "15-20",
+   "n": 14989,
+   "mean_pred_mph": 17.374391493098983,
+   "mean_obs_mph": 17.453323668587675,
+   "obs_var_mph2": 103.48673417605671,
+   "pred_var_mph2": 152.14511483208696,
+   "resid_rms_mph": 10.033419829384195,
+   "pred_sd_mph": 12.25102061941295,
+   "z_sd": 1.0421832724221303,
+   "pit_hist": [
+    1170,
+    1809,
+    1665,
+    1528,
+    1424,
+    1383,
+    1407,
+    1494,
+    1493,
+    1616
+   ]
+  },
+  {
+   "bin": "20-25",
+   "n": 11329,
+   "mean_pred_mph": 22.377672189734785,
+   "mean_obs_mph": 22.96308225508424,
+   "obs_var_mph2": 110.46954667822007,
+   "pred_var_mph2": 199.99200515764832,
+   "resid_rms_mph": 10.384959827540271,
+   "pred_sd_mph": 14.070238438654998,
+   "z_sd": 0.9750391910022838,
+   "pit_hist": [
+    947,
+    1213,
+    1203,
+    1007,
+    998,
+    1132,
+    1219,
+    1211,
+    1159,
+    1240
+   ]
+  },
+  {
+   "bin": "25-30",
+   "n": 6831,
+   "mean_pred_mph": 27.21120718442362,
+   "mean_obs_mph": 28.65922736722894,
+   "obs_var_mph2": 97.95778849285641,
+   "pred_var_mph2": 199.8698102791505,
+   "resid_rms_mph": 9.890702651608288,
+   "pred_sd_mph": 14.066801845979242,
+   "z_sd": 0.8688639613510485,
+   "pit_hist": [
+    440,
+    682,
+    614,
+    651,
+    703,
+    790,
+    777,
+    755,
+    666,
+    753
+   ]
+  },
+  {
+   "bin": "30-40",
+   "n": 4140,
+   "mean_pred_mph": 33.55925976083354,
+   "mean_obs_mph": 34.54684404871045,
+   "obs_var_mph2": 120.37484885017295,
+   "pred_var_mph2": 328.2357152753429,
+   "resid_rms_mph": 10.647251886644412,
+   "pred_sd_mph": 17.921642476112726,
+   "z_sd": 0.8407749875902433,
+   "pit_hist": [
+    274,
+    411,
+    471,
+    492,
+    498,
+    503,
+    402,
+    324,
+    358,
+    407
+   ]
+  },
+  {
+   "bin": ">=40",
+   "n": 280,
+   "mean_pred_mph": 46.94987449181807,
+   "mean_obs_mph": 34.22673033652309,
+   "obs_var_mph2": 702.7669703142274,
+   "pred_var_mph2": 1551.6226324273823,
+   "resid_rms_mph": 41.93297882794347,
+   "pred_sd_mph": 31.502156588227457,
+   "z_sd": 1.609235411369172,
+   "pit_hist": [
+    74,
+    45,
+    26,
+    19,
+    22,
+    14,
+    18,
+    11,
+    9,
+    42
+   ]
+  }
+ ],
+ "by_elements": [
+  {
+   "bin": "0",
+   "n": 37475,
+   "mean_pred_mph": 13.151958628311606,
+   "mean_obs_mph": 9.814409245329871,
+   "obs_var_mph2": 124.45767409756562,
+   "pred_var_mph2": 251.66734382126015,
+   "resid_rms_mph": 9.882800092318282,
+   "pred_sd_mph": 12.476084896257365,
+   "z_sd": 0.8708050033646946,
+   "pit_hist": [
+    4498,
+    9693,
+    5917,
+    4315,
+    3490,
+    2920,
+    2275,
+    1727,
+    1462,
+    1178
+   ]
+  },
+  {
+   "bin": "1",
+   "n": 31216,
+   "mean_pred_mph": 15.757686548421594,
+   "mean_obs_mph": 17.087747634237754,
+   "obs_var_mph2": 130.8407089316526,
+   "pred_var_mph2": 214.85201846148547,
+   "resid_rms_mph": 9.34671032976673,
+   "pred_sd_mph": 11.594790224178311,
+   "z_sd": 0.9418396856182479,
+   "pit_hist": [
+    977,
+    2184,
+    2775,
+    3410,
+    3789,
+    3770,
+    4007,
+    3742,
+    3370,
+    3192
+   ]
+  },
+  {
+   "bin": "2",
+   "n": 14534,
+   "mean_pred_mph": 16.09494619575107,
+   "mean_obs_mph": 21.734826468581154,
+   "obs_var_mph2": 124.57921430908657,
+   "pred_var_mph2": 189.15107264923054,
+   "resid_rms_mph": 11.222387213041252,
+   "pred_sd_mph": 10.720785671291504,
+   "z_sd": 0.977347638414583,
+   "pit_hist": [
+    75,
+    326,
+    626,
+    865,
+    1170,
+    1565,
+    1842,
+    2203,
+    2580,
+    3282
+   ]
+  },
+  {
+   "bin": ">=3",
+   "n": 3345,
+   "mean_pred_mph": 16.112302782475815,
+   "mean_obs_mph": 28.226496683087074,
+   "obs_var_mph2": 150.9930945392098,
+   "pred_var_mph2": 170.53457383737899,
+   "resid_rms_mph": 16.684543276089535,
+   "pred_sd_mph": 10.231521563537708,
+   "z_sd": 1.3750582144685126,
+   "pit_hist": [
+    1,
+    9,
+    25,
+    62,
+    103,
+    178,
+    242,
+    405,
+    618,
+    1702
+   ]
+  }
+ ],
+ "per_group_columns": [
+  "group",
+  "n",
+  "pred_ftps",
+  "obs_ftps",
+  "obs_var",
+  "pred_var",
+  "ratio_mse_to_pred_var"
+ ],
+ "autocorr_z": {
+  "1": [
+   0.11412398013437992,
+   78145
+  ],
+  "2": [
+   0.08103783575836383,
+   76800
+  ],
+  "3": [
+   0.09577090411500774,
+   75025
+  ],
+  "4": [
+   0.07246485841496035,
+   73408
+  ],
+  "6": [
+   0.046043787036982246,
+   69877
+  ],
+  "8": [
+   0.04284796417358394,
+   66417
+  ]
+ }
+}
+E019 reference on its validation sample (reproducing the log's numbers):
+  log-lik per observation -7.014109980196531
+  n: [22168, 20612, 18604, 16877]
+  crps: [324.81, 823.472, 1023.333, 997.545]
+  median_abs: [461.371, 1144.456, 1420.839, 1384.79]
+  bias: [-5.131, -38.65, 4.338, 109.194]
+  coverage: [0.764, 0.774, 0.783, 0.8]
+  var_ratio: [0.842, 1.081, 1.244, 1.385]

@@ -48,6 +48,22 @@ class PerSegmentExitChain(ReferenceChain):
         self.queue_exit = exit_per_segment[layout.segment_of_cell()]
 
 
+class StillSigmaChain(ReferenceChain):
+    """The reference chain with another observation noise for the stationary states."""
+
+    def __init__(self, layout: Layout, params: ModelParams, sigma_still: float) -> None:
+        super().__init__(layout, params)
+        self.sigma_still = sigma_still
+
+    def obs_likelihood(self, y: float) -> np.ndarray:
+        p = self.params
+        centers = (np.array([self.cell(s) for s in self.states]) + 0.5) * self.layout.cell_ft
+        sig = np.array([p.sigma_ft if s.kind == "move" else self.sigma_still for s in self.states])
+        z = (y - centers) / sig
+        normal = np.exp(-0.5 * z * z) / (sig * np.sqrt(2 * np.pi))
+        return (1 - p.outlier) * normal + p.outlier / (self.layout.n_cells * self.layout.cell_ft)
+
+
 def tilted(params: ModelParams, tilt: float, gamma: float) -> ModelParams:
     j = np.arange(params.move_probs.shape[1])
     w = params.move_probs * np.exp(tilt * j)[None]
@@ -124,6 +140,18 @@ def test_per_segment_queue_exit_matches_the_dense_chain() -> None:
     chain = PerSegmentExitChain(lay, params, exits)
     dense = dense_class_loglik([chain], np.ones(1), None, trip.steps, trip.dist_ft, trip.sched_steps)
     src = source_for(lay, params, [0.0], [0.0], [1.0], None, queue_exit_segment=exits)
+    ours = float(ClassForward(lay).log_likelihood(src, make_batch([trip])))
+    assert ours == pytest.approx(dense, abs=1e-9)
+
+
+def test_still_sigma_matches_the_dense_chain() -> None:
+    lay = layout()
+    params = model_params(lay)
+    trip = trips_for(lay)
+    chain = StillSigmaChain(lay, params, 8.0)
+    dense = dense_class_loglik([chain], np.ones(1), None, trip.steps, trip.dist_ft, trip.sched_steps)
+    src = source_for(lay, params, [0.0], [0.0], [1.0], None)
+    src.extra["sigma_still"] = torch.tensor(8.0, dtype=torch.float64)
     ours = float(ClassForward(lay).log_likelihood(src, make_batch([trip])))
     assert ours == pytest.approx(dense, abs=1e-9)
 

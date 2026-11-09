@@ -21,6 +21,9 @@ Options built on it (`VariantSpec`):
   Costs ×2 forward work.
 - **trip effect**: classes fixed per trip (a random-effect tilt on a small grid):
   a discretised random slowdown per trip. Costs × grid size.
+- **stationary noise** (`still_sigma`): the observation noise differs between the
+  moving state and the stationary ones. One parameter, no new state; it asks
+  whether the moving spread has been absorbed by a single sigma.
 """
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -31,7 +34,7 @@ import torch
 from torch import Tensor, nn
 
 from aaata_gtfs.model.data import ObservationBatch
-from aaata_gtfs.model.forward import Forecast, ForwardModel, ParameterSource, State
+from aaata_gtfs.model.forward import MIN_SIGMA_FT, Forecast, ForwardModel, ParameterSource, State
 from aaata_gtfs.model.network import NetworkLayout
 from aaata_gtfs.model.network_params import LayoutView, NetworkParameters
 
@@ -51,6 +54,9 @@ class VariantSpec:
     exit_prior_sd: float = 0.7
     #: Initial tilt scale (a class's tilt = its grid value × this).
     tilt_scale: float = 0.4
+    #: A second observation noise for states that aren't moving (queued, at a light,
+    #: dwelling or held): a stationary bus repeats its position, a moving one doesn't.
+    still_sigma: bool = False
 
 
 def class_grid(n_classes: int, switching: bool) -> np.ndarray:
@@ -83,6 +89,8 @@ class VariantParams(nn.Module):
                 self.prior_logit = nn.Parameter(torch.log(prior / prior.sum()).clone())
         if spec.group_queue_exit:
             self.exit_delta = nn.Parameter(torch.zeros(base.rows.n_groups, dtype=dtype, device=device))
+        if spec.still_sigma:
+            self.log_sigma_still = nn.Parameter(torch.tensor(np.log(20.0), dtype=dtype, device=device))
 
     def class_tilt(self) -> Tensor:
         if self.spec.n_classes == 1:
@@ -141,6 +149,7 @@ class VariantView(LayoutView):
         c["class_switch"] = v.switch()
         exit_ = v.group_exit()
         c["queue_exit_segment"] = None if exit_ is None else exit_[self._segment]
+        c["sigma_still"] = MIN_SIGMA_FT + torch.exp(v.log_sigma_still) if v.spec.still_sigma else None
         return c
 
 
@@ -188,16 +197,20 @@ class ClassForward(ForwardModel):
         y = torch.where(mask, y, torch.zeros_like(y))
         one = torch.ones((), dtype=self.dtype, device=self.device)
 
-        def lik(centers: Tensor) -> Tensor:
-            return torch.where(mask[:, None], self._obs(p, y, centers), one)
+        # Moving states use sigma_ft; the stationary ones sigma_still if there is one.
+        still = p if p.get("sigma_still") is None else {**p, "sigma_ft": p["sigma_still"]}
 
-        cell_lik = lik(self.centers)
-        light_lik = lik(self.light_centers)[:, :, None]
-        stop_lik = lik(self.stop_centers)
+        def lik(centers: Tensor, params: dict[str, Any]) -> Tensor:
+            return torch.where(mask[:, None], self._obs(params, y, centers), one)
+
+        cell_lik = lik(self.centers, p)
+        queue_lik = lik(self.centers, still)
+        light_lik = lik(self.light_centers, still)[:, :, None]
+        stop_lik = lik(self.stop_centers, still)
         out = []
         c = torch.zeros(y.shape[0], dtype=self.dtype, device=self.device)
         for s in states:
-            weighted = State(s.move * cell_lik, s.queue * cell_lik, s.light * light_lik,
+            weighted = State(s.move * cell_lik, s.queue * queue_lik, s.light * light_lik,
                              s.dwell * stop_lik[:, :, None], s.hold * stop_lik)
             out.append(weighted)
             c = c + weighted.move.sum(1) + weighted.queue.sum(1) + weighted.light.sum((1, 2)) + weighted.dwell.sum((1, 2)) + weighted.hold.sum(1)

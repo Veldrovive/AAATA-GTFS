@@ -67,7 +67,34 @@ PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True CUDA_VISIBLE_DEVICES=2 uv run d
     --out runs/diagnostics/conditional.json > runs/diagnostics2.log 2>&1
 ```
 
-### Part B (to be specified after Part A; committed before running)
+### Part B (specified after seeing Part A's first results, below; run from this commit)
+
+Part A went against my hypothesis 2 (the spread given moving is too *wide*, not too
+narrow; σ is ~47 ft while stationary buses repeat their position exactly; see Results).
+So I added to the option list a second observation noise for stationary states
+(`sigma2`, one parameter): if a single σ is the sink for what the movement can't
+express, this frees it. Updated expectation, before any fit: `sigma2` and per-group
+queue exit raise one-step log-likelihood with little change to forecasts (the movement
+parameters are not touched much); the regime and trip-effect classes raise
+long-horizon variance and calibration; a trip effect (a slowdown persisting through
+the trip) should fix var_ratio best, at some cost in compute; a larger `max_advance`
+changes little because the fitted variance is at 0.3 of what 3 cells already allow.
+
+Fits are on **routes 4, 104, 22, 25, 28, 43** (the same subset for everything, not all 79
+shapes, for compute; the reference is rescored on exactly the same trips), warm-started
+from E019's `best.pt`: Adam on the new parameters alone (E019 frozen), then on everything
+at lr 0.0125. `baseline` runs the second stage with no new parameters, so "more Adam on
+this subset" is separated from what a variant adds. Iterates are chosen by CRPS at 600 s on
+the *selection* half of the validation trips (odd positions); scores are reported on the
+other half (*report*), which no choice looked at, bootstrapped over trips (paired).
+
+```bash
+cd notebook/experiments/E021-speed-dispersion
+bash run_b.sh reference 2 9.5
+bash run_b.sh baseline 2 9.5     # etc: group_exit sigma2 k5 regime2 trip3
+uv run compare.py runs/reference runs/baseline runs/group_exit runs/sigma2 runs/k5 runs/regime2 runs/trip3 \
+    --json runs/compare.json > runs/compare.log
+```
 
 ## Results
 ## Conclusions

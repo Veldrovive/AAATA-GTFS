@@ -33,6 +33,7 @@ VARIANTS = {
     "regime2": VariantSpec("regime2", n_classes=2, switching=True),
     "trip3": VariantSpec("trip3", n_classes=3, tilt_scale=0.3),
     "trip5": VariantSpec("trip5", n_classes=5, tilt_scale=0.4),
+    "sigma2": VariantSpec("sigma2", still_sigma=True),
     "k5": VariantSpec("k5"),  # with --max-advance 5
 }
 
@@ -153,6 +154,8 @@ def main() -> None:
             switch = params.switch()
             if switch is not None:
                 info |= {"switch": switch.cpu().tolist(), "mean_dur_s": [float(1 / switch[0, 1]), float(1 / switch[1, 0])]}
+        if spec.still_sigma:
+            info["sigma_still_ft"] = float(views[ids[0]].constrained()["sigma_still"])
         exit_ = params.group_exit()
         if exit_ is not None:
             info["group_queue_s_percentiles"] = (1 / np.percentile(exit_.cpu().numpy(), [90, 75, 50, 25, 10])).round(1).tolist()
