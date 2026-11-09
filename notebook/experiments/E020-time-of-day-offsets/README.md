@@ -68,6 +68,19 @@ analysis (`ceiling.py`) fits a bias correction per structure (hour × day type; 
 days, shifting each forecast's quantiles, against an in-sample "oracle" that fits the
 validation trips themselves (the most any correction with this structure could do).
 
+### Stage 2: offline GLM offsets, scored through the chain
+```bash
+CUDA_VISIBLE_DEVICES=<gpu> uv run python notebook/experiments/E020-time-of-day-offsets/run_options.py cuda:0 ladder
+```
+`glm_offsets.py` builds per (group, 15-min bin, day type) tables of training time and
+distance (each ping interval's time spread over the groups it covered), and fits a
+penalised Poisson GLM (`log E[time] = log dist + a_g + eta`, components global / route /
+group × time basis, or a kernel of POIs or a spatial RBF grid × time basis). `eta` centred
+per group is the group's relative pace by time, turned into `Offsets` that change the
+group's moving speed (mode `tilt`), queue entry (`queue`) or both (`half`), with a damping
+factor κ, and scored as the reference is. Choices of options, λ and modes are made on the
+533 validation trips.
+
 ## Results
 
 ## Conclusions

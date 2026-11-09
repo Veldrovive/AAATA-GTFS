@@ -1,0 +1,8 @@
+code: 261c098
+79 shapes, 2337 groups, train trips 12671, val 2016
+validation sample: 533 trips
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference (val533)              325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141 [293 s]
+E019 log, 533 sample at best (step 200): CRPS 60/300/600/900 325/823/1023/998, ll -7.0141
+constant speed (val533)              675    675      -5   nan    1698   1698    -197   nan    2016   2016    -373   nan    1881   1881    -449   nan
+val533: per-horizon counts [22168, 20612, 18604, 16877]
