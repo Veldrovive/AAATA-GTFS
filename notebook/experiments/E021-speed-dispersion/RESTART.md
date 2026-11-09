@@ -1,7 +1,7 @@
 # Restarting E021 (paused 2026-11-09 for GPU space)
 
-Stopped on purpose during part B; nothing failed. Part A (diagnostics) is finished and written
-up in `README.md`; `reference` of part B is finished (`runs/reference/`); `baseline` and `k5`
+Stopped on purpose during part B; nothing failed. Part A (diagnostics) has run: its results are in
+`runs/diagnostics.log` and `runs/diagnostics2.log`, and the README's Results section is still empty; `reference` of part B is finished (`runs/reference/`); `baseline` and `k5`
 were stopped part-way, at about joint steps 20 and 50 of 150. Branch
 `worktree-agent-ac72e5457a6074e06`, worktree `.claude/worktrees/agent-ac72e5457a6074e06`.
 The `.npz` files in `runs/` are on disk, uncommitted.
