@@ -1,7 +1,7 @@
 # E020: How much forecast error do time-of-day and location covariates recover?
 
 - **Date:** 2026-11-09
-- **Status:** running
+- **Status:** paused 2026-11-09 for GPU space; see RESTART.md
 - **Commit:** each stage's commit is recorded in its log (`code:` line) and below.
 - **Data:** as E019: `--start 2026-10-25T19:00 --end 2026-11-08T06:20`, read-only from
   `/scratch4/home/adempst/projects/AAATA-GTFS/data`. Parameters: E019's `runs/net/best.pt`

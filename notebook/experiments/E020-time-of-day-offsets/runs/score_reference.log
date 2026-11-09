@@ -6,3 +6,14 @@ E019 reference (val533)              325    461      -5  0.76     823   1144    
 E019 log, 533 sample at best (step 200): CRPS 60/300/600/900 325/823/1023/998, ll -7.0141
 constant speed (val533)              675    675      -5   nan    1698   1698    -197   nan    2016   2016    -373   nan    1881   1881    -449   nan
 val533: per-horizon counts [22168, 20612, 18604, 16877]
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference (val_all)             327    464      -6  0.77     822   1142     -46  0.78    1038   1440       1  0.79    1025   1418     105  0.80  ll -7.0325 [791 s]
+E019 log, 533 sample at best (step 200): CRPS 60/300/600/900 325/823/1023/998, ll -7.0141
+constant speed (val_all)             678    678      -4   nan    1705   1705    -214   nan    2029   2029    -401   nan    1896   1896    -487   nan
+val_all: per-horizon counts [83391, 77468, 69885, 63397]
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference (train1200)           316    450       4  0.77     774   1075      -7  0.79     953   1320      19  0.80     910   1257      93  0.81  ll -7.0018 [556 s]
+E019 log, 533 sample at best (step 200): CRPS 60/300/600/900 325/823/1023/998, ll -7.0141
+constant speed (train1200)           666    666      -2   nan    1651   1651    -203   nan    1961   1961    -438   nan    1815   1815    -568   nan
+train1200: per-horizon counts [52497, 49066, 44755, 40991]
+done 2026-11-09T14:56:46
