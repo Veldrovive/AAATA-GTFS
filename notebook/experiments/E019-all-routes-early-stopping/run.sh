@@ -11,5 +11,5 @@ fit="--adam-iters 2000 --batch-size 32 --adam-shapes 4 --max-iter 30 --lbfgs-chu
 val="--val-dates 20261104,20261107 --val-trips 500 --val-every 100 --val-horizon 600 --patience 3 --min-improvement 0.002 --lr-halvings 2"
 export CUDA_VISIBLE_DEVICES=$1
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
-uv run scripts/fit_network.py --routes all $data $recipe $fit $val --wandb-name E019-2 --device cuda:0 --out $R/net > $R/net.log 2>&1
+uv run scripts/fit_network.py --routes all $data $recipe $fit $val --wandb-name E019-3 --device cuda:0 --out $R/net > $R/net.log 2>&1
 exit $?  # the fit's status, so a failure shows

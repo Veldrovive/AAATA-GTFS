@@ -32,8 +32,12 @@ iterations), which stops at its next plateau. Final parameters: the best seen. T
 recipe otherwise. Each check also scores the log-likelihood of a fixed sample of ~500
 training trips, to compare with validation. Prepared trips are cached by database hash,
 settings and code (`<data>/cache/trips/`). Metrics go to Weights & Biases (project
-`aaata-gtfs`, run `E019-2`; a first launch, `E019`, was stopped during preparation to add
-the training check and the cache).
+`aaata-gtfs`, run `E019-3`). Earlier launches: `E019` was stopped during preparation to add
+the training check and the cache; `E019-2` (`361xiv8i`, commit 318a845) ran 16:14 to about
+19:12 on 11-08, through Adam step 460, and died without an error when the agent session
+restarted (it wasn't in tmux; the machine stayed up). Its log and `best.pt` are in
+`runs/failed/`: CRPS at 600 s 1,548 → 1,069 → 1,023 → 1,053 → 1,052 ft at steps 0, 100, 200,
+300, 400; log-likelihood still rising (−6.989 at step 400). Restarted from scratch in tmux.
 
 ```bash
 bash notebook/experiments/E019-all-routes-early-stopping/run.sh 0 /scratch4/home/adempst/projects/AAATA-GTFS/data

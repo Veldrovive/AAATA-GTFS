@@ -328,6 +328,9 @@ rather than pytest-asyncio.
 **Starting a fit:** `scripts/fit_network.py` logs to Weights & Biases (project
 `aaata-gtfs`) and prints `wandb run: <url>` near the top of its log. Whenever you start a
 training run, **tell the user that link** as soon as it appears; don't just say it started.
+Run every long fit in **tmux** (`tmux new-session -d -s <experiment> '...'`, on a new, uniquely
+named session; never one that's already there), so it outlives this agent's session: a detached
+background process died when the session restarted (E019).
 
 ## Conventions
 
