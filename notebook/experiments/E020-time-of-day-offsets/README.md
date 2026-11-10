@@ -1,8 +1,7 @@
 # E020: How much forecast error do time-of-day and location covariates recover?
 
 - **Date:** 2026-11-09
-- **Status:** done on validation days (2026-11-10); the single test-set confirmation is still to
-  run (no free GPU; `drive_test.sh`). Paused once on 11-09 for GPU space (`RESTART.md`).
+- **Status:** done (2026-11-10), including the single test-set confirmation
 - **Commit:** each run's log has its `code:` line: reference scoring 261c098, ladder da2ba8f /
   5b8218c, modes and end-to-end fits 0386ea9 / df89190 (the latter only adds an assert).
 - **Machine:** GPU 1 (11-09), GPU 0 (11-10), one job at a time, 20 GB cap.
@@ -192,6 +191,21 @@ log-likelihood at its step budget; CRPS flat after ~150 steps).
 E019's near-zero overall bias was Wednesday's +140 ft and Saturday's −217 ft cancelling; the offsets
 fix Saturday's and leave Wednesday's, which looks like that day running slower than the training
 weekdays (a day effect, not time of day).
+
+### Test-set confirmation (stage 4)
+Run 2026-11-10 on GPU 0 from commit `981bcff` (`drive_test.sh 0`; `runs/test_confirm.log`,
+`runs/paired_test.log`): the recommended option only, `glob+route(1e4)+group λ1e4 [half κ1]`,
+against E019 on all 4,894 held-out test trips of the 79 shapes.
+
+| | CRPS 60 / 300 / 600 / 900 s | bias 600 / 900 s | 80% coverage 600 / 900 s | log-lik |
+|---|---|---|---|---|
+| E019 reference | 316 / 777 / 972 / 950 | +41 / +150 | 0.80 / 0.81 | −7.0075 |
+| recommended | 311 / 735 / 884 / 835 | +17 / +116 | 0.83 / 0.84 | −7.0090 |
+
+Paired change in CRPS (95% bootstrap interval over trips): 60 s −1.4% (−1.6, −1.3); 300 s
+−5.5% (−5.8, −5.1); **600 s −9.1% (−9.8, −8.4); 900 s −12.2% (−13.1, −11.2)**; log-likelihood
+−0.0015 per observation (−0.0033, +0.0002). The validation-day gains (−9.0% / −11.6%) hold on
+the test set, on far more trips; coverage rises a little above 0.80 (slightly too wide).
 
 ## Conclusions
 - **About 6% of CRPS at 600 s and 8% at 900 s comes from one network-wide time-of-day curve**

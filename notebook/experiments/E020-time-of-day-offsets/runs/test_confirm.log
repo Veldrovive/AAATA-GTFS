@@ -1,0 +1,7 @@
+code: 981bcff
+test set: 4894 trips
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+constant speed (test)                668    668      -1   nan    1660   1660    -185   nan    1983   1983    -367   nan    1843   1843    -440   nan
+E019 reference (test)                316    449       4  0.77     777   1079      -7  0.79     972   1345      41  0.80     950   1313     150  0.81  ll -7.0075 [1234 s]
+glob+route(1e4)+group λ1e4 [half κ1] (test)   311    442       2  0.78     735   1016     -17  0.82     884   1219      17  0.83     835   1152     116  0.84  ll -7.0090 [1234 s]
+driver exited with status 0
