@@ -101,6 +101,7 @@ def main() -> None:
     parser.add_argument("--val-every", type=int, default=50)
     parser.add_argument("--patience", type=int, default=3)
     parser.add_argument("--no-wandb", action="store_true")
+    parser.add_argument("--smoke", action="store_true", help="One training step, no validation or saving, then stop")
     args = parser.parse_args()
     device = torch.device(args.device)
     if device.type == "cuda":
@@ -147,9 +148,9 @@ def main() -> None:
 
     out = R / f"fit_{args.name}"
     out.mkdir(parents=True, exist_ok=True)
-    best = validate(0)
+    best = float("inf") if args.smoke else validate(0)
     best_state = {k: v.detach().clone() for k, v in offsets.state_dict().items()}
-    best_result = validate.last  # type: ignore[attr-defined]
+    best_result = None if args.smoke else validate.last  # type: ignore[attr-defined]
     since = 0
     opt = torch.optim.Adam(offsets.parameters(), lr=args.lr)
     rng = np.random.default_rng(0)
@@ -171,15 +172,19 @@ def main() -> None:
                                                       offsets.offsets())
                 loss = -ll.sum() / scale
                 loss.backward()
-                total += float(loss)
+                total += loss.item()
         penalty = offsets.penalty(args.lam_global, args.lam_route, args.lam_group) / n_train_obs
         penalty.backward()
         opt.step()
+        if args.smoke:
+            print(f"smoke: step took {time.time() - t0:.0f} s, minibatch log-lik {-total:.4f}, "
+                  f"penalty {penalty.item():.5f}, peak GPU {torch.cuda.max_memory_allocated(device) / 1e9:.1f} GB", flush=True)
+            return
         if step % 10 == 0:
-            print(f"step {step}: minibatch log-lik {-total:.4f}, penalty {float(penalty):.5f}, {time.time() - t0:.0f} s",
+            print(f"step {step}: minibatch log-lik {-total:.4f}, penalty {penalty.item():.5f}, {time.time() - t0:.0f} s",
                   flush=True)
             if run is not None:
-                run.log({"opt_step": float(step), "train/minibatch_log_lik": -total, "train/penalty": float(penalty)})
+                run.log({"opt_step": float(step), "train/minibatch_log_lik": -total, "train/penalty": penalty.item()})
         if step % args.val_every == 0:
             score = validate(step)
             if score < best * (1 - 0.002):

@@ -81,6 +81,26 @@ group's moving speed (mode `tilt`), queue entry (`queue`) or both (`half`), with
 factor κ, and scored as the reference is. Choices of options, λ and modes are made on the
 533 validation trips.
 
+### Stage 2b: modes and damping on the best structures
+After reading the 21-option ladder (`runs/ladder.log`, `runs/ladder_resume.log`) the options
+carried forward, chosen as structures whose gain holds across neighbouring λ and whose
+log-likelihood cost stays small, are: `global_fourier3` (the simplest), `route_group_1e4`,
+`route_group_1e3` and `spline_route_group`. Each is scored with `--mode queue`, `--mode half`, and
+(all but the spline) `--mode tilt --kappa 0.7`, on the same 533 trips. λ 1e2 is dropped: its CRPS is
+best but its log pace offsets reach ±2.8, which is not a speed effect.
+
+### Stage 3: end-to-end fits
+`fit_offsets.py` learns offsets through the chain's likelihood, E019's parameters frozen, Adam on
+training trips (no validation days, no test set), from zero, stopped on validation CRPS at 600 s.
+Fits: `net` (global + route × hour + group × Fourier, tilt and queue, λ global 1, route and group
+5,000; chosen by approximately matching the curvature of the Poisson GLM, whose penalty is in
+seconds of exposure), 300 steps, and `global` (the global curve only, tilt and queue), 150 steps.
+Both log to Weights & Biases as `E020-net` and `E020-global`.
+
+```bash
+tmux new-window -t AAATA: -n E020-driver 'bash notebook/experiments/E020-time-of-day-offsets/drive_stage3.sh 0; exec bash'
+```
+
 ## Results
 
 ## Conclusions
