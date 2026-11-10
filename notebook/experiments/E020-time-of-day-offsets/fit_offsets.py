@@ -199,6 +199,7 @@ def main() -> None:
                     break
     offsets.load_state_dict(best_state)
     torch.save(best_state, out / "best_offsets.pt")
+    assert best_result is not None  # always, past the smoke test's return
     records, ll, nobs, table = best_result
     print(f"best CRPS at 600 s: {best:.1f} ft")
     print(table_row(f"E020 fit {args.name}", table, float(ll.sum() / nobs.sum())), flush=True)
