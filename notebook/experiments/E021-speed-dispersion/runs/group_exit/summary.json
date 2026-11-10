@@ -1,0 +1,18 @@
+{
+ "variant": "group_exit",
+ "best_select_crps": 980.7767537120379,
+ "info": {
+  "sigma_ft": 38.118996020215114,
+  "outlier": 0.007429682896051953,
+  "mean_queue_s": 33.32043351456116,
+  "group_queue_s_percentiles": [
+   23.2,
+   33.3,
+   33.3,
+   33.3,
+   33.3
+  ]
+ },
+ "code": "c5e75c1-dirty",
+ "command": "fit_variant.py --variant group_exit --extras-steps 40 --joint-steps 150 --routes 4,104,22,25,28,43 --device cuda:0 --max-gpu-gb 9.5 --max-cost 6e7 --out runs/group_exit"
+}

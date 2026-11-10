@@ -1,0 +1,26 @@
+{
+ "variant": "trip3",
+ "best_select_crps": 978.7807518998159,
+ "info": {
+  "sigma_ft": 46.70753568185243,
+  "outlier": 0.00816690996758422,
+  "mean_queue_s": 30.07133335531052,
+  "tilt": [
+   -0.3,
+   0.0,
+   0.3
+  ],
+  "gamma": [
+   -0.0,
+   0.0,
+   0.0
+  ],
+  "prior": [
+   0.10650697891920076,
+   0.7869860421615985,
+   0.10650697891920076
+  ]
+ },
+ "code": "c5e75c1-dirty",
+ "command": "fit_variant.py --variant trip3 --extras-steps 40 --joint-steps 80 --routes 4,104,22,25,28,43 --device cuda:0 --max-gpu-gb 9.5 --max-cost 6e7 --out runs/trip3"
+}

@@ -1,0 +1,30 @@
+command: fit_variant.py --variant trip3 --extras-steps 40 --joint-steps 80 --routes 4,104,22,25,28,43 --device cuda:0 --max-gpu-gb 9.5 --max-cost 6e7 --out runs/trip3
+code: c5e75c1-dirty
+loaded 79 shapes, 12671 training, 2016 validation, 4894 test trips; 598854 training observations
+11 shapes of routes ['104', '22', '25', '28', '4', '43']: 2907 training, 454 validation trips
+start: selection-half CRPS 600 s 978.8
+extras 0: minibatch log-lik -7.0494  penalty 0.00000  (40 s)
+extras 10: minibatch log-lik -7.0882  penalty 0.00000  (485 s)
+extras 20: minibatch log-lik -7.1144  penalty 0.00000  (883 s)
+extras 30: minibatch log-lik -7.0018  penalty 0.00000  (1292 s)
+extras step 40: selection-half CRPS 600 s 984.3
+joint 0: minibatch log-lik -6.9314  penalty 0.00000  (47 s)
+joint 10: minibatch log-lik -6.8898  penalty 0.00000  (498 s)
+joint 20: minibatch log-lik -7.0026  penalty 0.00000  (985 s)
+joint 30: minibatch log-lik -6.8408  penalty 0.00000  (1455 s)
+joint 40: minibatch log-lik -6.8589  penalty 0.00000  (1973 s)
+joint step 50: selection-half CRPS 600 s 981.6
+joint 50: minibatch log-lik -7.0489  penalty 0.00000  (3092 s)
+joint 60: minibatch log-lik -6.9339  penalty 0.00000  (3618 s)
+joint 70: minibatch log-lik -7.0692  penalty 0.00000  (4138 s)
+joint step 80: selection-half CRPS 600 s 989.9
+fitted in 7536 s
+all validation trips (report and selection halves):
+  log-lik per observation -6.9986
+  n: [21562, 20262, 18669, 17380]
+  crps: [317.35, 772.693, 1003.03, 1080.546]
+  median_abs: [454.517, 1074.527, 1388.813, 1490.75]
+  bias: [8.679, 68.957, 240.375, 395.521]
+  coverage: [0.762, 0.775, 0.775, 0.766]
+  var_ratio: [0.825, 0.968, 1.147, 1.357]
+parameters: {"sigma_ft": 46.70753568185243, "outlier": 0.00816690996758422, "mean_queue_s": 30.07133335531052, "tilt": [-0.3, 0.0, 0.3], "gamma": [-0.0, 0.0, 0.0], "prior": [0.10650697891920076, 0.7869860421615985, 0.10650697891920076]}
