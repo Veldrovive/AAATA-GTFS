@@ -1,0 +1,112 @@
+code: 5b8218c
+train exposure: 5098 bus-hours, 74605 miles
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference                       325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141
+constant speed                       675    675      -5   nan    1698   1698    -197   nan    2016   2016    -373   nan    1881   1881    -449   nan
+glob + group×fourier2 λ1e2 [tilt κ1]   319    451       7  0.78     764   1059      33  0.81     905   1259     109  0.82     852   1186     236  0.84  ll -7.0565 [fit 90 s, score 249 s]
+    Δ CRPS vs reference (bootstrap over trips): 60s -1.9% (-2.6, -1.3); 300s -7.3% (-8.9, -5.8); 600s -11.5% (-14.2, -8.7); 900s -14.6% (-18.4, -10.5)
+    Δ log-lik per obs: -0.0424; η range: -2.13 to +2.78
+code: 5b8218c
+train exposure: 5098 bus-hours, 74605 miles
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference                       325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141
+constant speed                       675    675      -5   nan    1698   1698    -197   nan    2016   2016    -373   nan    1881   1881    -449   nan
+glob + group×fourier2 λ1e3 [tilt κ1]   318    452       7  0.78     768   1065      37  0.81     915   1273     115  0.82     866   1206     243  0.84  ll -7.0327 [fit 90 s, score 251 s]
+    Δ CRPS vs reference (bootstrap over trips): 60s -2.0% (-2.5, -1.5); 300s -6.7% (-8.1, -5.4); 600s -10.6% (-12.9, -8.2); 900s -13.2% (-16.4, -9.6)
+    Δ log-lik per obs: -0.0185; η range: -1.47 to +1.16
+code: 5b8218c
+train exposure: 5098 bus-hours, 74605 miles
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference                       325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141
+constant speed                       675    675      -5   nan    1698   1698    -197   nan    2016   2016    -373   nan    1881   1881    -449   nan
+glob + group×fourier2 λ1e4 [tilt κ1]   320    455       9  0.78     783   1087      36  0.80     941   1309     116  0.81     895   1246     243  0.83  ll -7.0205 [fit 88 s, score 243 s]
+    Δ CRPS vs reference (bootstrap over trips): 60s -1.4% (-1.8, -1.1); 300s -4.9% (-5.9, -3.8); 600s -8.1% (-9.9, -6.2); 900s -10.3% (-13.0, -7.4)
+    Δ log-lik per obs: -0.0064; η range: -0.84 to +0.46
+code: 5b8218c
+train exposure: 5098 bus-hours, 74605 miles
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference                       325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141
+constant speed                       675    675      -5   nan    1698   1698    -197   nan    2016   2016    -373   nan    1881   1881    -449   nan
+glob + group×fourier2 λ1e5 [tilt κ1]   322    457      11  0.78     793   1103      38  0.79     957   1330     116  0.81     915   1272     237  0.82  ll -7.0233 [fit 85 s, score 246 s]
+    Δ CRPS vs reference (bootstrap over trips): 60s -0.9% (-1.2, -0.6); 300s -3.7% (-4.6, -2.7); 600s -6.5% (-8.1, -4.7); 900s -8.3% (-10.8, -5.6)
+    Δ log-lik per obs: -0.0092; η range: -0.32 to +0.20
+code: 5b8218c
+train exposure: 5098 bus-hours, 74605 miles
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference                       325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141
+constant speed                       675    675      -5   nan    1698   1698    -197   nan    2016   2016    -373   nan    1881   1881    -449   nan
+glob+route(1e4)+group λ1e2 [tilt κ1]   318    451       7  0.78     762   1056      32  0.81     902   1252     106  0.83     848   1178     233  0.84  ll -7.0565 [fit 116 s, score 244 s]
+    Δ CRPS vs reference (bootstrap over trips): 60s -2.0% (-2.6, -1.3); 300s -7.4% (-9.0, -5.9); 600s -11.9% (-14.4, -9.1); 900s -15.0% (-18.7, -10.9)
+    Δ log-lik per obs: -0.0424; η range: -2.12 to +2.78
+code: 5b8218c
+train exposure: 5098 bus-hours, 74605 miles
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference                       325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141
+constant speed                       675    675      -5   nan    1698   1698    -197   nan    2016   2016    -373   nan    1881   1881    -449   nan
+glob+route(1e4)+group λ1e3 [tilt κ1]   318    451       6  0.78     766   1061      35  0.81     910   1264     111  0.82     859   1195     238  0.84  ll -7.0325 [fit 116 s, score 242 s]
+    Δ CRPS vs reference (bootstrap over trips): 60s -2.1% (-2.6, -1.6); 300s -7.0% (-8.3, -5.7); 600s -11.1% (-13.5, -8.7); 900s -13.9% (-17.1, -10.3)
+    Δ log-lik per obs: -0.0184; η range: -1.50 to +1.16
+code: 5b8218c
+train exposure: 5098 bus-hours, 74605 miles
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference                       325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141
+constant speed                       675    675      -5   nan    1698   1698    -197   nan    2016   2016    -373   nan    1881   1881    -449   nan
+glob+route(1e4)+group λ1e4 [tilt κ1]   320    454       8  0.78     779   1081      32  0.80     932   1295     109  0.81     883   1227     231  0.83  ll -7.0197 [fit 115 s, score 248 s]
+    Δ CRPS vs reference (bootstrap over trips): 60s -1.5% (-1.9, -1.2); 300s -5.4% (-6.5, -4.3); 600s -8.9% (-10.9, -7.0); 900s -11.5% (-14.2, -8.6)
+    Δ log-lik per obs: -0.0056; η range: -0.85 to +0.45
+code: 5b8218c
+train exposure: 5098 bus-hours, 74605 miles
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference                       325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141
+constant speed                       675    675      -5   nan    1698   1698    -197   nan    2016   2016    -373   nan    1881   1881    -449   nan
+glob + POI×fourier3 λ1e2 [tilt κ1]   323    458      11  0.78     794   1104      38  0.79     958   1329     115  0.81     917   1274     234  0.82  ll -7.0288 [fit 88 s, score 247 s]
+    Δ CRPS vs reference (bootstrap over trips): 60s -0.7% (-1.1, -0.3); 300s -3.5% (-4.7, -2.5); 600s -6.4% (-8.3, -4.6); 900s -8.0% (-10.6, -5.3)
+    Δ log-lik per obs: -0.0147; η range: -1.08 to +0.99
+code: 5b8218c
+train exposure: 5098 bus-hours, 74605 miles
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference                       325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141
+constant speed                       675    675      -5   nan    1698   1698    -197   nan    2016   2016    -373   nan    1881   1881    -449   nan
+glob + POI×fourier3 λ1e3 [tilt κ1]   322    458      11  0.78     794   1103      38  0.79     957   1328     114  0.81     917   1273     233  0.82  ll -7.0264 [fit 88 s, score 248 s]
+    Δ CRPS vs reference (bootstrap over trips): 60s -0.7% (-1.1, -0.4); 300s -3.6% (-4.7, -2.6); 600s -6.5% (-8.3, -4.7); 900s -8.1% (-10.7, -5.4)
+    Δ log-lik per obs: -0.0123; η range: -0.88 to +0.81
+code: 5b8218c
+train exposure: 5098 bus-hours, 74605 miles
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference                       325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141
+constant speed                       675    675      -5   nan    1698   1698    -197   nan    2016   2016    -373   nan    1881   1881    -449   nan
+glob + POI×fourier3 λ1e4 [tilt κ1]   322    458      11  0.78     794   1103      37  0.79     957   1330     112  0.81     916   1274     230  0.82  ll -7.0238 [fit 89 s, score 245 s]
+    Δ CRPS vs reference (bootstrap over trips): 60s -0.8% (-1.1, -0.5); 300s -3.6% (-4.7, -2.7); 600s -6.4% (-8.2, -4.7); 900s -8.1% (-10.6, -5.4)
+    Δ log-lik per obs: -0.0097; η range: -0.61 to +0.64
+code: 5b8218c
+train exposure: 5098 bus-hours, 74605 miles
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference                       325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141
+constant speed                       675    675      -5   nan    1698   1698    -197   nan    2016   2016    -373   nan    1881   1881    -449   nan
+glob + RBF×fourier3 λ1e2 [tilt κ1]   324    459       9  0.77     788   1096      33  0.80     945   1313     103  0.81     905   1252     220  0.82  ll -7.0466 [fit 91 s, score 244 s]
+    Δ CRPS vs reference (bootstrap over trips): 60s -0.3% (-0.9, +0.3); 300s -4.3% (-5.7, -3.0); 600s -7.6% (-9.9, -5.3); 900s -9.2% (-12.3, -5.9)
+    Δ log-lik per obs: -0.0325; η range: -1.17 to +2.47
+code: 5b8218c
+train exposure: 5098 bus-hours, 74605 miles
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference                       325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141
+constant speed                       675    675      -5   nan    1698   1698    -197   nan    2016   2016    -373   nan    1881   1881    -449   nan
+glob + RBF×fourier3 λ1e3 [tilt κ1]   323    458       9  0.77     786   1094      37  0.80     943   1309     107  0.81     902   1248     221  0.82  ll -7.0389 [fit 91 s, score 248 s]
+    Δ CRPS vs reference (bootstrap over trips): 60s -0.6% (-1.1, -0.0); 300s -4.5% (-5.9, -3.2); 600s -7.9% (-10.1, -5.7); 900s -9.6% (-12.5, -6.4)
+    Δ log-lik per obs: -0.0248; η range: -0.60 to +1.03
+code: 5b8218c
+train exposure: 5098 bus-hours, 74605 miles
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference                       325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141
+constant speed                       675    675      -5   nan    1698   1698    -197   nan    2016   2016    -373   nan    1881   1881    -449   nan
+glob + RBF×fourier3 λ1e4 [tilt κ1]   322    457      10  0.78     787   1094      37  0.80     944   1310     110  0.81     902   1251     225  0.82  ll -7.0278 [fit 92 s, score 249 s]
+    Δ CRPS vs reference (bootstrap over trips): 60s -0.8% (-1.3, -0.3); 300s -4.5% (-5.7, -3.3); 600s -7.8% (-9.8, -5.8); 900s -9.5% (-12.3, -6.7)
+    Δ log-lik per obs: -0.0137; η range: -0.44 to +0.35
+code: 5b8218c
+train exposure: 5098 bus-hours, 74605 miles
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference                       325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141
+constant speed                       675    675      -5   nan    1698   1698    -197   nan    2016   2016    -373   nan    1881   1881    -449   nan
+route(spline)+group(spline) 1e4 [tilt κ1]   321    456       5  0.77     796   1107      12  0.79     965   1341      82  0.80     921   1275     199  0.82  ll -7.0119 [fit 273 s, score 254 s]
+    Δ CRPS vs reference (bootstrap over trips): 60s -1.1% (-1.4, -0.8); 300s -3.4% (-4.1, -2.6); 600s -5.7% (-7.0, -4.4); 900s -7.7% (-9.7, -5.6)
+    Δ log-lik per obs: +0.0022; η range: -0.43 to +0.26

@@ -1,0 +1,82 @@
+command: notebook/experiments/E020-time-of-day-offsets/fit_offsets.py cuda:0 --name net --kinds global,route,group --params tilt,queue --lam-global 1 --lam-route 5000 --lam-group 5000 --steps 300
+code: df89190
+49,716 offset parameters; 598,854 training observations
+wandb: [wandb.login()] Loaded credentials for https://api.forge.coreweave.com from /home/adempst/.netrc.
+wandb: Currently logged in as: veldrovive to https://api.forge.coreweave.com. Use `wandb login --relogin` to force relogin
+wandb: Tracking run with wandb version 0.31.0
+wandb: Run data is saved locally in /scratch4/home/adempst/projects/AAATA-GTFS/.claude/worktrees/agent-a1c7b0b7ce090a2b0/wandb/run-20261110_105347-lk1s4sxk
+wandb: Run `wandb offline` to turn off syncing.
+wandb: Syncing run E020-net
+wandb: ⭐️ View project at https://forge.coreweave.com/wandb/veldrovive/aaata-gtfs
+wandb: 🚀 View run at https://forge.coreweave.com/wandb/veldrovive/aaata-gtfs/runs/lk1s4sxk
+wandb run: https://forge.coreweave.com/wandb/veldrovive/aaata-gtfs/runs/lk1s4sxk
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference                       325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141
+step 0                               325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141 [242 s]
+step 10: minibatch log-lik -7.1074, penalty 0.03233, 160 s
+step 20: minibatch log-lik -6.8778, penalty 0.03502, 339 s
+step 30: minibatch log-lik -6.9825, penalty 0.03535, 505 s
+step 40: minibatch log-lik -7.1165, penalty 0.03301, 677 s
+step 50: minibatch log-lik -6.9886, penalty 0.03799, 841 s
+step 50                              323    458      -8  0.76     805   1117     -47  0.78     976   1353     -13  0.80     933   1292      99  0.82  ll -7.0125 [246 s]
+step 60: minibatch log-lik -7.0347, penalty 0.03721, 1245 s
+step 70: minibatch log-lik -6.8135, penalty 0.03733, 1432 s
+step 80: minibatch log-lik -6.9176, penalty 0.03641, 1591 s
+step 90: minibatch log-lik -6.9862, penalty 0.03929, 1773 s
+step 100: minibatch log-lik -6.9833, penalty 0.03673, 1953 s
+step 100                             322    457      -3  0.77     798   1107     -24  0.79     961   1333      11  0.80     911   1264     115  0.82  ll -7.0087 [248 s]
+step 110: minibatch log-lik -7.0286, penalty 0.03591, 2371 s
+step 120: minibatch log-lik -6.9685, penalty 0.03581, 2557 s
+step 130: minibatch log-lik -6.9495, penalty 0.03272, 2736 s
+step 140: minibatch log-lik -7.0317, penalty 0.03241, 2921 s
+step 150: minibatch log-lik -7.0597, penalty 0.03469, 3093 s
+step 150                             321    456       0  0.77     795   1102     -12  0.79     958   1327      40  0.80     912   1266     151  0.82  ll -7.0073 [247 s]
+step 160: minibatch log-lik -6.8938, penalty 0.03778, 3511 s
+step 170: minibatch log-lik -6.8510, penalty 0.03663, 3681 s
+step 180: minibatch log-lik -6.8869, penalty 0.03791, 3848 s
+step 190: minibatch log-lik -6.9457, penalty 0.03392, 4011 s
+step 200: minibatch log-lik -6.8825, penalty 0.03522, 4190 s
+step 200                             321    457      12  0.77     794   1103      42  0.79     956   1327     116  0.80     907   1262     224  0.83  ll -7.0086 [252 s]
+step 210: minibatch log-lik -7.0365, penalty 0.03594, 4615 s
+step 220: minibatch log-lik -7.0483, penalty 0.03345, 4791 s
+step 230: minibatch log-lik -6.9445, penalty 0.04083, 4971 s
+step 240: minibatch log-lik -6.9602, penalty 0.03663, 5153 s
+step 250: minibatch log-lik -7.1366, penalty 0.04224, 5320 s
+step 250                             322    457       3  0.77     794   1102       1  0.79     953   1321      53  0.80     907   1254     163  0.82  ll -7.0075 [250 s]
+step 260: minibatch log-lik -7.0788, penalty 0.04035, 5761 s
+step 270: minibatch log-lik -6.8927, penalty 0.03652, 5938 s
+step 280: minibatch log-lik -6.9523, penalty 0.03749, 6110 s
+step 290: minibatch log-lik -6.9533, penalty 0.03117, 6316 s
+step 300: minibatch log-lik -6.9444, penalty 0.03650, 6497 s
+step 300                             321    456       1  0.77     796   1105      -9  0.79     956   1326      34  0.80     906   1259     129  0.82  ll -7.0065 [247 s]
+best CRPS at 600 s: 953.4 ft
+E020 fit net                         322    457       3  0.77     794   1102       1  0.79     953   1321      53  0.80     907   1254     163  0.82  ll -7.0075
+Δ CRPS vs reference: 60s -1.0% (-1.3, -0.6); 300s -3.5% (-4.7, -2.3); 600s -6.8% (-8.9, -4.6); 900s -9.1% (-12.4, -5.5)
+Δ log-lik per obs: +0.0066
+wandb: updating run metadata
+wandb: uploading output.log; uploading wandb-summary.json; uploading config.yaml
+wandb: 
+wandb: Run history:
+wandb:                opt_step ▁▁▁▂▂▂▂▂▃▃▃▃▃▄▄▄▄▅▅▅▅▅▅▆▆▆▆▆▇▇▇▇▇████
+wandb: train/minibatch_log_lik ▂▇▄▁▄▃█▆▄▄▃▅▅▃▃▆▇▆▅▇▃▃▅▅▁▂▆▅▅▅
+wandb:           train/penalty ▂▃▄▂▅▅▅▄▆▅▄▄▂▂▃▅▄▅▃▄▄▂▇▄█▇▄▅▁▄
+wandb:           val/crps_300s █▄▂▁▁▁▁
+wandb:           val/crps_600s █▃▂▁▁▁▁
+wandb:            val/crps_60s █▅▃▂▂▂▁
+wandb:           val/crps_900s █▃▁▁▁▁▁
+wandb:             val/log_lik ▁▃▆▇▆▇█
+wandb: 
+wandb: Run summary:
+wandb:                opt_step 300
+wandb: train/minibatch_log_lik -6.94444
+wandb:           train/penalty 0.0365
+wandb:           val/crps_300s 795.85535
+wandb:           val/crps_600s 955.67303
+wandb:            val/crps_60s 320.92431
+wandb:           val/crps_900s 905.98594
+wandb:             val/log_lik -7.00648
+wandb: 
+wandb: 🚀 View run E020-net at: https://forge.coreweave.com/wandb/veldrovive/aaata-gtfs/runs/lk1s4sxk
+wandb: ⭐️ View project at: https://forge.coreweave.com/wandb/veldrovive/aaata-gtfs
+wandb: Synced 5 W&B file(s), 0 media file(s), 0 artifact file(s) and 0 other file(s)
+wandb: Find logs at: ./wandb/run-20261110_105347-lk1s4sxk/logs
