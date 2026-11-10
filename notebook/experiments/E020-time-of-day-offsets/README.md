@@ -1,7 +1,8 @@
 # E020: How much forecast error do time-of-day and location covariates recover?
 
 - **Date:** 2026-11-09
-- **Status:** done (2026-11-10), including the single test-set confirmation
+- **Status:** done (2026-11-10), including the single test-set confirmation. Paused once on 11-09
+  for GPU space (`RESTART.md`).
 - **Commit:** each run's log has its `code:` line: reference scoring 261c098, ladder da2ba8f /
   5b8218c, modes and end-to-end fits 0386ea9 / df89190 (the latter only adds an assert).
 - **Machine:** GPU 1 (11-09), GPU 0 (11-10), one job at a time, 20 GB cap.
