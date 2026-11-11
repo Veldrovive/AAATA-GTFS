@@ -1,0 +1,5 @@
+loaded 79 shapes, 12671 training, 2016 validation, 4894 test trips; 598854 training observations
+11 shapes, 1119 test trips
+reference: test log-lik -6.9986; CRPS [309.8, 718.0, 887.7, 900.4]
+baseline: test log-lik -6.9703; CRPS [306.8, 716.1, 885.1, 896.5]
+group_exit: test log-lik -6.9219; CRPS [299.8, 709.5, 883.3, 901.8]

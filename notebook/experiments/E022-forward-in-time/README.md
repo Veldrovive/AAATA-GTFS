@@ -1,8 +1,8 @@
 # E022: Forecasting days after all the data (forward in time)
 
 - **Date:** 2026-11-10
-- **Status:** planned (overnight 2026-11-10, GPU 6)
-- **Commit:** (the log's `code:` line)
+- **Status:** done (2026-11-10)
+- **Commit:** 0aad6f7
 - **Data:** new days only: 2026-11-08 06:20 to 2026-11-10 18:20 (local; Sunday, Monday and
   Tuesday to 18:16), from the database pulled 2026-11-10 20:42 (461 MB, pushed from haven).
   The model and offsets come from data to 2026-11-08 06:20 (E019's snapshot,
@@ -40,4 +40,36 @@ CUDA_VISIBLE_DEVICES=6 uv run python notebook/experiments/E022-forward-in-time/f
 (run by `notebook/overnight-2026-11-10.sh`.)
 
 ## Results
+Ran 2026-11-10 21:47–22:42 on GPU 6 (`runs/forward.log`). 3,922 trips of the 79 shapes:
+Sunday 11-08 820 (from 06:20), Monday 1,724, Tuesday 1,378 (to 18:16).
+
+| | CRPS 60 / 300 / 600 / 900 s | bias 600 / 900 s | coverage 600 / 900 s | log-lik |
+|---|---|---|---|---|
+| constant speed | 677 / 1,650 / 1,945 / 1,767 | −402 / −464 | | |
+| E019 | 322 / 781 / 958 / 903 | −50 / +43 | 0.80 / 0.82 | −7.0255 |
+| + global curve | 320 / 761 / 915 / 848 | −81 / −2 | 0.81 / 0.83 | −7.0270 |
+| + recommended (E020) | 318 / 747 / 889 / 814 | −88 / −11 | 0.82 / 0.84 | −7.0209 |
+
+CRPS change (95% bootstrap over trips), all days:
+
+| | 60 s | 300 s | 600 s | 900 s |
+|---|---|---|---|---|
+| global curve vs E019 | −0.6% | −2.6% | −4.4% (−3.8, −5.1) | −6.0% (−5.1, −7.0) |
+| recommended vs E019 | −1.3% | −4.4% | **−7.2%** (−6.4, −8.0) | **−9.9%** (−8.6, −11.1) |
+| recommended vs global curve | −0.8% | −1.9% | −2.9% (−2.5, −3.3) | −4.1% (−3.4, −4.7) |
+
+By day, recommended vs E019 at 600 / 900 s: Sunday −7.3% / −8.5%, Monday −6.6% / −8.9%,
+Tuesday −7.9% / −11.6%; recommended vs global curve: Sunday −1.0% / −0.8% (interval at 900 s
+includes 0), Monday −3.0% / −4.2%, Tuesday −3.8% / −5.4%. Sunday's gain is mostly the
+global curve fixing E019's bias there (−378 → −96 ft at 600 s).
+
 ## Conclusions
+- **E019 forecasts the new days as well as its own test split** (CRPS 958 at 600 s against
+  972): my hypothesis that unseen days would be worse was wrong; no sign of drift in three days.
+- **E020's offsets hold forward in time**: −7.2% / −9.9% at 600 / 900 s against −9.1% / −12.2%
+  on the random test split, so about four fifths of the gain carries to days after the data.
+  The per-segment profiles beat the global curve on weekdays (−3 to −4% at 600 s) but barely
+  on Sunday, where only weekend pooling and two Sundays inform them.
+- Coverage drifts above 0.80 with the offsets (0.82–0.84): forecasts become slightly too wide.
+- This supports building the offsets (E020's recommendation); weekend profiles need more
+  weekends of data.

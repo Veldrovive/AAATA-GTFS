@@ -1,7 +1,7 @@
 # E021: Decoupling the speed mean and variance in a group
 
 - **Date:** 2026-11-09
-- **Status:** running (test-set confirmation); parts A and B done
+- **Status:** done (2026-11-10), including the test-set confirmation
 - **Commit:** (the commit of this entry; each run's log has its `code:` line)
 - **Data:** as E019 (2026-10-25 19:16 to 2026-11-08 06:16 local; the cached trips,
   `--start 2026-10-25T19:00 --end 2026-11-08T06:20`). Validation days 2026-11-04 and 11-07.
@@ -224,6 +224,24 @@ Parameters (`runs/plausibility.log`, `runs/<variant>.log`):
   is the *starting* one: E019's parameters untouched plus a per-trip tilt of ±0.3 with prior
   0.11 / 0.79 / 0.11. That alone gives +0.017 log-lik and the best 900 s CRPS against the
   reference, at 3× the cost; whether a fitted trip effect helps is not settled here.
+
+### Test-set confirmation
+Run 2026-11-10 20:49–21:46 on GPU 6 (overnight driver, commit `0aad6f7`; `runs/test.log`,
+`runs/test/compare.log`), on all 1,119 test trips (57,484 observations) of the 11 shapes.
+
+| | log-lik | CRPS 60 / 300 / 600 / 900 s | bias 600 s | coverage 60 / 600 s |
+|---|---|---|---|---|
+| reference (E019) | −6.9986 | 310 / 718 / 888 / 900 | +220 | 0.77 / 0.79 |
+| baseline (150 more steps) | −6.9703 | 307 / 716 / 885 / 896 | +64 | 0.78 / 0.80 |
+| group_exit | −6.9219 | 300 / 709 / 883 / 902 | +126 | 0.79 / 0.80 |
+
+Against the reference (95% bootstrap over trips): baseline +0.028 [+0.026, +0.031] log-lik,
+CRPS 60 s −3.0 ft [−3.5, −2.5]; group_exit +0.077 [+0.070, +0.083], CRPS 60 s −10.0 ft
+[−11.2, −8.7], 300 s −8.6 [−12.9, −4.2], 600 s −4.4 [−14.2, +4.7], 900 s +1.4 [−14.0, +15.8].
+So group_exit over baseline: about +0.049 log-lik and −7 ft CRPS at 60 s, −6.6 ft at 300 s
+(differences of the paired estimates; not bootstrapped against each other). As expected:
+the gain is in one-step likelihood and short horizons, none at 600–900 s. Its forecast
+variance ratio at 900 s is 1.05 (reference 1.22, baseline 1.14): spread closer to right.
 
 ## Conclusions
 1. **The current model doesn't tie the mean and variance of a group's per-second movement**
