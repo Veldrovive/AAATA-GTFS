@@ -1,0 +1,35 @@
+command: fit_variant.py --variant regime2 --extras-steps 40 --joint-steps 120 --routes 4,104,22,25,28,43 --device cuda:0 --max-gpu-gb 9.5 --max-cost 6e7 --out runs/regime2
+code: c5e75c1-dirty
+loaded 79 shapes, 12671 training, 2016 validation, 4894 test trips; 598854 training observations
+11 shapes of routes ['104', '22', '25', '28', '4', '43']: 2907 training, 454 validation trips
+start: selection-half CRPS 600 s 1011.9
+extras 0: minibatch log-lik -7.0646  penalty 0.00000  (44 s)
+extras 10: minibatch log-lik -7.0923  penalty 0.00000  (531 s)
+extras 20: minibatch log-lik -7.1313  penalty 0.00000  (953 s)
+extras 30: minibatch log-lik -7.0232  penalty 0.00000  (1389 s)
+extras step 40: selection-half CRPS 600 s 987.1 (best)
+joint 0: minibatch log-lik -6.9664  penalty 0.00000  (48 s)
+joint 10: minibatch log-lik -6.8946  penalty 0.00000  (520 s)
+joint 20: minibatch log-lik -7.0158  penalty 0.00000  (1008 s)
+joint 30: minibatch log-lik -6.8465  penalty 0.00000  (1492 s)
+joint 40: minibatch log-lik -6.8773  penalty 0.00000  (1989 s)
+joint step 50: selection-half CRPS 600 s 986.9 (best)
+joint 50: minibatch log-lik -7.0396  penalty 0.00000  (3082 s)
+joint 60: minibatch log-lik -6.9346  penalty 0.00000  (3590 s)
+joint 70: minibatch log-lik -7.0689  penalty 0.00000  (4123 s)
+joint 80: minibatch log-lik -7.1891  penalty 0.00000  (4648 s)
+joint 90: minibatch log-lik -6.9773  penalty 0.00000  (5166 s)
+joint step 100: selection-half CRPS 600 s 987.0
+joint 100: minibatch log-lik -6.9214  penalty 0.00000  (6262 s)
+joint 110: minibatch log-lik -6.9442  penalty 0.00000  (6789 s)
+joint step 120: selection-half CRPS 600 s 988.1
+fitted in 10178 s
+all validation trips (report and selection halves):
+  log-lik per observation -6.9786
+  n: [21562, 20262, 18669, 17380]
+  crps: [316.118, 784.128, 1017.112, 1095.593]
+  median_abs: [450.951, 1088.162, 1406.799, 1513.881]
+  bias: [-29.163, -87.301, -19.619, 75.455]
+  coverage: [0.761, 0.769, 0.775, 0.765]
+  var_ratio: [0.849, 1.005, 1.183, 1.375]
+parameters: {"sigma_ft": 39.69231241399504, "outlier": 0.007633542367015149, "mean_queue_s": 30.057534386862713, "tilt": [0.0, -0.46946588052419974], "gamma": [-0.0, 0.36957924286851274], "prior": [0.7697878452930065, 0.2302121547069934], "switch": [[0.9934681233002965, 0.006531876699703487], [0.02184141535352041, 0.9781585846464795]], "mean_dur_s": [153.09535773162938, 45.784578692095586]}

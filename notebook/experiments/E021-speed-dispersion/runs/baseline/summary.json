@@ -1,0 +1,11 @@
+{
+ "variant": "baseline",
+ "best_select_crps": 985.9008162659323,
+ "info": {
+  "sigma_ft": 38.707577167167216,
+  "outlier": 0.00790457203093118,
+  "mean_queue_s": 31.26523228097998
+ },
+ "code": "c5e75c1-dirty",
+ "command": "fit_variant.py --variant baseline --extras-steps 0 --joint-steps 150 --routes 4,104,22,25,28,43 --device cuda:0 --max-gpu-gb 9.5 --max-cost 6e7 --out runs/baseline"
+}

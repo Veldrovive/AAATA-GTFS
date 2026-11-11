@@ -1,0 +1,12 @@
+{
+ "variant": "sigma2",
+ "best_select_crps": 984.7971306216538,
+ "info": {
+  "sigma_ft": 62.00568028349404,
+  "outlier": 0.007115155164880488,
+  "mean_queue_s": 31.193048537737035,
+  "sigma_still_ft": 35.44153759450844
+ },
+ "code": "c5e75c1-dirty",
+ "command": "fit_variant.py --variant sigma2 --extras-steps 40 --joint-steps 150 --routes 4,104,22,25,28,43 --device cuda:0 --max-gpu-gb 9.5 --max-cost 6e7 --out runs/sigma2"
+}

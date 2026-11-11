@@ -1,0 +1,11 @@
+groups moved by the fit: 442 of 2337
+global mean queue: reference 30.1 s, baseline 31.3 s, group_exit 33.3 s
+per-group mean queue (s), percentiles [5, 25, 50, 75, 95] [13.5, 18.8, 22.8, 29.5, 42.1]
+exit deviation on the logit scale (prior sd 0.7): sd 0.395 range -1.8 1.24
+queue entry per s, percentiles: reference [0.0029, 0.0059, 0.0119, 0.0274, 0.0778] group_exit [0.0024, 0.0055, 0.0127, 0.033, 0.0848]
+stationary share of time queued, percentiles: reference [0.081, 0.15, 0.264, 0.452, 0.7] group_exit [0.042, 0.104, 0.215, 0.439, 0.736]
+moving-state speed (mph), percentiles: reference [11.7, 20.3, 28.7, 33.6, 43.6] group_exit [11.0, 20.8, 29.1, 34.1, 44.9]
+speed including queue (mph), median: reference 19.3 group_exit 19.9
+groups with mean queue < 20 s: 150, > 45 s: 18; their entry median 0.0088 / 0.0579
+correlation of log mean queue with log entry: 0.33
+sigma (ft): reference 46.7, baseline 38.7, group_exit 38.1

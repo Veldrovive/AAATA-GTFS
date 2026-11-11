@@ -1,0 +1,11 @@
+{
+ "variant": "k5",
+ "best_select_crps": 986.0218477473892,
+ "info": {
+  "sigma_ft": 37.98712304291774,
+  "outlier": 0.007464132133165992,
+  "mean_queue_s": 31.230186731385043
+ },
+ "code": "c5e75c1-dirty",
+ "command": "fit_variant.py --variant k5 --max-advance 5 --extras-steps 0 --joint-steps 150 --routes 4,104,22,25,28,43 --device cuda:0 --max-gpu-gb 9.5 --max-cost 6e7 --out runs/k5"
+}

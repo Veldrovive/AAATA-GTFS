@@ -1,0 +1,131 @@
+{
+ "groups_with_100_intervals": 208,
+ "mse_over_pred_var_percentiles": {
+  "5": 0.11,
+  "25": 0.73,
+  "50": 0.89,
+  "75": 1.13,
+  "95": 1.67
+ },
+ "share_groups_ratio_gt_1_5": 0.0673076923076923,
+ "share_groups_ratio_lt_0_67": 0.21153846153846154,
+ "median_ratio_by_group_speed": {
+  "<5": 0.9938530428985715,
+  "5-10": 0.9776037455052501,
+  "10-15": 0.9061090304854125,
+  "15-20": 0.8486464877050233,
+  "20-25": 0.8101491623809258,
+  "25-30": 0.7557389844757136,
+  ">=30": 3.5388330563912875
+ },
+ "n_groups_by_speed": {
+  "<5": 13,
+  "5-10": 80,
+  "10-15": 58,
+  "15-20": 32,
+  "20-25": 18,
+  "25-30": 6,
+  ">=30": 1
+ }
+}
+loaded 79 shapes, 12671 training, 2016 validation, 4894 test trips; 598854 training observations
+[
+ {
+  "pred_mph_bin": "<5",
+  "n": 1852,
+  "still_obs": 0.5523758099352052,
+  "still_pred": 0.2763293637588937,
+  "moved_obs": 0.3569114470842333,
+  "moved_pred": 0.3998294971737031,
+  "n_moved": 661,
+  "speed_given_moved_mean_obs": 10.73319193074179,
+  "speed_given_moved_mean_pred": 8.006421476026478,
+  "speed_given_moved_sd_obs": 9.27806017249219,
+  "speed_given_moved_sd_pred": 6.547012767901824,
+  "speed_given_moved_sd_pred_no_noise": 6.444736932803689
+ },
+ {
+  "pred_mph_bin": "5-10",
+  "n": 5995,
+  "still_obs": 0.2061718098415346,
+  "still_pred": 0.11216848828781524,
+  "moved_obs": 0.6987489574645538,
+  "moved_pred": 0.7122356056523413,
+  "n_moved": 4189,
+  "speed_given_moved_mean_obs": 10.77949901902645,
+  "speed_given_moved_mean_pred": 10.70893011276384,
+  "speed_given_moved_sd_obs": 7.053523232110125,
+  "speed_given_moved_sd_pred": 8.108209761552118,
+  "speed_given_moved_sd_pred_no_noise": 8.03422667738546
+ },
+ {
+  "pred_mph_bin": "10-15",
+  "n": 5145,
+  "still_obs": 0.08901846452866861,
+  "still_pred": 0.05854217061638065,
+  "moved_obs": 0.852089407191448,
+  "moved_pred": 0.8340370638143643,
+  "n_moved": 4384,
+  "speed_given_moved_mean_obs": 14.236459602498094,
+  "speed_given_moved_mean_pred": 14.97055369861389,
+  "speed_given_moved_sd_obs": 8.05481841111686,
+  "speed_given_moved_sd_pred": 12.042085795462626,
+  "speed_given_moved_sd_pred_no_noise": 11.993294358308768
+ },
+ {
+  "pred_mph_bin": "15-20",
+  "n": 4013,
+  "still_obs": 0.03388985796162472,
+  "still_pred": 0.03203226545925633,
+  "moved_obs": 0.9259905307749813,
+  "moved_pred": 0.9024266514315059,
+  "n_moved": 3716,
+  "speed_given_moved_mean_obs": 18.92906089730496,
+  "speed_given_moved_mean_pred": 19.35829904997433,
+  "speed_given_moved_sd_obs": 9.485937451332484,
+  "speed_given_moved_sd_pred": 11.948763958932446,
+  "speed_given_moved_sd_pred_no_noise": 11.899114476960989
+ },
+ {
+  "pred_mph_bin": "20-25",
+  "n": 3040,
+  "still_obs": 0.016776315789473684,
+  "still_pred": 0.0201232973827512,
+  "moved_obs": 0.9651315789473685,
+  "moved_pred": 0.9360326216864439,
+  "n_moved": 2934,
+  "speed_given_moved_mean_obs": 23.89682596817536,
+  "speed_given_moved_mean_pred": 24.01321130649668,
+  "speed_given_moved_sd_obs": 9.532735491391644,
+  "speed_given_moved_sd_pred": 13.739817509972035,
+  "speed_given_moved_sd_pred_no_noise": 13.695403030434342
+ },
+ {
+  "pred_mph_bin": "25-30",
+  "n": 1796,
+  "still_obs": 0.008908685968819599,
+  "still_pred": 0.014928380858663574,
+  "moved_obs": 0.977728285077951,
+  "moved_pred": 0.9533538640921073,
+  "n_moved": 1756,
+  "speed_given_moved_mean_obs": 29.131250439136203,
+  "speed_given_moved_mean_pred": 28.60999989595153,
+  "speed_given_moved_sd_obs": 8.962702347619569,
+  "speed_given_moved_sd_pred": 14.709345559749819,
+  "speed_given_moved_sd_pred_no_noise": 14.664053521854761
+ },
+ {
+  "pred_mph_bin": ">=30",
+  "n": 1163,
+  "still_obs": 0.012037833190025795,
+  "still_pred": 0.011206088465208461,
+  "moved_obs": 0.9733447979363714,
+  "moved_pred": 0.9676815883029259,
+  "n_moved": 1132,
+  "speed_given_moved_mean_obs": 35.45460668827965,
+  "speed_given_moved_mean_pred": 34.97325619712022,
+  "speed_given_moved_sd_obs": 11.342761183443612,
+  "speed_given_moved_sd_pred": 16.932462630124505,
+  "speed_given_moved_sd_pred_no_noise": 16.891505075429237
+ }
+]
