@@ -108,6 +108,10 @@ every experiment.
     of bias at 10 min for 0.0007 per observation of likelihood). Train and validation stay
     within 0.02. With forecasts calibrated but wide, this reads as missing information
     in the model (time of day: E012, E013), not as an optimiser or data limit.
+16. **Time of day is worth 6–9% of CRPS at 10 min** (E020): a network-wide daily speed curve gives
+    most of it, per-stretch profiles shrunk to it a further 3%; points of interest add nothing.
+    Offsets estimated by a Poisson GLM on pace forecast better than ones fitted through the
+    likelihood. A day-level effect (a slow Wednesday) remains that time of day can't explain.
 
 ## Plans
 
@@ -147,3 +151,4 @@ Held-out log-likelihood is per observation (higher is better); CRPS in ft at 60 
 | [E017](experiments/E017-all-routes-network/README.md) | 11-03 | All routes in one network: does more data move stop waits out of the shared queue and fix the express 104? | Yes, mostly: P(stop) on route 4 0.05 → 0.4; 104's bias at 600 s −1,203 → −594 ft, CRPS −21%; route 4 CRPS −4–6%. But σ 9.7 → 31.5 ft, held-out log-lik worse (−0.06 to −0.20). All 75 shapes: CRPS 600 s 954 vs constant speed 1,932. 12.5 h, not converged | done |
 | [E018](experiments/E018-all-routes-two-weeks/README.md) | 11-08 | The E017 recipe on two weeks of data (10-25 to 11-08): same parameters and scores? | Stopped after Adam (−6.9636) to move to validation-driven stopping (E019) | abandoned |
 | [E019](experiments/E019-all-routes-early-stopping/README.md) | 11-08 | Two weeks, all routes, Adam and L-BFGS stopped on validation-day forecast error: how far does each need to go? | Forecasts plateau by Adam step 200 of 1,100 while log-lik keeps rising; L-BFGS adds nothing. Test CRPS 600 s 972 ft vs constant speed 1,983, coverage 0.80, held out −7.007 | done |
+| [E020](experiments/E020-time-of-day-offsets/README.md) | 11-09 | How much forecast error do time-of-day, day-type and location covariates recover, and how should they be added (regularized per-hour offsets, kernels, GLMs)? | On E019's validation trips: a global time-of-day curve (offline GLM) −6% / −8% CRPS at 600 / 900 s; adding per-stretch daily profiles shrunk to it (λ 1e4) −9% / −12% (paired vs the global curve −3%, interval excludes 0), log-lik −0.005; points of interest nothing, route terms ≤ 1%; speed vs queue no matter; end-to-end fits gain log-lik (+0.007) but only the global curve's CRPS. Test set (4,894 trips): −9.1% / −12.2% at 600 / 900 s, log-lik −0.0015 | done |

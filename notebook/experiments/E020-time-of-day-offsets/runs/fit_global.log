@@ -1,0 +1,64 @@
+command: notebook/experiments/E020-time-of-day-offsets/fit_offsets.py cuda:0 --name global --kinds global --params tilt,queue --lam-global 1 --steps 150
+code: df89190
+96 offset parameters; 598,854 training observations
+wandb: [wandb.login()] Loaded credentials for https://api.forge.coreweave.com from /home/adempst/.netrc.
+wandb: Currently logged in as: veldrovive to https://api.forge.coreweave.com. Use `wandb login --relogin` to force relogin
+wandb: Tracking run with wandb version 0.31.0
+wandb: Run data is saved locally in /scratch4/home/adempst/projects/AAATA-GTFS/.claude/worktrees/agent-a1c7b0b7ce090a2b0/wandb/run-20261110_125022-3q91d8ax
+wandb: Run `wandb offline` to turn off syncing.
+wandb: Syncing run E020-global
+wandb: ⭐️ View project at https://forge.coreweave.com/wandb/veldrovive/aaata-gtfs
+wandb: 🚀 View run at https://forge.coreweave.com/wandb/veldrovive/aaata-gtfs/runs/3q91d8ax
+wandb run: https://forge.coreweave.com/wandb/veldrovive/aaata-gtfs/runs/3q91d8ax
+option                              crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov    crps    |e|    bias   cov   (at 60s, 300s, 600s, 900s)
+E019 reference                       325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141
+step 0                               325    461      -5  0.76     823   1144     -39  0.77    1023   1421       4  0.78     998   1385     109  0.80  ll -7.0141 [242 s]
+step 10: minibatch log-lik -7.1089, penalty 0.00000, 160 s
+step 20: minibatch log-lik -6.8789, penalty 0.00000, 340 s
+step 30: minibatch log-lik -6.9823, penalty 0.00000, 506 s
+step 40: minibatch log-lik -7.1166, penalty 0.00000, 677 s
+step 50: minibatch log-lik -6.9912, penalty 0.00000, 841 s
+step 50                              323    458      -8  0.76     805   1118     -49  0.78     977   1353     -19  0.80     934   1297      89  0.82  ll -7.0142 [245 s]
+step 60: minibatch log-lik -7.0408, penalty 0.00000, 1245 s
+step 70: minibatch log-lik -6.8163, penalty 0.00000, 1431 s
+step 80: minibatch log-lik -6.9317, penalty 0.00000, 1590 s
+step 90: minibatch log-lik -6.9850, penalty 0.00000, 1772 s
+step 100: minibatch log-lik -6.9817, penalty 0.00000, 1952 s
+step 100                             323    458      -1  0.77     801   1111     -17  0.79     966   1340      23  0.80     917   1273     128  0.82  ll -7.0105 [246 s]
+step 110: minibatch log-lik -7.0271, penalty 0.00000, 2367 s
+step 120: minibatch log-lik -6.9719, penalty 0.00000, 2553 s
+step 130: minibatch log-lik -6.9480, penalty 0.00000, 2730 s
+step 140: minibatch log-lik -7.0280, penalty 0.00001, 2915 s
+step 150: minibatch log-lik -7.0665, penalty 0.00001, 3088 s
+step 150                             322    457      -3  0.77     798   1107     -30  0.78     964   1335       6  0.80     919   1274     112  0.82  ll -7.0083 [247 s]
+best CRPS at 600 s: 965.6 ft
+E020 fit global                      323    458      -1  0.77     801   1111     -17  0.79     966   1340      23  0.80     917   1273     128  0.82  ll -7.0105
+Δ CRPS vs reference: 60s -0.7% (-1.1, -0.4); 300s -2.8% (-4.1, -1.4); 600s -5.6% (-8.2, -3.1); 900s -8.1% (-11.8, -4.2)
+Δ log-lik per obs: +0.0036
+wandb: updating run metadata
+wandb: uploading output.log; uploading wandb-summary.json; uploading config.yaml
+wandb: 
+wandb: Run history:
+wandb:                opt_step ▁▁▂▂▃▃▃▄▄▅▅▆▆▆▇▇███
+wandb: train/minibatch_log_lik ▁▇▄▁▄▃█▅▄▄▃▄▅▃▂
+wandb:           train/penalty ▁▂▃▃▄▅▅▆▆▇▇▇███
+wandb:           val/crps_300s █▃▂▁
+wandb:           val/crps_600s █▃▁▁
+wandb:            val/crps_60s █▄▂▁
+wandb:           val/crps_900s █▂▁▁
+wandb:             val/log_lik ▁▁▅█
+wandb: 
+wandb: Run summary:
+wandb:                opt_step 150
+wandb: train/minibatch_log_lik -7.06647
+wandb:           train/penalty 1e-05
+wandb:           val/crps_300s 797.91212
+wandb:           val/crps_600s 964.21053
+wandb:            val/crps_60s 321.93661
+wandb:           val/crps_900s 918.64757
+wandb:             val/log_lik -7.00826
+wandb: 
+wandb: 🚀 View run E020-global at: https://forge.coreweave.com/wandb/veldrovive/aaata-gtfs/runs/3q91d8ax
+wandb: ⭐️ View project at: https://forge.coreweave.com/wandb/veldrovive/aaata-gtfs
+wandb: Synced 5 W&B file(s), 0 media file(s), 0 artifact file(s) and 0 other file(s)
+wandb: Find logs at: ./wandb/run-20261110_125022-3q91d8ax/logs
