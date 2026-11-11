@@ -23,24 +23,25 @@ RUN_VARIANT = {"reference": "baseline", "baseline": "baseline", "group_exit": "g
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_setup_args(parser)
-    parser.add_argument("--routes", default="4,104,22,25,28,43")
+    parser.add_argument("--routes", default="4,104,22,25,28,43", help="comma-separated, or all")
+    parser.add_argument("--runs-dir", type=Path, default=RUNS, help="folder holding the run folders (default: E021's runs/)")
     parser.add_argument("runs", nargs="+", choices=RUN_VARIANT)
     args = parser.parse_args()
     setup = load_setup(args.data_path, args.init, args.device, args.max_gpu_gb)
-    routes = set(args.routes.split(","))
+    routes = {route_of(d.key) for d in setup.data} if args.routes == "all" else set(args.routes.split(","))
     ids = [i for i, d in enumerate(setup.data) if route_of(d.key) in routes]
     test = {i: setup.data[i].test for i in ids}
     print(f"{len(ids)} shapes, {sum(len(t) for t in test.values())} test trips", flush=True)
     for name in args.runs:
         spec = VARIANTS[RUN_VARIANT[name]]
         params = VariantParams(setup.params, spec)
-        params.load_state_dict(torch.load(RUNS / name / "best.pt", map_location=setup.device))
+        params.load_state_dict(torch.load(args.runs_dir / name / "best.pt", map_location=setup.device))
         models = {i: ClassForward(setup.data[i].model.layout, device=setup.device) for i in ids}
         views = {i: params.view(setup.layouts[setup.data[i].key]) for i in ids}
         sigma = float(params.base.constrained()["sigma_ft"].detach())
         scores: TripScores = score_shapes(setup, ids, test, models.__getitem__, views.__getitem__, HORIZONS,
                                           6e7 / spec.n_classes, sigma_ft=sigma)
-        out = RUNS / "test" / name
+        out = args.runs_dir / "test" / name
         out.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(out / "val_scores.npz", allow_pickle=False, report_trip=np.ones(len(scores.log_lik), dtype=bool),
                             **{k: getattr(scores, k) for k in ("shape_of_trip", "log_lik", "n_obs", "trip_of_row", "crps",

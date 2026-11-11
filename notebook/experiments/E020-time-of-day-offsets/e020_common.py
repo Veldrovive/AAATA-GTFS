@@ -34,7 +34,8 @@ from aaata_gtfs.shapes import GeometryResolver
 from aaata_gtfs.static_gtfs import StaticGtfs
 from tv_forward import Offsets, TimeVaryingForward, TripClock  # pyrefly: ignore[missing-import]
 
-DATA_PATH = Path("/scratch4/home/adempst/projects/AAATA-GTFS/data")
+# E019's database: a byte-identical copy, kept when newer data was pulled on 2026-11-10.
+DATA_PATH = Path("/scratch4/home/adempst/projects/AAATA-GTFS/data/snapshots/20261108")
 E019 = Path("/scratch4/home/adempst/projects/AAATA-GTFS/.claude/worktrees/bridge-cse_01GiPBNFWcVWPV34ChjGzLtv/"
             "notebook/experiments/E019-all-routes-early-stopping/runs/net")
 START = parse_time("2026-10-25T19:00")

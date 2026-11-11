@@ -32,7 +32,8 @@ from aaata_gtfs.static_gtfs import StaticGtfs
 
 BEST_PT = Path("/scratch4/home/adempst/projects/AAATA-GTFS/.claude/worktrees/bridge-cse_01GiPBNFWcVWPV34ChjGzLtv/"
                "notebook/experiments/E019-all-routes-early-stopping/runs/net/best.pt")
-DATA_PATH = Path("/scratch4/home/adempst/projects/AAATA-GTFS/data")
+# E019's database: a byte-identical copy, kept when newer data was pulled on 2026-11-10.
+DATA_PATH = Path("/scratch4/home/adempst/projects/AAATA-GTFS/data/snapshots/20261108")
 START, END = "2026-10-25T19:00", "2026-11-08T06:20"
 VAL_DATES = {"20261104", "20261107"}
 HORIZONS = np.array([60, 300, 600, 900])

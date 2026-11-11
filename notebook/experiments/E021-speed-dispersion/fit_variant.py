@@ -46,7 +46,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_setup_args(parser)
     parser.add_argument("--variant", choices=VARIANTS, required=True)
-    parser.add_argument("--routes", default="4,104,22,25,28,43")
+    parser.add_argument("--routes", default="4,104,22,25,28,43", help="comma-separated, or all")
     parser.add_argument("--max-advance", type=int, default=3)
     parser.add_argument("--extras-steps", type=int, default=60, help="Adam steps on the new parameters only")
     parser.add_argument("--joint-steps", type=int, default=200, help="Adam steps on everything")
@@ -62,7 +62,7 @@ def main() -> None:
     print(f"command: {shlex.join(sys.argv)}\ncode: {code_version()}", flush=True)
     spec = VARIANTS[args.variant]
     setup = load_setup(args.data_path, args.init, args.device, args.max_gpu_gb, args.max_advance)
-    routes = set(args.routes.split(","))
+    routes = {route_of(d.key) for d in setup.data} if args.routes == "all" else set(args.routes.split(","))
     ids = [i for i, d in enumerate(setup.data) if route_of(d.key) in routes]
     print(f"{len(ids)} shapes of routes {sorted(routes)}: {sum(len(setup.data[i].train) for i in ids)} training, "
           f"{sum(len(setup.data[i].val) for i in ids)} validation trips", flush=True)

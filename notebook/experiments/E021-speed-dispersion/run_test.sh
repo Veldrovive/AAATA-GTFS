@@ -13,3 +13,4 @@ if [ $status -eq 0 ]; then
   status=$?
 fi
 echo "driver exited with status $status"
+exit $status
