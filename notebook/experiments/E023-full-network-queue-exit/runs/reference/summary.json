@@ -1,0 +1,11 @@
+{
+ "variant": "baseline",
+ "best_select_crps": 1050.1706732318805,
+ "info": {
+  "sigma_ft": 46.70753568185243,
+  "outlier": 0.00816690996758422,
+  "mean_queue_s": 30.07133335531052
+ },
+ "code": "0aad6f7",
+ "command": "fit_variant.py --variant baseline --extras-steps 0 --joint-steps 0 --routes all --device cuda:0 --max-gpu-gb 20 --max-cost 1.2e8 --out /scratch4/home/adempst/projects/AAATA-GTFS/.claude/worktrees/bridge-cse_01GiPBNFWcVWPV34ChjGzLtv/notebook/experiments/E023-full-network-queue-exit/runs/reference"
+}

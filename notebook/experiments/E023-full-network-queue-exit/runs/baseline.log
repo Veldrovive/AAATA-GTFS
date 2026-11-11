@@ -1,0 +1,33 @@
+command: fit_variant.py --variant baseline --extras-steps 0 --joint-steps 150 --routes all --device cuda:0 --max-gpu-gb 20 --max-cost 1.2e8 --out /scratch4/home/adempst/projects/AAATA-GTFS/.claude/worktrees/bridge-cse_01GiPBNFWcVWPV34ChjGzLtv/notebook/experiments/E023-full-network-queue-exit/runs/baseline
+code: 0aad6f7
+loaded 79 shapes, 12671 training, 2016 validation, 4894 test trips; 598854 training observations
+79 shapes of routes ['104', '22', '23', '25', '26', '27', '28', '3', '30', '31', '32', '33', '34', '4', '42', '43', '44', '45', '46', '47', '5', '6', '61', '62', '63', '64', '65', '66', '67', '68']: 12671 training, 2016 validation trips
+start: selection-half CRPS 600 s 1050.2
+joint 0: minibatch log-lik -7.0040  penalty 0.00000  (19 s)
+joint 10: minibatch log-lik -7.1280  penalty 0.00000  (193 s)
+joint 20: minibatch log-lik -6.9939  penalty 0.00000  (360 s)
+joint 30: minibatch log-lik -7.1007  penalty 0.00000  (520 s)
+joint 40: minibatch log-lik -6.7894  penalty 0.00000  (686 s)
+joint step 50: selection-half CRPS 600 s 1048.4 (best)
+joint 50: minibatch log-lik -7.0038  penalty 0.00000  (1675 s)
+joint 60: minibatch log-lik -6.9307  penalty 0.00000  (1851 s)
+joint 70: minibatch log-lik -7.0490  penalty 0.00000  (2018 s)
+joint 80: minibatch log-lik -6.8530  penalty 0.00000  (2186 s)
+joint 90: minibatch log-lik -6.9865  penalty 0.00000  (2344 s)
+joint step 100: selection-half CRPS 600 s 1043.3 (best)
+joint 100: minibatch log-lik -6.9791  penalty 0.00000  (3348 s)
+joint 110: minibatch log-lik -7.1012  penalty 0.00000  (3517 s)
+joint 120: minibatch log-lik -6.8144  penalty 0.00000  (3690 s)
+joint 130: minibatch log-lik -7.0547  penalty 0.00000  (3877 s)
+joint 140: minibatch log-lik -6.8590  penalty 0.00000  (4048 s)
+joint step 150: selection-half CRPS 600 s 1063.5
+fitted in 5055 s
+all validation trips (report and selection halves):
+  log-lik per observation -7.0185
+  n: [83391, 77468, 69885, 63397]
+  crps: [325.2, 816.827, 1033.349, 1022.387]
+  median_abs: [460.061, 1134.739, 1429.391, 1406.382]
+  bias: [6.758, 37.791, 133.174, 249.999]
+  coverage: [0.759, 0.774, 0.782, 0.795]
+  var_ratio: [0.935, 1.117, 1.356, 1.598]
+parameters: {"sigma_ft": 45.30598474197289, "outlier": 0.006349130836874346, "mean_queue_s": 28.80501498578925}

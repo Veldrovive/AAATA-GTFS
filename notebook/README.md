@@ -115,6 +115,10 @@ every experiment.
 17. **The time-of-day gain holds forward in time** (E022): on three days after all the data,
     E019 forecasts as well as on its own test split, and E020's offsets keep about four
     fifths of their gain (−7.2% CRPS at 10 min). Weekend profiles are still thinly informed.
+18. **Per-segment queue duration is a real but small gain** (E021, E023): on the whole network
+    +0.02 per observation of likelihood and −3 ft CRPS at 60 s over training longer, with a
+    better-calibrated spread; it doesn't move forecasts at 5–15 min. Time of day (E020, E022)
+    is the bigger lever.
 
 ## Plans
 
@@ -157,4 +161,4 @@ Held-out log-likelihood is per observation (higher is better); CRPS in ft at 60 
 | [E020](experiments/E020-time-of-day-offsets/README.md) | 11-09 | How much forecast error do time-of-day, day-type and location covariates recover, and how should they be added (regularized per-hour offsets, kernels, GLMs)? | On E019's validation trips: a global time-of-day curve (offline GLM) −6% / −8% CRPS at 600 / 900 s; adding per-stretch daily profiles shrunk to it (λ 1e4) −9% / −12% (paired vs the global curve −3%, interval excludes 0), log-lik −0.005; points of interest nothing, route terms ≤ 1%; speed vs queue no matter; end-to-end fits gain log-lik (+0.007) but only the global curve's CRPS. Test set (4,894 trips): −9.1% / −12.2% at 600 / 900 s, log-lik −0.0015 | done |
 | [E021](experiments/E021-speed-dispersion/README.md) | 11-09 | Should a group's speed distribution have a variance decoupled from its mean, and how? | Per second they aren't tied; over 30 s the queue ties stop frequency and length (global exit). Spread right in size but wrong shape (too wide moving, too little standing still); too narrow at 5–15 min. On 6 routes, per-group queue exit: +0.042 log-lik over the same training, CRPS 60 s −7 ft; stationary σ, `max_advance` 5, two regimes: nothing Test (1,119 trips): group_exit +0.077 log-lik vs E019 (baseline +0.028), CRPS 60 s −10 ft (baseline −3), nothing at 600–900 s | done |
 | [E022](experiments/E022-forward-in-time/README.md) | 11-10 | How well do E019 and E020's time-of-day offsets forecast days entirely after their data (11-08 to 11-10)? | E019 as good as on its test split (CRPS 600 s 958); E020's offsets −7.2% / −9.9% at 600 / 900 s (test split −9.1% / −12.2%), per-segment profiles −2.9% over the global curve (Sunday ~−1%) | done |
-| [E023](experiments/E023-full-network-queue-exit/README.md) | 11-10 | Does E021's per-segment queue exit hold on all 79 shapes? | | running |
+| [E023](experiments/E023-full-network-queue-exit/README.md) | 11-10 | Does E021's per-segment queue exit hold on all 79 shapes? | Yes, at half the six-route size: test (4,894 trips) +0.035 log-lik vs E019 (training longer +0.014), CRPS 60 s −5.4 ft (−2.7); nothing at 600–900 s; spread closer to right | done |

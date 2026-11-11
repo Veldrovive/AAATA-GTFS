@@ -1,0 +1,18 @@
+{
+ "variant": "group_exit",
+ "best_select_crps": 1043.5463980966479,
+ "info": {
+  "sigma_ft": 43.20391238977129,
+  "outlier": 0.006499343615899495,
+  "mean_queue_s": 35.31635122822402,
+  "group_queue_s_percentiles": [
+   18.1,
+   22.5,
+   28.3,
+   35.3,
+   35.3
+  ]
+ },
+ "code": "b20bfb6",
+ "command": "fit_variant.py --variant group_exit --extras-steps 40 --joint-steps 150 --routes all --device cuda:0 --max-gpu-gb 20 --max-cost 1.2e8 --out /scratch4/home/adempst/projects/AAATA-GTFS/.claude/worktrees/bridge-cse_01GiPBNFWcVWPV34ChjGzLtv/notebook/experiments/E023-full-network-queue-exit/runs/group_exit"
+}

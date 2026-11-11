@@ -1,0 +1,41 @@
+command: fit_variant.py --variant group_exit --extras-steps 40 --joint-steps 150 --routes all --device cuda:0 --max-gpu-gb 20 --max-cost 1.2e8 --out /scratch4/home/adempst/projects/AAATA-GTFS/.claude/worktrees/bridge-cse_01GiPBNFWcVWPV34ChjGzLtv/notebook/experiments/E023-full-network-queue-exit/runs/group_exit
+code: 0aad6f7
+loaded 79 shapes, 12671 training, 2016 validation, 4894 test trips; 598854 training observations
+79 shapes of routes ['104', '22', '23', '25', '26', '27', '28', '3', '30', '31', '32', '33', '34', '4', '42', '43', '44', '45', '46', '47', '5', '6', '61', '62', '63', '64', '65', '66', '67', '68']: 12671 training, 2016 validation trips
+start: selection-half CRPS 600 s 1050.2
+/scratch4/home/adempst/projects/AAATA-GTFS/.claude/worktrees/bridge-cse_01GiPBNFWcVWPV34ChjGzLtv/notebook/experiments/E021-speed-dispersion/fit_variant.py:120: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  print(f"{name} {it}: minibatch log-lik {-total:.4f}  penalty {float(penalty):.5f}  ({time.time() - t0:.0f} s)", flush=True)
+extras 0: minibatch log-lik -7.0040  penalty 0.00000  (15 s)
+extras 10: minibatch log-lik -7.1301  penalty 0.00005  (148 s)
+extras 20: minibatch log-lik -7.0005  penalty 0.00017  (278 s)
+extras 30: minibatch log-lik -7.0997  penalty 0.00031  (402 s)
+extras step 40: selection-half CRPS 600 s 1049.8 (best)
+joint 0: minibatch log-lik -6.8044  penalty 0.00046  (16 s)
+joint 10: minibatch log-lik -7.0013  penalty 0.00037  (183 s)
+joint 20: minibatch log-lik -6.9378  penalty 0.00037  (377 s)
+joint 30: minibatch log-lik -7.0527  penalty 0.00038  (563 s)
+joint 40: minibatch log-lik -6.8503  penalty 0.00041  (750 s)
+joint step 50: selection-half CRPS 600 s 1052.3
+joint 50: minibatch log-lik -6.9837  penalty 0.00044  (1846 s)
+joint 60: minibatch log-lik -6.9452  penalty 0.00046  (2007 s)
+joint 70: minibatch log-lik -7.0929  penalty 0.00048  (2187 s)
+joint 80: minibatch log-lik -6.7940  penalty 0.00050  (2367 s)
+joint 90: minibatch log-lik -7.0472  penalty 0.00052  (2563 s)
+joint step 100: selection-half CRPS 600 s 1056.0
+joint 100: minibatch log-lik -6.8390  penalty 0.00054  (3654 s)
+joint 110: minibatch log-lik -7.0014  penalty 0.00057  (3833 s)
+joint 120: minibatch log-lik -6.9285  penalty 0.00059  (4002 s)
+joint 130: minibatch log-lik -6.9570  penalty 0.00061  (4159 s)
+joint 140: minibatch log-lik -7.0189  penalty 0.00063  (4326 s)
+joint step 150: selection-half CRPS 600 s 1043.5 (best)
+fitted in 6810 s
+all validation trips (report and selection halves):
+  log-lik per observation -7.0014
+  n: [83391, 77468, 69885, 63397]
+  crps: [323.167, 816.141, 1034.426, 1026.479]
+  median_abs: [458.116, 1136.327, 1434.411, 1414.165]
+  bias: [2.14, 47.275, 129.767, 213.242]
+  coverage: [0.769, 0.774, 0.784, 0.801]
+  var_ratio: [0.958, 1.09, 1.264, 1.423]
+parameters: {"sigma_ft": 43.20391238977129, "outlier": 0.006499343615899495, "mean_queue_s": 35.31635122822402, "group_queue_s_percentiles": [18.1, 22.5, 28.3, 35.3, 35.3]}
