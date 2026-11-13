@@ -179,20 +179,23 @@ def saem(
 START_SIGMAS_FT = (15.0, 30.0, 60.0, 120.0)
 
 
-def start_values(base: ParticleParams, k: int, seed: int) -> list[tuple[ParticleParams, dict[str, float]]]:
+def start_values(base: ParticleParams, k: int, seed: int, sigmas_ft: tuple[float, ...] = START_SIGMAS_FT
+                 ) -> list[tuple[ParticleParams, dict[str, float]]]:
     """`k` starting values for a real fit, each with what's set in it. Start
-    `i` has initial σ `START_SIGMAS_FT[i % 4]`; odd starts also begin with
-    long, rare queued stops (r = 0.1, a = 0.02 on every segment; `base`
-    otherwise, by default the uninformed r = 0.5, a = 0.1); from the fifth on,
-    each segment's median moving speed is also multiplied by a factor
-    log-normal(0, 0.2) (seeded by `seed` and `i`). The rest is `base`."""
+    `i` has initial σ `sigmas_ft[i % len(sigmas_ft)]` (by default
+    `START_SIGMAS_FT`); odd starts also begin with long, rare queued stops
+    (r = 0.1, a = 0.02 on every segment; `base` otherwise, by default the
+    uninformed r = 0.5, a = 0.1); from start `len(sigmas_ft)` on (the fifth by
+    default), each segment's median moving speed is also multiplied by a
+    factor log-normal(0, 0.2) (seeded by `seed` and `i`). The rest is `base`.
+    Works for any `ParticleParams`, a shape's or a network's shared rows."""
     out = []
     for i in range(k):
-        p = replace(base, sigma_ft=START_SIGMAS_FT[i % len(START_SIGMAS_FT)])
+        p = replace(base, sigma_ft=sigmas_ft[i % len(sigmas_ft)])
         what = {"start": float(i), "sigma_ft": p.sigma_ft}
         if i % 2 == 1:
             p = replace(p, queue_exit=0.1, seg_queue=np.full_like(base.seg_queue, 0.02))
-        if i >= len(START_SIGMAS_FT):
+        if i >= len(sigmas_ft):
             factor = np.random.default_rng([seed, i]).lognormal(0.0, 0.2, len(p.seg_mu))
             p = replace(p, seg_mu=p.seg_mu + np.log(factor))
             what["speed_factor_sd_log"] = 0.2

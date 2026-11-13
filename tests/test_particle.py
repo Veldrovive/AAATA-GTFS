@@ -117,7 +117,7 @@ def start_lanes(n: int, start_x: float | None, layout: ParticleLayout) -> State:
     """Held at the first stop (as the simulator starts with an early first stop), or moving at `start_x`."""
     if start_x is None:
         return lanes(n, 0.0, 1, AT, START, 0)
-    return lanes(n, start_x, layout.segment_of(start_x), MOVE)
+    return lanes(n, start_x, layout.element_segment_of(start_x), MOVE)
 
 
 def two_sample_ok(a: np.ndarray, b: np.ndarray, edges: np.ndarray, z: float = 4.5) -> bool:

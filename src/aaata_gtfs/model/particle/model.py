@@ -197,7 +197,8 @@ class ParticleModel:
     pos: Array  # [E + 1] element positions (sentinel +inf)
     is_light: Array  # [E + 1]
     stop_el: Array  # [n_stops] element of each stop
-    prev_pos: Array  # [E + 1] where segment k starts
+    prev_pos: Array  # [E + 1] where element segment k starts
+    bounds: Array  # [n boundaries] speed-law changes between elements (`ParticleLayout.boundaries`)
     light_prev: Array  # [E + 1] element k - 1 is a light
     p_red_e: Array  # [E + 1]
     p_stop_e: Array
@@ -206,7 +207,7 @@ class ParticleModel:
     log1m_stop_e: Array
     log1m_hold_e: Array
     q_mu_e: Array  # [E + 1] log Q mean per light
-    mu: Array  # [E + 1] segments
+    mu: Array  # [n_segments] speed segments
     sig: Array
     a: Array
     log_a: Array
@@ -259,7 +260,7 @@ class ParticleModel:
         log_floor = math.log(LOG_FLOOR)
         return ParticleModel(
             pos=a(tb.pos, math.inf), is_light=a(tb.is_light, False), stop_el=jnp.asarray(tb.stop_el, dtype=I32),
-            prev_pos=a(tb.prev_pos), light_prev=a(tb.light_prev),
+            prev_pos=a(tb.prev_pos), bounds=jnp.asarray(tb.bounds, dtype=jnp.float64), light_prev=a(tb.light_prev),
             p_red_e=a(p_red, 0.0), p_stop_e=a(p_stop, 0.0), p_hold_e=a(p_hold, 0.0),
             log1m_red_e=a(clip_log(1 - p_red), 0.0), log1m_stop_e=a(clip_log(1 - p_stop), 0.0),
             log1m_hold_e=a(clip_log(1 - p_hold), 0.0), q_mu_e=a(tb.q_mu_e, 0.0),
@@ -281,7 +282,15 @@ class ParticleModel:
         return self.light_prev[k] & (x < self.prev_pos[k])
 
     def _segment(self, x: Array, k: Array) -> Array:
+        """The element segment: `k - 1` while a red is served, else `k`."""
         return k - self._served(x, k).astype(I32)
+
+    def _law(self, x: Array, k: Array) -> Array:
+        """The speed segment whose parameters apply (the element segment, plus the boundaries at or before `x`)."""
+        seg = self._segment(x, k)
+        if self.bounds.shape[0] == 0:
+            return seg
+        return seg + jnp.searchsorted(self.bounds, x, side="right").astype(I32)
 
     def _red_cdf(self, e: Array, y: Array) -> Array:
         """`F(y) = P(Q >= x_e - y)`: given red at light `e`, P(the stop point is at or before y)."""
@@ -335,15 +344,15 @@ class ParticleModel:
         kind = jnp.where(go, NONE, kind)
         entry = jnp.where(go, -1, entry)
 
-        seg = self._segment(x, k)
-        enter = (mode == MOVE) & (u1 < self.a[seg])
+        law = self._law(x, k)
+        enter = (mode == MOVE) & (u1 < self.a[law])
         resume = (mode == QUEUE) & (u1 < self.r)
         moving = ((mode == MOVE) & ~enter) | resume
         mode = jnp.where(enter, QUEUE, jnp.where(resume, MOVE, mode))
-        target = x + jnp.exp(self.mu[seg] + self.sig[seg] * z)
+        target = x + jnp.exp(self.mu[law] + self.sig[law] * z)
 
         # A served red: pass the light without a check, if the step gets there.
-        srv = seg < k
+        srv = self._served(x, k)
         cross = srv & (self.prev_pos[k] <= target)
         xc = jnp.where(cross, self.prev_pos[k], x)
         walk = Walk(k, xc, moving & (~srv | cross), jnp.zeros((), bool), x, k, kind)
@@ -538,7 +547,7 @@ class ParticleModel:
 
         origin = (mode == MOVE) | (mode == QUEUE) | departing
         free = (mode == MOVE) | departing
-        seg = self._segment(x, k)
+        seg = self._law(x, k)
         base = jnp.where(departing, lp_dep, 0.0)
         l_draw = base + jnp.where(free, self.log1m_a[seg], self.log_r)
         l_stay = base + jnp.where(free, self.log_a[seg], self.log1m_r)

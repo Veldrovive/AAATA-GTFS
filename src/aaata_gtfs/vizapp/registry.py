@@ -5,8 +5,10 @@ A model is a layout plus a `params.npz`. Sources:
 - `--models-dir DIR`: every directory under `DIR` (up to two levels down)
   holding a `params.npz` with a `summary.json` from `scripts/particle_study.py`;
   its `args.command` says whether it's a simulation-study route (`recovery`:
-  seed, route length and noise from `args`) or a real shape (`real`: the
-  shape from `layout`).
+  seed, route length and noise from `args`), a real shape (`real`: the
+  shape from `layout`) or a network fit (`network`: one model per shape in
+  its `shapes`, each with its own `shapes/<id>/params.npz` and the layout it
+  was fitted on, `layout.json`, named `<run> · route <r> · <shape id>`).
 - `--model NAME=PATH[,KEY=VALUE...]`: one run directory or `params.npz`;
   options override or replace the summary: `shape=` (a real shape id or
   `static:<version>:<shape_id>`), `seed=`, `length_mi=`, `sigma_ft=`.
@@ -19,7 +21,7 @@ import json
 import logging
 import re
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
@@ -40,6 +42,10 @@ class ModelSource:
     sigma_ft: float = 20.0
     shape_key: str | None = None
     description: str = ""
+    #: A network fit's shape: the layout it was fitted on (`layout.json`), its route and whole stop list.
+    layout_path: Path | None = None
+    route_id: str | None = None
+    stop_ids: tuple[str, ...] = ()
 
 
 def _slug(name: str) -> str:
@@ -79,6 +85,8 @@ def sources_for(name: str, path: Path, options: dict[str, str] | None = None) ->
     command = args.get("command")
     sid = _slug(name)
 
+    if command == "network" and "shape" not in options:
+        return network_sources(name, params.parent, summary)
     if "shape" in options or command == "real":
         shape = options.get("shape") or summary.get("layout")
         if not isinstance(shape, str):
@@ -100,6 +108,25 @@ def sources_for(name: str, path: Path, options: dict[str, str] | None = None) ->
             out = out[1:]
         return out
     raise ValueError(f"{name}: can't tell its layout; give shape= or seed= (no usable summary.json)")
+
+
+def network_sources(name: str, root: Path, summary: dict[str, object]) -> list[ModelSource]:
+    """One model per shape of a `particle_study.py network` run."""
+    shapes = summary.get("shapes")
+    if not isinstance(shapes, list) or not shapes:
+        raise ValueError(f"{name}: a network run without shapes in summary.json (did it finish?)")
+    out = []
+    for sh in shapes:
+        if not isinstance(sh, dict):
+            continue
+        shape_id, route = str(sh.get("shape_id")), str(sh.get("route_id"))
+        label = f"{name} · route {route} · {shape_id}"
+        out.append(ModelSource(
+            _slug(f"{name}-{shape_id}"), label, root / str(sh["params"]), "real", shape_key=str(sh["key"]),
+            description=f"network fit, route {route}, shape {shape_id} (shared {float(sh.get('shared_fraction', 0)):.0%})",
+            layout_path=root / str(sh["layout"]), route_id=route,
+            stop_ids=tuple(str(x) for x in sh.get("stop_ids", ()))))
+    return out
 
 
 def scan(root: Path, max_depth: int = 2) -> list[ModelSource]:
@@ -137,8 +164,7 @@ class ModelRegistry:
             sid, i = s.id, 2
             while sid in self.sources:
                 sid, i = f"{s.id}-{i}", i + 1
-            self.sources[sid] = ModelSource(sid, s.name, s.params_path, s.kind, s.which, s.seed, s.length_mi,
-                                            s.sigma_ft, s.shape_key, s.description)
+            self.sources[sid] = replace(s, id=sid)
 
     def get(self, model_id: str) -> adapter.ModelData:
         """The built model; raises KeyError (unknown) or `adapter.ModelError`."""
@@ -166,4 +192,6 @@ class ModelRegistry:
             return adapter.synthetic_model(s.seed, s.length_mi, s.sigma_ft, s.params_path, s.which)
         if s.shape_key is None:
             raise adapter.ModelError("no shape")
+        if s.layout_path is not None:
+            return adapter.network_model(self.data_path, s.shape_key, s.params_path, s.layout_path, s.stop_ids)
         return adapter.real_model(self.data_path, s.shape_key, s.params_path)

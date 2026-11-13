@@ -147,7 +147,7 @@ def path_statistics(tb: ModelTables, path: State, batch: TripBatch, departure: n
     progress's last step, and whether that lasts to the trip's last step."""
     p = tb.params
     n_el = tb.n_el
-    n_seg = n_el + 1
+    n_seg = tb.layout.n_segments  # speed segments
     n_lights, n_stops = len(p.p_red), len(p.p_stop)
     x, k, mode, kind, entry = (np.asarray(f) for f in (path.x, path.k, path.mode, path.kind, path.entry))
     k = k.astype(np.int64)
@@ -164,7 +164,7 @@ def path_statistics(tb: ModelTables, path: State, batch: TripBatch, departure: n
     free = valid & ((pmode == MOVE) | departed)
     queued = valid & (pmode == QUEUE)
     stay = (cmode == QUEUE) & (cx == px)
-    seg = np.clip(tb.segment(px, pk), 0, n_seg - 1)
+    seg = np.clip(tb.law(px, pk), 0, n_seg - 1)
     # A trip started part-way along a light's approach: that approach's outcome is left out.
     k0, x0 = k[0], x[0]
     partial = (mode[0] == MOVE) & (k0 < n_el) & (x0 != tb.prev_pos[k0])

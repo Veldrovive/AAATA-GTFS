@@ -12,7 +12,7 @@ The trip's last stop isn't an element: reaching `length_ft` ends the trip.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 
@@ -37,6 +37,17 @@ class ParticleLayout:
     key: str
     length_ft: float
     elements: tuple[ParticleElement, ...]  # sorted by distance
+    #: Speed-law changes between elements (sorted, each strictly between its neighbouring elements).
+    boundaries: tuple[float, ...] = ()
+
+    def __post_init__(self) -> None:
+        b = np.asarray(self.boundaries, dtype=float)
+        if len(b):
+            pos = self.positions()
+            if (np.diff(b) <= 0).any() or b[0] <= 0 or b[-1] >= self.length_ft:
+                raise ValueError(f"{self.key}: boundaries must be increasing and inside (0, length)")
+            if len(pos) and np.isin(b, pos).any():
+                raise ValueError(f"{self.key}: a boundary at an element")
 
     @property
     def n_elements(self) -> int:
@@ -44,7 +55,15 @@ class ParticleLayout:
 
     @property
     def n_segments(self) -> int:
+        """Speed segments: element segments, split at the boundaries."""
+        return len(self.elements) + 1 + len(self.boundaries)
+
+    @property
+    def n_element_segments(self) -> int:
         return len(self.elements) + 1
+
+    def boundary_positions(self) -> np.ndarray:
+        return np.asarray(self.boundaries, dtype=float)
 
     @property
     def stops(self) -> list[ParticleElement]:
@@ -58,7 +77,7 @@ class ParticleLayout:
         return np.array([e.dist_ft for e in self.elements], dtype=float)
 
     def previous_positions(self) -> np.ndarray:
-        """`[n_segments]`: where segment `k` starts (element `k - 1`'s
+        """`[n_element_segments]`: where element segment `k` starts (element `k - 1`'s
         distance, 0 for segment 0); a light's queue is clipped there."""
         return np.concatenate([[0.0], self.positions()])
 
@@ -76,14 +95,39 @@ class ParticleLayout:
                 out[i], n_stop = n_stop, n_stop + 1
         return out
 
+    def segment_starts_ft(self) -> np.ndarray:
+        """Where each speed segment starts (`n_segments`)."""
+        breaks = np.concatenate([np.clip(self.positions(), 0, self.length_ft), self.boundary_positions()])
+        return np.concatenate([[0.0], np.sort(breaks, kind="stable")])
+
     def segment_lengths_ft(self) -> np.ndarray:
-        """Length of each segment (`n_segments`)."""
-        edges = np.concatenate([[0.0], np.clip(self.positions(), 0, self.length_ft), [self.length_ft]])
-        return np.diff(edges)
+        """Length of each speed segment (`n_segments`)."""
+        return np.diff(np.concatenate([self.segment_starts_ft(), [self.length_ft]]))
+
+    def element_segment_of(self, dist_ft: float) -> int:
+        """The element segment of a bus at `dist_ft` that has passed every element at or before it."""
+        return int(np.searchsorted(self.positions(), dist_ft, side="right"))
 
     def segment_of(self, dist_ft: float) -> int:
-        """The segment of a bus at `dist_ft` that has passed every element at or before it."""
-        return int(np.searchsorted(self.positions(), dist_ft, side="right"))
+        """The speed segment of a bus at `dist_ft` that has passed every element at or before it."""
+        return self.element_segment_of(dist_ft) + int(np.searchsorted(self.boundary_positions(), dist_ft, side="right"))
+
+
+    def to_dict(self) -> dict[str, object]:
+        """JSON-able (`from_dict` reads it back)."""
+        return {"key": self.key, "length_ft": self.length_ft, "boundaries": list(self.boundaries),
+                "elements": [{"kind": e.kind, "dist_ft": e.dist_ft, "ref": e.ref, "stop_sequence": e.stop_sequence}
+                             for e in self.elements]}
+
+    @staticmethod
+    def from_dict(d: dict[str, Any]) -> "ParticleLayout":
+        return ParticleLayout(
+            str(d["key"]), float(d["length_ft"]),
+            tuple(ParticleElement(e["kind"], float(e["dist_ft"]), str(e["ref"]),
+                                  None if e.get("stop_sequence") is None else int(e["stop_sequence"]))
+                  for e in d["elements"]),
+            tuple(float(b) for b in d.get("boundaries", ())),
+        )
 
 
 def _sorted(candidates: list[ParticleElement]) -> tuple[ParticleElement, ...]:
