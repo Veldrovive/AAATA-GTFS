@@ -1,10 +1,18 @@
-"""The discrete model's chain (`chain.ReferenceChain`) under the SMC protocol.
+"""The grid model's chain (`chain.ReferenceChain`) under the filters' protocol, for exact checks.
 
-Used to check the generic filters and PGAS-SAEM against exact answers (the
-dense forward algorithm and `ForwardModel`), so it's built on the dense
-transition matrices: small layouts only. The state is the index into
-`chain.states`; it's Markov, so the ancestor weight is the one-step
-transition probability into the reference's next state.
+The particle filters and PGAS-SAEM are generic over `smc.SmcModel` and
+`saem.Family`; on the grid model's chain they can be checked against exact
+answers (the dense forward algorithm, forward–backward marginals, the
+L-BFGS MLE of `ForwardModel`). So this is built on dense transition
+matrices: small layouts only. The state is the index into `chain.states`;
+it's Markov, so the ancestor weight is the one-step transition probability
+into the reference's next state.
+
+The transition matrix into step `t` depends on `t` only through which stops
+are still early (`t < sched_j`), so all `2^n_stops` matrices are built up
+front and each lane picks one by its bit pattern. The prior at the first
+ping is `chain.initial(sched) · p(y_0 | state)`, computed per trip on the
+host and passed in the trip data (so a `DiscreteModel` belongs to one batch).
 
 `discrete_statistics` and `discrete_m_step` are the complete-data MLE of
 `ModelParams` (advance counts per segment, P(red) / P(stop), phase-type entry
@@ -14,79 +22,110 @@ move clipped at an element is latent, and it's drawn from its conditional.
 
 from collections.abc import Sequence
 from dataclasses import dataclass, fields
-from typing import Any
 
+import jax
+import jax.numpy as jnp
 import numpy as np
-import torch
-from torch import Tensor
+from jax import Array
 
 from aaata_gtfs.model.chain import ModelParams, ReferenceChain
+from aaata_gtfs.model.data import TripObservations
 from aaata_gtfs.model.layout import Layout
-from aaata_gtfs.model.particle.data import TripBatch
-from aaata_gtfs.model.particle.smc import SmcModel, Tensors
+from aaata_gtfs.model.particle.data import TripBatch, make_trip_batch
+from aaata_gtfs.model.particle.smc import FilterBatch, pytree
+
+#: The most stops a dense discrete model is built for (2^n matrices).
+MAX_STOPS = 8
 
 
+@pytree()
 @dataclass(frozen=True)
-class DState(Tensors):
-    idx: Tensor  # long: index into chain.states
+class DState:
+    idx: Array  # int32: index into chain.states
 
 
-class DiscreteSmc:
-    """`ReferenceChain` for the filters (CPU, dense)."""
+@pytree()
+@dataclass(frozen=True)
+class DTrip:
+    sched: Array  # [B, n_stops]
+    init_logits: Array  # [B, n_states]
 
-    def __init__(self, chain: ReferenceChain) -> None:
-        self.chain = chain
-        self.n_states = len(chain.states)
-        cells = np.array([chain.cell(s) for s in chain.states])
-        self.centres = torch.as_tensor((cells + 0.5) * chain.layout.cell_ft, dtype=torch.float64)
-        self._cache: dict[tuple[bool, ...], tuple[Tensor, Tensor]] = {}
 
-    def matrix(self, step: int, sched: Sequence[int]) -> tuple[Tensor, Tensor]:
-        """The transition matrix into `step` and its row-wise cumulative sums.
-        It depends on the step only through which stops are still early."""
-        key = tuple(step < s for s in sched)
-        if key not in self._cache:
-            m = torch.as_tensor(self.chain.transition_matrix(step, list(sched)), dtype=torch.float64)
-            self._cache[key] = (m, torch.cumsum(m, 1))
-        return self._cache[key]
+@pytree("n_stops")
+@dataclass(frozen=True)
+class DiscreteModel:
+    cum: Array  # [2^n_stops, S, S] row-wise cumulative transition probabilities
+    log_mat: Array  # [2^n_stops, S, S]
+    centres: Array  # [S] cell centre of each state (ft)
+    sigma: Array
+    outlier: Array
+    total_ft: Array  # n_cells · cell_ft
+    init_logits: Array  # [B, S] each trip's prior at its first ping (for one batch)
+    n_stops: int
 
-    def initial(self, batch: TripBatch, n: int, gen: torch.Generator) -> DState:
-        out = []
-        for b in range(batch.size):
-            sched = batch.sched[b].tolist()
-            alpha = self.chain.initial(sched) * self.chain.obs_likelihood(float(batch.y[b, 0]))
-            out.append(torch.multinomial(torch.as_tensor(alpha / alpha.sum()), n, replacement=True, generator=gen))
-        return DState(torch.stack(out))
+    def _pattern(self, t: Array, sched: Array) -> Array:
+        """`[B]` the index of the matrix into step `t` (`[B]`)."""
+        early = (t[:, None] < sched).astype(jnp.int32)
+        return (early << jnp.arange(self.n_stops, dtype=jnp.int32)[None]).sum(1)
 
-    def step(self, s: DState, t: Tensor, sched: Tensor, gen: torch.Generator) -> DState:
+    def trip_data(self, batch: FilterBatch) -> DTrip:
+        return DTrip(batch.sched, self.init_logits)
+
+    def initial(self, key: Array, batch: FilterBatch, trip: DTrip, n: int) -> DState:
+        b = trip.init_logits.shape[0]
+        return DState(jax.random.categorical(key, trip.init_logits[:, None, :], axis=-1,
+                                             shape=(b, n)).astype(jnp.int32))
+
+    def step(self, key: Array, s: DState, t: Array, trip: DTrip) -> tuple[DState, Array]:
         b, n = s.idx.shape
-        cums = torch.stack([self.matrix(int(t[r]), sched[r].tolist())[1] for r in range(b)])
-        rows = cums[torch.arange(b)[:, None], s.idx]  # [b, n, n_states]
-        u = (1 - torch.rand((b, n, 1), dtype=torch.float64, generator=gen)) * rows[..., -1:]
-        return DState(torch.searchsorted(rows, u)[..., 0].clamp(max=self.n_states - 1))
+        rows = self.cum[self._pattern(t, trip.sched)[:, None], s.idx]  # [B, N, S]
+        u = (1 - jax.random.uniform(key, (b, n, 1))) * rows[..., -1:]
+        idx = jnp.minimum((rows < u).sum(-1), rows.shape[-1] - 1).astype(jnp.int32)
+        return DState(idx), jnp.zeros((b, n), dtype=bool)
 
-    def log_obs(self, s: DState, y: Tensor) -> Tensor:
-        out = torch.empty(s.idx.shape, dtype=torch.float64)
-        for r in range(s.idx.shape[0]):
-            lik = torch.as_tensor(self.chain.obs_likelihood(float(y[r])), dtype=torch.float64)
-            out[r] = torch.log(lik[s.idx[r]])
-        return out
+    def log_obs(self, s: DState, y: Array) -> Array:
+        z = (y[:, None] - self.centres[s.idx]) / self.sigma
+        normal = jnp.exp(-0.5 * z * z) / (self.sigma * jnp.sqrt(2 * jnp.pi))
+        return jnp.log((1 - self.outlier) * normal + self.outlier / self.total_ft)
 
-    def reference_aux(self, path: DState, batch: TripBatch) -> Any:
+    def reference_aux(self, path: DState, last: Array) -> None:
         return None
 
-    def log_ancestor(self, s: DState, ref_next: DState, t: int, rows: Tensor, aux: Any, batch: TripBatch) -> Tensor:
-        out = torch.empty(s.idx.shape, dtype=torch.float64)
-        for r, b in enumerate(rows.tolist()):
-            m, _ = self.matrix(t + 1, batch.sched[b].tolist())
-            out[r] = torch.log(m[s.idx[r], ref_next.idx[r]])
-        return out
+    def log_ancestor(self, s: DState, ref_next: DState, t: Array, trip: DTrip, aux_next: None) -> Array:
+        pattern = self._pattern(jnp.broadcast_to(t + 1, (s.idx.shape[0],)), trip.sched)
+        return self.log_mat[pattern[:, None], s.idx, ref_next.idx[:, None]]
 
-    def continue_reference(self, ref_t: DState, prev: DState, t: int) -> DState:
+    def continue_reference(self, ref_t: DState, prev: DState, t: Array) -> DState:
         return ref_t
 
-    def positions(self, s: DState) -> Tensor:
+    def positions(self, s: DState) -> Array:
         return self.centres[s.idx]
+
+
+def discrete_model(chain: ReferenceChain, batch: TripBatch) -> DiscreteModel:
+    """The chain for the filters on `batch`, with each trip's prior `initial(sched) · p(y_0 | state)`."""
+    n_stops = len(chain.layout.stops)
+    if n_stops > MAX_STOPS:
+        raise ValueError(f"{n_stops} stops: the dense discrete model is for small layouts")
+    # Step 1 with schedules that make exactly the stops in each bit pattern early.
+    m = np.stack([chain.transition_matrix(1, [2 if pattern >> j & 1 else 0 for j in range(n_stops)])
+                  for pattern in range(2**n_stops)])
+    cells = np.array([chain.cell(s) for s in chain.states])
+    layout, p = chain.layout, chain.params
+    y0 = batch.y[:, 0]
+    with np.errstate(divide="ignore"):
+        log_m = np.log(m)
+        logits = np.stack([np.log(chain.initial(list(batch.sched[b])) * chain.obs_likelihood(float(y0[b])))
+                           for b in range(len(y0))])
+    return DiscreteModel(
+        jnp.asarray(np.cumsum(m, 2)), jnp.asarray(log_m), jnp.asarray((cells + 0.5) * layout.cell_ft),
+        jnp.asarray(p.sigma_ft, dtype=jnp.float64), jnp.asarray(p.outlier, dtype=jnp.float64),
+        jnp.asarray(float(layout.n_cells * layout.cell_ft)), jnp.asarray(logits), n_stops)
+
+
+def discrete_batch(trips: Sequence[TripObservations]) -> TripBatch:
+    """The grid model's trips (schedules at its timepoints) for the filters."""
+    return make_trip_batch([t.steps for t in trips], [t.dist_ft for t in trips], [t.sched_steps for t in trips])
 
 
 @dataclass(frozen=True)
@@ -111,10 +150,10 @@ class DiscreteStats:
                                 for f in fields(self)})
 
 
-def discrete_statistics(model: DiscreteSmc, path: DState, batch: TripBatch, gen: torch.Generator) -> DiscreteStats:
-    chain, p = model.chain, model.chain.params
-    layout = chain.layout
-    rng = np.random.default_rng(int(torch.randint(0, 2**62, (1,), generator=gen)))
+def discrete_statistics(chain: ReferenceChain, path: np.ndarray, batch: TripBatch,
+                        rng: np.random.Generator) -> DiscreteStats:
+    """The statistics of paths `[T + 1, B]` (indices into `chain.states`)."""
+    p, layout = chain.params, chain.layout
     n_lights, n_stops, n_ph = len(layout.lights), len(layout.stops), p.n_phases
     st = {
         "move": np.zeros((layout.n_segments, layout.max_advance + 1)),
@@ -124,11 +163,9 @@ def discrete_statistics(model: DiscreteSmc, path: DState, batch: TripBatch, gen:
         "stop_arrivals": np.zeros(n_stops), "stop_dwells": np.zeros(n_stops),
         "stop_entry": np.zeros((n_stops, n_ph)), "stop_steps": np.zeros(n_stops), "stop_advances": np.zeros(n_stops),
     }
-    idx = path.idx.numpy()
-    last = batch.last.numpy()
-    for b in range(idx.shape[1]):
-        for t in range(1, int(last[b]) + 1):
-            prev, cur = chain.states[idx[t - 1, b]], chain.states[idx[t, b]]
+    for b in range(path.shape[1]):
+        for t in range(1, int(batch.last[b]) + 1):
+            prev, cur = chain.states[path[t - 1, b]], chain.states[path[t, b]]
             if prev.kind == "move" and prev.index != layout.end_cell:
                 c = prev.index
                 seg = chain.segment[c]
@@ -157,9 +194,11 @@ def discrete_statistics(model: DiscreteSmc, path: DState, batch: TripBatch, gen:
             elif prev.kind == "dwell":
                 st["stop_steps"][prev.index] += 1
                 st["stop_advances"][prev.index] += cur != prev
-    mask = batch.mask.numpy().T
-    y = batch.y.numpy().T[mask]
-    x = model.centres.numpy()[idx[mask]]
+    cells = np.array([chain.cell(s) for s in chain.states])
+    centres = (cells + 0.5) * layout.cell_ft
+    mask = batch.mask.T
+    y = batch.y.T[mask]
+    x = centres[path[mask]]
     normal = (1 - p.outlier) * np.exp(-0.5 * ((y - x) / p.sigma_ft) ** 2) / (p.sigma_ft * np.sqrt(2 * np.pi))
     out_lik = p.outlier / (layout.n_cells * layout.cell_ft)
     out = rng.random(len(y)) < out_lik / (out_lik + normal)
@@ -194,16 +233,17 @@ def discrete_m_step(st: DiscreteStats, weight: float = 0.01) -> ModelParams:
 
 @dataclass(frozen=True)
 class DiscreteFamily:
+    """The grid model's chain as a `saem.Family` (for checking SAEM against the MLE)."""
+
     layout: Layout
     weight: float = 0.01
 
-    def model(self, params: ModelParams) -> DiscreteSmc:
-        return DiscreteSmc(ReferenceChain(self.layout, params))
+    def model(self, params: ModelParams, batch: TripBatch, options: object = None) -> DiscreteModel:
+        return discrete_model(ReferenceChain(self.layout, params), batch)
 
-    def statistics(self, model: SmcModel[DState], path: DState, batch: TripBatch,
-                   gen: torch.Generator) -> DiscreteStats:
-        assert isinstance(model, DiscreteSmc)
-        return discrete_statistics(model, path, batch, gen)
+    def statistics(self, params: ModelParams, model: DiscreteModel, path: DState, batch: TripBatch,
+                   rng: np.random.Generator) -> DiscreteStats:
+        return discrete_statistics(ReferenceChain(self.layout, params), np.asarray(path.idx), batch, rng)
 
     def m_step(self, stats: DiscreteStats) -> ModelParams:
         return discrete_m_step(stats, self.weight)

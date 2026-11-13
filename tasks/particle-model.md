@@ -2,13 +2,67 @@
 
 A version of the bus position model in which the latent path is **simulated** rather than
 computed on a grid, and the parameters are fitted by **stochastic approximation EM with
-particle Gibbs with ancestor sampling** (PGAS-SAEM). Status: **being prototyped**
-(decided with the user 2026-11-12). Background: [bus-position-model.md](bus-position-model.md)
-(the discrete grid model, `aaata_gtfs.model`) and
-[continuous-position-model.md](continuous-position-model.md) (the planned grid-based
-continuous V1, which this is an alternative to). The goal of the prototype is to find out
-**how well this works**: correctness, parameter recovery, forecast quality, mixing and
-cost, compared with the discrete model.
+particle Gibbs with ancestor sampling** (PGAS-SAEM). Background: [bus-position-model.md](bus-position-model.md)
+(the grid model, `aaata_gtfs.model`) and [continuous-position-model.md](continuous-position-model.md)
+(the planned grid-based continuous V1, which this is an alternative to). Notebook plan:
+[P003](../notebook/plans/P003-particle-model.md).
+
+## Current state (2026-11-12)
+
+- **The model** (below): continuous position along the shape; log-normal one-second steps
+  per segment; a queued mode (stopped in traffic); per light P(red), a per-cycle red time
+  and a uniform wait, waited for at a log-normal queue position `Q` short of the light;
+  per stop P(dwell), log-normal dwells and a hold probability `p_hold` at every stop;
+  normal observations with outliers.
+- **The code** is `aaata_gtfs.model.particle`: the filters (bootstrap, and conditional with
+  ancestor sampling) and the forecasts in **JAX**, the simulator, statistics and M-step in
+  numpy. The torch implementation and the JAX backend's dependence on it were removed on
+  2026-11-12 (the package imports without torch). Scripts: `particle_study.py
+  recovery|real`, `run_particle_study.sh` (the study's launcher), `particle_bench.py`;
+  the visualiser (`scripts/viz_app.py`) runs on the same code.
+- **Validated** (`tests/test_particle.py`, "Tests" below): the simulator against the spec;
+  the filters' step, departure hazards, red stopping hazard and ancestor weights against
+  the simulator and Monte Carlo; the filters against exact answers on the grid chain;
+  PGAS by Geweke's joint test and simulation-based calibration; SAEM recovery; forecasts
+  calibrated at the truth. Each ancestor-sampling test is shown to fail on a broken
+  model.
+- **Results so far** (all "History" below: run with the torch implementation or the JAX
+  port while it still used it, before this branch was rebased onto the main model line,
+  none from a clean commit, so none is a notebook experiment):
+  - *Simulated*: parameters are recovered as well as the grid model recovers its own
+    (effective speed to ~2 mph, `p_hold` to 0.08 RMSE, `Q` per light, `s_Q`, τ); the
+    moving speed vs queueing split is identified only through the effective speed.
+    Forecasts are within 1–8% of the truth's from 1 min ahead. The grid model fitted to
+    the particle model's trips forecasts as well only to ~1 min (but that favours the
+    particle model by construction).
+  - *Real (route 4, `shp-4-55`, 150 trips of 2026-10-31 – 11-10)*: the best fit (warm
+    started at σ 25 ft) has σ 32 ft, ε 0.005, held-out −6.98 per ping on 30 trips; forecasts
+    35–40% better than constant speed, but 80% intervals cover only 0.71–0.77. Drivers hold
+    at timepoints about half to three quarters of the times they're early, almost never
+    elsewhere. Fitted `Q` medians ~110 ft track where stationary pings sit before lights;
+    no within-light correlation of `Q` and the wait. These used a particle-specific split,
+    trimming and scoring (later pings with observation noise added), so they **can't be
+    compared with the notebook's E0xx fits**; `particle_study.py real` now uses the main
+    line's.
+- **Decided with the user (2026-11-12):**
+  1. Real fits run **several starts** and keep the best by **validation** likelihood; the
+     test split stays untouched for reporting. Implemented: `real --starts K`
+     (`saem.start_values`), compared on `--val-dates` days.
+  2. `Q` and `W` stay **independent**.
+  3. **Deferred until after the next study**: a persistent per-trip speed factor (for the
+     under-coverage), a per-stop stop position (dwell pings sit ~40 ft off the stop), and a
+     dwell that depends on being early (the hold vs long-dwell confusion).
+  4. **To discuss with the user:** sharing parameters across shapes. The main line now fits
+     every route on one street network (P002; E016–E023), pooling each stretch's trips;
+     the particle model is fitted per shape.
+- **Open questions:** moving speed against queueing (only the effective speed is
+  identified); hold vs long-dwell modes at some stops (separate modes the sampler rarely
+  crosses); with 40 trips SAEM only matches the truth's training likelihood (pseudo-counts,
+  the modes); SAEM's fixed point depends on the start on real data (hence the starts);
+  on a GPU the host-side statistics become a third of an iteration at 320 trips.
+- **Next:** P003's first experiment: the particle model against E019 / E023 on the same
+  test trips (`particle_study.py real` with E019's data range, seed and validation days,
+  from a clean commit).
 
 ## Why
 
@@ -148,13 +202,358 @@ return the reference path, which makes the chain mix slowly. Measure this and re
 If mixing is poor, the first fix is a better proposal (steer particles towards the next
 ping, with correct weights) or resampling more often between pings.
 
-## Results (prototype, 2026-11-12; E1–E5 before the queue position)
+It didn't materialise (E2 in "History"): a third to a half of each path changes per
+iteration and the ESS at pings is 35–45% of N, even with σ = 5 ft and N = 20–50; ancestor
+sampling at waits does most of the work.
+
+## Implementation
+
+`aaata_gtfs.model.particle` (its `__init__` docstring and AGENTS.md list the modules).
+
+### Choices beyond the spec
+
+- **Discrete-time semantics.** A wait costs the rest of the arrival second plus
+  `floor(W)` whole seconds (`floor(dwell)` at stops): the bus is at the element from the
+  arrival step `a` to its departure step `d`, and moves again in step `d + 1`. With a
+  hold, `d = max(a + floor(dwell), scheduled)`; without a dwell, it holds only if early
+  (`a < scheduled`). A queued bus that resumes moves in that same step.
+- **Waits are integrated out in the filters.** The filter propagates departure *hazards*
+  `P(d = t | d >= t)` from closed-form tables (`tables.py`; for a light, `P(floor(W) = n)`
+  with `W ~ U(0, R)`, `log R ~ N(m, τ)` has a closed form), so a particle's state is just
+  `(x, k, mode, kind, entry)` and is Markov. The red time `R`, the continuous wait and
+  dwell, the length of a step that ended at an element, the hold choice at a late pass
+  and the outlier labels don't change a path's likelihood given those, so they are drawn
+  from their exact conditionals after the path (`stats.py`), before the M-step (an exact
+  Gibbs step, equivalent to sampling them in the path).
+- **Ancestor sampling** follows from that: a reference still waiting at element e at
+  `t + 1` can descend from any particle waiting at e, with weight
+  `P(d = d_ref | d >= t; kind_i, entry_i)` (or the survival ratio if it's still there at
+  the trip's end): the ratio of wait densities and survival functions of the spec; other
+  cases are one-step densities (queue entry / exit, log-normal density or survival to
+  reach an element or the end, times the pass probabilities of elements in between).
+  Episode kinds: light, dwell, dwell + hold, hold only, and `START` (held at an early
+  stop at the first ping, excluded from the statistics).
+- Resampling (and ancestor sampling) only at pings, multinomial.
+- Initial state: uniform over the route, plus 25 ft of prior mass held at each stop
+  whose scheduled departure is after step 0 (the grid model's one cell).
+- **Pseudo-counts are needed** (`stats.Prior`, one pseudo-observation per parameter):
+  with almost none, a probability that reaches 0 or 1 is absorbing for EM (no sampled
+  path then has the other outcome).
+- The first observation's `p(y_0 | x_0)` enters the σ/ε statistics (the exact
+  conditional likelihood would need the normaliser of `p(x_0 | y_0)`; a 1-in-30 effect).
+- `ParticleTrip` carries a scheduled departure for every stop and the timepoint flags.
+
+### Where a bus waits for a red
+
+As specified in "The model"; choices made beyond it:
+
+- **Simulator** (`simulate.py`): red and `Q` for light `i` are drawn when first needed on
+  its approach (equivalent to drawing them on entering the segment). A trip started
+  part-way along an approach (`start=(x, None)`, the filters' prior) draws them given
+  that the bus hasn't stopped before `x`. The bus stops in the first step whose reach
+  `[x, x + D]` contains `s = max(x_i − Q, x_{i−1})`; with a clipped queue, `s` is the
+  previous element, which can be where the step starts (the bus then stops without
+  moving).
+- **"Red served" needs no extra state.** After the wait the bus has dealt with the light
+  (`k = i + 1`) but is short of it (`x < x_i`); that pair *is* the flag
+  (`simulate.served`). While it holds, the speed law and queue entry are segment `i`'s,
+  and the light is crossed without a check (further elements in the same step are
+  checked as usual).
+- **Filter** (`model.py`): the lazy stopping hazard. With `F(y) = P(Q ≥ x_i − y)` and
+  `S(y) = 1 − p_red F(y)`, a step from `x` that would reach `y` stops with probability
+  `(S(x) − S(min(y, x_i))) / S(x)`, at a point drawn by inverting `F` on that stretch
+  (`_light_point`). A bus exactly at its segment's start (the previous element's
+  position, so it got there by waiting or passing there: nothing decided yet) has
+  `S = 1` and the clipped atom included.
+- **Ancestor weights:** a light passed contributes `1 − p_red` (from its approach's
+  start), and a particle part-way along a light's approach is divided by `S(x)`. A
+  reference ending the step on an approach would contribute `S(x')`, and one stopping
+  for a red the stop point's density, but both are common to every compatible particle,
+  so they drop out. A reference still waiting for a red is only compatible with
+  particles waiting at **the same point** (this loses ancestor-sampling moves during
+  red waits, as the spec anticipated for a carried `Q`).
+- **Statistics:** each approach is red / green; reds give `log Q` exactly, or, when
+  clipped, a draw from the normal's tail above `log(x_i − x_{i−1})`. A trip that starts
+  part-way along an approach has that approach's outcome conditioned on not having
+  stopped earlier, so its red / green and `Q` are **left out** (dropping that factor
+  keeps the M-step's estimating equations unbiased; counting it would bias `p_red` down
+  and `Q` short); its red time still counts. `μ_Q,i` per light and `s_Q` pooled, with one
+  pseudo-observation at `log 100 ft` / 0.7 (`Prior`).
+- **Q–W diagnostic** (`stats.queue_wait_correlation`): SAEM-averaged moments of `log Q`
+  and the wait `W` (drawn `W | N, R ~ Uniform(N, min(N + 1, R))`), giving the
+  correlation within lights (each light's means removed) and pooled.
+- Initial values `μ_Q = log 100 ft`, `s_Q = 0.7`; study truths (`random_params`): medians
+  log-uniform on 30–300 ft, `s_Q = 0.5`, drawn from their own stream in `study_setup`.
+  Old `params.npz` files without `Q` load with `Q ≈ 0.01 ft` (buses wait at the light).
+
+### JAX
+
+- **One pure step, time in `lax.scan`.** A whole filter pass (initial draw, every step,
+  every ping, the traceback) is one compiled program. The model is a pytree whose arrays
+  are leaves (θ, the hazard tables), so a new θ in SAEM doesn't recompile; the layout's
+  size, `nmax` and the crossing cap are static. Compiling takes ~3–5 s per program
+  (bootstrap and conditional are two), once per batch shape.
+- **Per-particle code under `vmap`.** The step is written for one particle in stages
+  (`_begin`: departure hazard, queue entry / exit, the step's target, a served red's
+  crossing; `_cross`: one crossing pass; `_finish`), vectorised over trips × particles.
+- **Element crossings: a fixed number of masked passes.** Element arrays carry a sentinel
+  (+inf) so "the next element" always exists. The number of passes is
+  `crossing_cap(positions, max_step_ft = 300)`: the most elements a 300 ft step (~200 mph)
+  can reach from any element, plus one for the trailing light approach (3 on the study
+  routes; 7 on the packed test layout). A lane that still has an element to deal with
+  after the last pass is **flagged**; the filter counts the flags and `run_filter` raises
+  `CrossingCapExceeded` (or, with `check_overflow=False`, reports the count). Nothing is
+  cut short silently.
+- **Compaction of the rare stages (CPU).** Masking makes every lane pay for every stage;
+  the light hazard's `ndtr` / `ndtri` and the extra passes made a plain masked step
+  ~600 ns per lane-step. So the first pass runs on all lanes but without `ndtri`; the
+  stop point of a red found in the first pass, and passes 2 … cap for lanes that passed
+  an element, run on a gathered subset of `ceil(lanes / 8)` lanes
+  (`jnp.nonzero(size=…)`); if more lanes need them, a `lax.cond` on a scalar runs the same
+  code on all lanes, so the result is the same either way. `F(start of approach)` is
+  precomputed per light. This is 2–4× cheaper per lane (110–180 ns).
+  `FitOptions(compact=False)` gives the plain masked version (for a GPU).
+- **Masked resampling at pings.** `FilterBatch` lists, for every step, the trips that
+  ping then, padded to the most at any step after the first (`P`; 8 for 40 trips at the
+  study cadence). Only those `P` rows are weighted and resampled (multinomial by inverse
+  CDF: O(N log N)), and the reference's ancestor is drawn. Step 0, where every trip
+  pings, is done densely before the scan. With `skip_idle`, steps where no trip pings
+  skip the stage (`lax.cond`).
+- **Paths.** Every lane's state at every step (before resampling) and the pinging rows'
+  ancestors are kept; a reverse `scan` traces one path per trip back from a lane drawn by
+  the final weights. (A bug once applied step 0's ancestors twice; Geweke's test and
+  `test_paths_and_reference_departures` catch that.)
+- **PRNG.** Explicit keys: step `t` uses `fold_in(key, t)`. SAEM uses `rbg` keys (~2×
+  cheaper than threefry on CPU), and a numpy generator for the statistics' Gibbs draws.
+- **float64** throughout (`jax_enable_x64`, set when the package is imported). float32
+  would probably be safe for the filter (not tried: `LOG_FLOOR = 1e-300` and the
+  `1 - 1e-16` clamps would need care; exact ties compare stored values); the statistics
+  and forecasts must stay float64 (a waiting bus never ties with the particles there).
+- **Sharding over devices.** Trips are independent, so `ShardedBatch` splits them over
+  devices (`pmap`): host CPU devices from `--xla_force_host_platform_device_count=D` (one
+  thread each), or GPUs. XLA:CPU does not split the step's fusions over threads.
+- **Host side.** The statistics and M-step are numpy with `scipy.special`: eager
+  `jax.scipy` on host arrays compiles again for every new shape, which made SAEM ~5×
+  slower. The reference's episode departures come from JAX (`reference_aux`, a reverse
+  scan).
+- **The queue hazard** is local: `_red_cdf`, `_light_point`, `_log_approach_survival`,
+  `_served` / `_segment` and the light branch of `_cross` (and `f_start_e`).
+
+### Real data
+
+`particle.data.real_trips` chooses the layout as `fit_shape.py` does (the stop list with
+the most trajectories, or `--shape-id`), builds each trip's grid `TripObservations` and
+particle `ParticleTrip` from the same trajectory, and applies the main line's filtering
+stage `trim_terminal_waits` (as `fit_shape.py --trim-terminals`) to the grid observations,
+keeping the same pings for the particle trip. `split_trips` is `fit_shape.py` /
+`fit_network.py`'s split (a seeded `--holdout` test set; then the `--val-dates` trips for
+validation). So for the same data range, seed and shape, the particle test trips are the
+grid model's, and `particle_study.py real` scores them as `fit_shape.py` does: the
+held-out log-likelihood per observation (both conditional on the first ping, both
+densities in feet), and forecasts of the position (no observation noise) against the
+observed ping nearest each horizon (`simulate.ping_targets`; beyond the grid's last cell
+centre counts as there), with `evaluate.constant_speed_scores` and
+`print_forecast_table`. Training trips observed longer than `--max-steps` (2 h) are left
+out, since the filters pad to the longest trip. Prepared trips are cached with
+`trip_cache` (key: database, settings and the particle data code).
+
+## Tests (`tests/test_particle.py`, 21 tests)
+
+| test | checks | against |
+|---|---|---|
+| `test_simulator_matches_spec` | frequencies of red / dwell / hold, `log R`, `W / R`, the wait pmf, `Q` and clipping, one decision per light, the hold rule, queue rates, log-normal steps | the spec (closed forms, `tables.light_pmf`) |
+| `test_step_matches_simulator` (2 starts) | positions overall and of red waits, red served, modes and episode kinds after 8–70 steps (4,000 lanes vs 3,000 paths) | the exact simulator |
+| `test_departure_probabilities` | `_log_departure` for every episode kind, plain and censored | Monte Carlo episodes from the spec |
+| `test_light_stopping_hazard` | a crossing pass's stop probability and stop point, and `_log_approach_survival` | explicit draws of red and `Q` |
+| `test_ancestor_weights_match_step` | `log_ancestor` ratios for 10 particle states × 6 references | Monte Carlo one-step transitions of `step`; **power:** dropping `1 / S(x)` and equal weights both fail |
+| `test_crossing_cap` | the cap on packed elements; the step there; overflow flagged and raised | the exact simulator |
+| `test_discrete_batch_matches_make_batch` | the grid trips' batch | `model.data.make_batch` |
+| `test_bootstrap_likelihood_unbiased_on_discrete_chain` | the bootstrap estimate on the likelihood scale | the exact forward algorithm |
+| `test_pgas_keeps_the_exact_posterior` | 2,000 chains started at exact posterior draws, N = 3, 3 sweeps | forward filtering, backward sampling; **power:** equal weights fail |
+| `test_pgas_matches_forward_backward` | 48 chains × 70 sweeps: P(waited at the light), the cell mid-trip | forward–backward marginals |
+| `test_pgas_geweke` | Geweke's joint test, 800 chains × 12 sweeps, 13 summaries including path dynamics | the prior (forward simulation); **power:** equal weights fail |
+| `test_pgas_is_calibrated` | SBC ranks of 4 path summaries, 150 trips | uniform |
+| `test_paths_and_reference_departures` | traced-back paths never go back (with / without reference, sharded); the reference's episode departures | `simulate.episode_departures` |
+| `test_bootstrap_likelihood_does_not_depend_on_particles` | likelihood-scale means with N = 32 and 1,024 | each other (both unbiased) |
+| `test_saem_recovers_parameters` | 40 tiny trips, N = 30, 40 iterations: σ, effective speed, dwells, red waits, `p_hold`, `Q`, `s_Q` | the truth |
+| `test_saem_on_discrete_chain_reaches_mle` | SAEM with the grid chain's M-step (needs torch for the MLE) | the L-BFGS MLE's likelihood |
+| `test_forecasts_are_calibrated_at_the_truth` | randomised PIT at horizons 0–60 s; ragged per-origin steps ahead | uniform; fixed horizons |
+| `test_real_trip_preparation_follows_the_grid_model` | `trimmed_like`, `split_trips` | `trim_terminal_waits`, `fit_shape.py`'s split |
+| `test_particle_study_runs` | `particle_study.py recovery` end to end on 2 host devices, with provenance | – |
+
+The torch-era comparisons (JAX step, hazards and ancestor weights against torch to float
+precision, the two SAEM backends against each other) were replaced by these independent
+references. **Power checks, re-run 2026-11-12 after the cleanup:** equal ancestor weights
+fail the exact-invariance test (discrete chain) and Geweke's test (particle model); dropping
+the `1 / S(x)` factor fails `test_ancestor_weights_match_step` (Geweke's test and SBC don't
+see it: it only matters when several particles are within one step of the reference). The
+whole file takes ~105 s on CPU (20 s of it the script's end-to-end run) (`JAX_PLATFORMS=cpu`, 16 cores); about half is compiling.
+
+**Before / after the cleanup** (2026-11-12). The same trips and sampler seeds, PGAS-SAEM
+before with the JAX backend of the torch-dependent code, after with this package: the
+filters are the same code and keys, the statistics moved from torch to numpy (so the Gibbs
+draws use another generator). The truth's held-out log-likelihood is identical to the last
+digit (−4.66578 tiny, −6.03530 study: the filters are unchanged); `ParticleModel.build`
+equals the old `from_torch` model leaf for leaf (the episode tables to ≤ 2 × 10⁻¹⁴ absolute,
+torch's and XLA's `ndtr` rounding); on identical paths the numpy statistics equal torch's in
+every deterministic count and agree in distribution in every drawn sum (60 draws each, max
+|z| ≈ 2 over ~100 entries). The fits (mean ± sd over sampler seeds):
+
+| | tiny (40 trips, N 30, 40 iter.; 6 seeds) before | after | study seed 0 (2 mi, 40 trips, N 100, 150 iter.; 3 seeds) before | after |
+|---|---|---|---|---|
+| σ, ft (truth 10 / 20) | 10.13 ± 0.23 | 10.20 ± 0.15 | 19.79 ± 0.05 | 19.72 ± 0.21 |
+| effective speed RMSE, mph | 0.50 ± 0.15 | 0.59 ± 0.22 | 2.50 ± 0.44 | 1.73 ± 0.74 |
+| p_hold RMSE | 0.076 ± 0.026 | 0.091 ± 0.032 | 0.057 ± 0.012 | 0.062 ± 0.006 |
+| mean red wait RMSE, s | 2.8 ± 2.5 | 6.0 ± 3.1 | 3.53 ± 0.08 | 3.69 ± 0.11 |
+| mean dwell RMSE, s | 1.65 ± 0.80 | 1.72 ± 0.96 | 7.1 ± 0.6 | 5.8 ± 0.7 |
+| median Q RMSE, ft | 34 ± 6 | 31 ± 8 | 31 ± 1 | 27 ± 9 |
+| P(stop) RMSE | 0.100 ± 0.019 | 0.120 ± 0.048 | 0.246 ± 0.017 | 0.170 ± 0.024 |
+| held-out log-lik per obs. (truth −4.666 / −6.035) | −4.730 ± 0.010 | −4.734 ± 0.010 | −6.115 ± 0.013 | −6.100 ± 0.012 |
+| seconds per fit | 7.8 | 8.1 | 157 | 157 |
+
+All within Monte Carlo error of short chains (5 of 30 compared quantities at |z| > 2 with
+3–6 seeds per arm, both directions; the study's P(stop) and dwell came out better after).
+
+## Benchmarks (2026-11-12, the JAX port before the cleanup)
+
+The filters are the same code now (only the host-side statistics moved from torch to numpy,
+at a similar cost), so these stand. The torch columns are history.
+
+`particle_jax_bench.py table --shards 8 --iters 6` (now `particle_bench.py table`) on this machine (shared: two other
+jobs used ~24 of its 112 cores), pinned to 8 cores (`taskset -c 16-23`). torch: 1 thread
+(E2: more threads don't help it). JAX: `rbg` keys, compaction on, `skip_idle` on; "1 dev" is
+one CPU device (XLA's intra-op threading off), "8 dev" splits the trips over 8 host
+devices (`--xla_force_host_platform_device_count=8`, one thread each). s / iteration is the
+median of 5 steady-state SAEM iterations (filter + statistics + M-step); "first" is the
+first iteration including the bootstrap filter and compiling both programs (torch: no
+compiling). Peak memory is the process's resident set. Simulated trips of `study.py`,
+seed 0, uninformed start.
+
+| route | trips | N | lanes | steps | torch s/iter | JAX 1 dev s/iter (first) | JAX 8 dev s/iter (first) | speedup 1 dev / 8 dev | peak MB torch / JAX 1 / JAX 8 |
+|---|---|---|---|---|---|---|---|---|---|
+| 2 mi | 40 | 100 | 4,000 | 962 | 2.24 | 1.01 (9.4) | **0.20** (10.0) | 2.2× / **11.3×** | 833 / 1,147 / 1,225 |
+| 2 mi | 160 | 100 | 16,000 | 968 | 4.49 | 2.60 (12.7) | 0.92 (12.0) | 1.7× / 4.9× | 1,152 / 1,466 / 1,533 |
+| 2 mi | 320 | 100 | 32,000 | 968 | 6.82 | 5.87 (17.6) | 1.38 (14.8) | 1.2× / 4.9× | 1,603 / 1,876 / 1,949 |
+| 8 mi | 40 | 100 | 4,000 | 3,790 | 10.60 | 4.51 (18.7) | **0.75** (14.3) | 2.4× / **14.2×** | 1,182 / 1,512 / 1,594 |
+| 2 mi | 40 | 1,000 | 40,000 | 962 | 7.51 | 4.84 (16.9) | 1.50 (13.1) | 1.5× / 5.0× | 1,745 / 1,997 / 2,100 |
+
+- The JAX iteration is almost all filter: the statistics, their Gibbs draws and the M-step
+  (torch / numpy) take 0.01–0.14 s.
+- **Compile time** is 9–18 s per fit (two programs: the bootstrap filter and the
+  conditional one), paid once; a 400-iteration fit amortises it.
+- **One core:** JAX is 1.2–2.4× faster than torch. Its cost is per-lane arithmetic
+  (~110–180 ns per lane-step: RNG ~30, the departure hazard and queue ~50, the first
+  crossing pass ~60–100), so it grows with lanes, while torch's per-step overhead is
+  amortised over more lanes. Torch is also slower than in E2 (2.2 vs 1.4 s at 40 trips): the
+  queue-position hazard runs for every lane on a light's approach, and the machine is shared.
+- **Eight devices:** 5–14× faster than torch. Small batches with long trips gain most (per-step
+  overhead dominates torch). The scaling from 1 to 8 devices is 2.8–6× rather than 8× on
+  this shared machine (memory bandwidth and other jobs on the same cores); on an idle
+  machine it should be closer to linear, since the shards share nothing.
+- **Memory** is ~0.3 GB above torch: the paths are kept for every lane and step (24 bytes per
+  lane-step: `x` float64 + four int32), plus XLA's working set.
+- A torch run can also use the other 7 cores by running 8 fits at once (as
+  `run_particle_study.sh` does); the JAX gain per *fit* is what's new.
+
+### A whole fit: JAX against torch (seed 0, 40 trips, N = 100, 400 iterations)
+
+`particle_jax_bench.py fit --backend jax --shards 7` and `--backend torch` (removed), run at the same
+time (7 + 1 cores). This is E1/E3's setup for seed 0, but on the current model: the
+simulator now draws a queue position for each red, so the trips and the truth's queue
+parameters differ from particle-model.md's E1 tables. Both fits are therefore compared on
+the same trips here. Held-out log-likelihood per observation: 20 held-out trips, JAX
+bootstrap filter with 2,000 particles, mean ± sd over 5 runs, for both fits.
+
+| | torch | JAX | E1/E3 seed 0 (pre-queue model, torch) |
+|---|---|---|---|
+| wall clock, 400 iterations | 896 s (2.24 s/iter) | **101 s** (0.25 s/iter incl. compiling) | (1.43 s/iter) |
+| moving speed RMSE, mph | 4.25 | 3.85 | 3.8 |
+| moving speed, length-weighted | 3.73 | 3.27 | 3.9 |
+| effective speed, length-weighted | 2.75 | 1.81 | 1.6 |
+| step sd (log) | 0.116 | 0.107 | 0.12 |
+| queue entry a | 0.080 | 0.077 | 0.12 |
+| queue exit r | 0.083 | 0.095 | 0.14 |
+| P(red) | 0.101 | 0.107 | 0.096 |
+| median red time, s | 7.1 | 7.8 | 11.2 |
+| mean red wait, s | 3.7 | 4.1 | 5.6 |
+| τ | 0.019 | 0.016 | 0.041 |
+| median queue position, ft | 27.3 | 25.5 | – |
+| s_Q | 0.015 | 0.026 | – |
+| P(stop) | 0.24 | 0.21 | 0.14 |
+| mean dwell, s | 7.4 | 6.6 | 3.9 |
+| p_hold | 0.061 | 0.053 | 0.113 |
+| light delay, s | 3.7 | 3.6 | 5.1 |
+| stop delay, s | 2.3 | 2.1 | 2.8 |
+| σ, ft | 0.32 | 0.29 | 0.26 |
+| ε | 0.001 | 0.002 | 0.001 |
+| held-out log-lik, fit | −6.096 ± 0.017 | −6.090 ± 0.010 | −6.137 ± 0.017 |
+| held-out log-lik, truth | −6.038 ± 0.007 | −6.042 ± 0.023 | −6.028 ± 0.008 |
+
+The two backends give fits of the same quality (no RMSE differs beyond what one chain's
+Monte Carlo variation gives; held-out log-likelihoods are equal within their sd, 0.05–0.06
+below the truth). The JAX fit took 8.9× less wall clock.
+
+### GPU (one H100 80 GB)
+
+Installed as a separate extra, `gpu = ["jax[cuda13]>=0.12.0.1; platform_machine == 'x86_64' and
+sys_platform == 'linux'"]` (`uv sync --extra model --extra gpu --inexact`). It added
+`jax-cuda13-plugin`/`pjrt` (21 MB) and `nvidia-cuda-nvcc`/`nvvm`/`crt` (~150 MB), reusing
+torch's CUDA 13 wheels; the bundled `ptxas` 13.5 works with the 13.0 driver. JAX saw exactly
+one GPU (`CUDA_VISIBLE_DEVICES=6`, `XLA_PYTHON_CLIENT_PREALLOCATE=false`).
+
+- **Tests:** `JAX_PLATFORMS=cuda uv run pytest tests/test_particle_jax.py`: **13 passed**
+  (148 s; compiling is slower than on CPU; the comparisons with torch run torch on the CPU).
+- **Benchmarks:** `particle_jax_bench.py iteration --device gpu --iters 6` (now `particle_bench.py`). JAX on the GPU
+  uses the plain masked step (`compact=False, skip_idle=False`), with the statistics and
+  M-step on the CPU; torch runs entirely on the GPU. Seconds per SAEM iteration
+  (steady-state median), peak GPU memory, and against the CPU table above:
+
+| size | lanes | torch CPU 1 thread | torch GPU (peak GPU MB) | JAX 8 CPU devices | JAX GPU (peak GPU MB) | JAX GPU ms/step (filter) | JAX GPU vs 8 CPU devices | JAX GPU vs torch CPU |
+|---|---|---|---|---|---|---|---|---|
+| 2 mi, 40 trips, N 100 | 4k | 2.24 | 6.18 (111) | **0.20** | 0.25 (132) | 0.23 | 0.8× | 8.9× |
+| 2 mi, 160 trips, N 100 | 16k | 4.49 | 7.51 (447) | 0.92 | **0.31** (386) | 0.26 | 3.0× | 14× |
+| 2 mi, 320 trips, N 100 | 32k | 6.82 | 7.54 (885) | 1.38 | **0.38** (760) | 0.27 | 3.7× | 18× |
+| 8 mi, 40 trips, N 100 | 4k | 10.60 | 28.88 (436) | **0.75** | 1.10 (389) | 0.26 | 0.7× | 9.6× |
+| 2 mi, 40 trips, N 1,000 | 40k | 7.51 | 6.79 (1,047) | 1.50 | **0.30** (1,028) | 0.29 | 5.0× | 25× |
+| 2 mi, 320 trips, N 1,000 | 320k | – | – | (~13, extrapolated) | **0.75** (7,376) | 0.67 | ~15× | – |
+| 8 mi, 160 trips, N 1,000 | 160k | – | – | – | **1.71** (14,539) | 0.38 | – | – |
+
+  First iteration (compiling both programs): 17–22 s. The statistics and M-step on the CPU
+  are 0.02–0.27 s per iteration, a third of the total at the big sizes. Torch on the GPU is
+  slower than torch on one CPU core at every size (6–8 ms per step: its per-step overhead
+  plus the host synchronisations).
+
+- **Estimates against measurements.** The estimates held. The per-step floor was
+  0.23–0.27 ms up to 32k lanes (estimate 0.3–0.6), 0.29 ms at 40k and 0.67 ms at 320k
+  (0.5–0.8). The gain over 8 CPU devices was none at 4k lanes (estimate: none), 3–5× at
+  16k–40k (1.5–5×) and ~15× at 320k (15–25×). Peak memory was 7.4 GB and 14.5 GB
+  (estimates 7.4 / 14.6 GB of path storage plus transients).
+
+**Which fits go where:**
+- **CPU, 8 host devices:** small batches of short trips (≲ 10⁴ lanes: 40 trips × N 100, on
+  either route), where the GPU's ~0.25 ms per-step floor loses. Or one fit per core for
+  many independent small fits (the study's seeds).
+- **GPU:** anything from ~1.5 × 10⁴ lanes. That means 160–320 trips, N = 1,000, the real
+  route-4 fits with 150 trips, or several layouts / seeds batched into one call (trips are
+  independent, so seeds of the same route can share a batch). A 400-iteration fit at
+  320 trips × N 1,000 takes ~5 min on one H100 (8 mi, 160 trips × N 1,000: ~12 min,
+  15 GB).
+
+## History: before the rebase onto the main model line (torch era)
+
+Everything below was run with the torch implementation (removed 2026-11-12) or with the
+JAX port while it still depended on it, before this branch was rebased onto the main model
+line, and none of it from a clean commit; the real-data fits used a particle-specific
+split, trimming and scoring. Kept for the record; re-run what matters from clean commits as
+notebook experiments (P003). Script names and options are as they were then.
+
+### Results (prototype, 2026-11-12; E1–E5 before the queue position)
 
 E1–E5 below were run **before the queue position for reds was added** (buses waited
 for a red at the light itself); see "Queue position for reds" at the end for the change
 and its results.
 
-### What was built
+#### What was built
 
 `aaata_gtfs.model.particle` (see its docstring and AGENTS.md) and
 `scripts/particle_study.py recovery|real`; tests in `tests/test_particle.py` (12 tests,
@@ -193,7 +592,7 @@ and its results.
 - Device-agnostic torch with explicit `torch.Generator`s; the simulator is numpy.
 - Real data: `trim_terminals` drops the initial and terminal layovers (below).
 
-### Correctness
+#### Correctness
 
 - The simulator matches the spec (frequencies of red / dwell / hold, `log R` and
   `W / R`, the wait pmf, the hold rule, queue rates, log-normal steps); the filters'
@@ -213,7 +612,7 @@ and its results.
   test catches a dropped survival term. The SBC and the plain posterior-marginal tests
   did *not* catch these (per-second marginals barely notice a wrong ancestor weight).
 
-### E1: parameter recovery (simulated, 2 mi, 40 trips, N = 100, 400 iterations)
+#### E1: parameter recovery (simulated, 2 mi, 40 trips, N = 100, 400 iterations)
 
 The discrete study's route for each seed (8 stops, 5 lights, 14 segments), particle
 truths from `params.random_params` (moving speed 5–40 mph, step sd 0.15–0.5, queue entry
@@ -263,7 +662,7 @@ seeds 0–4 (start = uninformed values), and seed 0 with 40 → 80 trips:
   0.91 in three fits of the *same trips* (σ 20 / N 100; σ 5 / N 50; σ 5 / N 200): its
   hold-vs-dwell explanations are separate modes that the sampler doesn't cross often.
 
-### E2: mixing and cost (seed 0, 40 trips, 400 iterations; single CPU thread)
+#### E2: mixing and cost (seed 0, 40 trips, 400 iterations; single CPU thread)
 
 | | s / iteration | mean ESS/N at pings | share of path seconds changed per iteration |
 |---|---|---|---|
@@ -290,7 +689,7 @@ seeds 0–4 (start = uninformed values), and seed 0 with 40 → 80 trips:
   8 mi with 40 trips (~62 min trips): 6.8 s; peak memory ~1.5 GB (paths kept for every
   lane and second).
 
-### E3: held-out likelihood and forecasts
+#### E3: held-out likelihood and forecasts
 
 Held-out log-likelihood per observation (20 held-out trips; bootstrap filter with 2,000
 particles, mean ± sd over 5 independent runs), and on the 40 training trips:
@@ -333,7 +732,7 @@ against the true position's cell centre as in its own study.
 - (Forecast samples must be float64: in float32 a bus waiting at an element never ties
   with the particles sitting there, which made coverage look like 0.6 at h = 0.)
 
-### E4: the discrete model on the particle model's trips
+#### E4: the discrete model on the particle model's trips
 
 Same trips, seeds 0–4; the discrete model (25 ft cells, 8 phases) holds at the stops
 with true p_hold ≥ 1/2 (as if those were the timepoints) and at the first stop; fitted by
@@ -348,7 +747,7 @@ long stops in traffic. This is a comparison on the particle model's own simulato
 it favours the particle model by construction; the real test is real data, once E5's
 problem is fixed.
 
-### E5: one real shape (PRELIMINARY: a small fit)
+#### E5: one real shape (PRELIMINARY: a small fit)
 
 Route 4 shape `shp-4-55` (45,391 ft, 34 stops of which 5 timepoints, 38 lights), 20
 trips from 2026-11-04–06, N = 50, 120 iterations (60 burn-in), 3.6 s / iteration.
@@ -378,7 +777,7 @@ absorbing everything).
   "drivers hold at timepoints, mostly not elsewhere" is suggested but not established
   with 20 trips and this σ.
 
-### Deviations from the spec
+#### Deviations from the spec
 
 None in the model. In the method: waits, red times and the other quantities that don't
 change a path's likelihood are integrated out in the filter and drawn after it (an exact
@@ -387,7 +786,7 @@ rather than "small" (smaller ones trap probabilities at 0 or 1); the first obser
 density enters the σ/ε statistics. Real data get an extra filtering stage
 (`trim_terminals`).
 
-### Open problems
+#### Open problems
 
 1. Real data: where a bus waits for a light. Decided (2026-11-12): a log-normal queue
    position per light (see "The model"); being implemented.
@@ -398,35 +797,9 @@ density enters the σ/ε statistics. Real data get an extra filtering stage
 5. GPU: the code is device-agnostic but has data-dependent shapes (`nonzero`, `.any()`)
    that synchronise every step; see the run plan.
 
-### Next: scaled-up runs (`scripts/run_particle_study.sh`; planned before the queue change)
+### Queue position for reds (implemented 2026-11-12)
 
-`JOBS=16 THREADS=1 scripts/run_particle_study.sh out` (single-thread jobs; estimates from
-the measured costs above, 400 iterations, N = 100):
-
-| runs | what | wall clock each | memory each |
-|---|---|---|---|
-| seeds 0–9, 40 trips | E1/E3 over ten truths (0–4 also the discrete model, 400 L-BFGS iterations) | 25–50 min (discrete fit 25–35 of it) | ~2 GB |
-| seeds 0–2 × 160, 0–1 × 320 trips | how errors shrink with data | 30 / 45 min | 2 / 3 GB |
-| 8 mi, 40 and 160 trips | longer routes, 30 min horizons | ~70 min / ~2 h | 2 / 3 GB |
-| σ = 5 ft, seeds 0–2 | p_hold modes under tight noise | ~20 min | ~2 GB |
-| 4 chains on seed 0 (`--sampler-seed`) | how often p_hold lands in different modes | ~12 min | ~1 GB |
-| real route 4, 14 days, 150 trips | only after the light-wait problem is decided | ~1 h (+5 min reconstruction) | ~3 GB |
-
-About 30 jobs, ~14 CPU-hours: ~2–2.5 h wall on 16 cores, bounded by the 8 mi / 160-trip
-fit; < 40 GB in total.
-
-**GPU:** little to gain as the code stands. A filter step is ~100 small kernels plus ~10
-host synchronisations (`nonzero`, `.any()` for the element crossings), so a GPU step
-would cost ~2–3 ms whatever the lane count, against ~4–5 ms on one CPU core at
-16–32k lanes: ~2× for the biggest jobs, nothing for the 40-trip ones. It pays off with
-≥ 10⁵ lanes (N ≈ 1,000, or hundreds of real trips per layout) and after rewriting the
-step without data-dependent shapes (a fixed number of masked crossing passes per step,
-then CUDA graphs), which could make it ~10× faster than a CPU core. That rewrite would
-also help the CPU.
-
-## Queue position for reds (implemented 2026-11-12)
-
-### Implementation
+#### Implementation
 
 As specified in "Where the bus waits for a red" above; choices made beyond it:
 
@@ -486,7 +859,7 @@ As specified in "Where the bus waits for a red" above; choices made beyond it:
   a waiting reference", and the old "equal ancestor weights"); Geweke's test still
   catches equal weights (z = 6.9).
 
-### Results: simulated recovery with the queue position (E1 setup, seeds 0–2)
+#### Results: simulated recovery with the queue position (E1 setup, seeds 0–2)
 
 Seeds 0–2 at 40 trips and seed 0 at 80, N = 100, 400 iterations (200 burn-in), from
 uninformed values (`μ_Q = log 100`, `s_Q = 0.7`); truths as in E1 plus Q medians 30–300 ft
@@ -526,7 +899,7 @@ seeds, against E1's fits of the same seeds (before the change):
   seconds changing per iteration (as before), 2.2–3.2 s per iteration on a loaded machine.
 - **Q–W correlation** over sampled reds (truth: independent): −0.01 to −0.10 within lights.
 
-### Results: real data with the queue position (route 4, `shp-4-55`)
+#### Results: real data with the queue position (route 4, `shp-4-55`)
 
 Three fits (`scripts/particle_study.py real`; held-out trips are the next ones in the
 same random order, never trained on):
@@ -625,7 +998,7 @@ fit on the same 30 trips.)
   ESS/N at pings 0.36 (uninformed start) and 0.22 (warm, tighter σ); 59–66% of path
   seconds change per iteration.
 
-### Open questions for the user (after the queue change)
+#### Open questions for the user (after the queue change)
 
 1. **Initialisation / SAEM fixed points.** Make a low-σ warm start (or a σ schedule) the
    default for real fits? Or several starts compared by held-out likelihood?
@@ -644,3 +1017,54 @@ fit on the same 30 trips.)
 - (5) Q and W stay **independent**.
 - (2)–(4) are **deferred**: first rerun the full study (simulated and real) on the JAX
   backend with the current model, then decide from those results.
+
+### The JAX port: its tests against torch (`tests/test_particle_jax.py`, removed)
+
+All pass (and the whole suite: 110 passed). Skipped if jax or torch isn't installed.
+
+1. **Propagation against torch.**
+   - `test_step_matches_torch` (from a hold at the first stop, and from part-way along a
+     light's approach): positions, positions of red waits, mode and episode-kind
+     frequencies after 8 / 25 / 45 / 70 steps, 4,000 lanes each, two-sample.
+   - `test_hazards_and_ancestor_weights_match_torch`: to float precision, `log_departure`
+     for every episode kind (light, dwell, dwell + hold, hold, start), plain and censored,
+     and `log_ancestor` for 80 references × 2,000 particles (all compatibility cases occur:
+     same wait, departing, queued, moved, entered, done). `test_paths_and_reference_aux`:
+     the reference's episode departures, and traced-back paths never go backwards.
+2. **Bootstrap likelihood.**
+   - `test_bootstrap_likelihood_matches_torch`: per-trip likelihood-scale means of 40
+     repeats each agree within Monte Carlo error.
+   - `test_bootstrap_likelihood_unbiased_on_discrete_chain`: unbiased against the exact
+     forward algorithm (the discrete chain is ported).
+3. **Conditional filter with ancestor sampling.**
+   - `test_conditional_filter_keeps_the_exact_posterior`: discrete chain, 2,000 chains from
+     exact posterior draws, N = 3, 3 sweeps.
+   - `test_conditional_filter_matches_forward_backward`: 48 chains × 70 iterations.
+   - `test_conditional_filter_geweke`: Geweke's joint test on the particle model, 800
+     chains × 12 sweeps, 13 summaries including the dynamics ones.
+   - **Power:** the exact-invariance and Geweke tests also run a deliberately broken model
+     (every ancestor weight equal: `EqualWeightsDiscrete` / `EqualWeightsParticle`), and
+     assert that it **fails**. Both catch it; the real model passes.
+   - The Geweke test also caught a real bug that the discrete exact tests passed: the
+     traceback applied step 0's ancestors twice (the stored step-0 states were taken
+     after resampling), so paths jumped between lineages between steps 0 and 1. The
+     largest one-second advance was at z = +4 to +5 over three seeds (torch: < 1). Fixed;
+     the path test now checks monotonicity directly.
+4. **Crossing cap** (`test_crossing_cap`): a layout with five stops 10 ft apart and a light
+   12 ft after them, 60 ft median steps.
+   - `crossing_cap` = 7, and the propagation matches torch's in distribution with no
+     overflow.
+   - With 2 passes, the overflow is flagged per lane, `run_filter` raises
+     `CrossingCapExceeded`, and with `check_overflow=False` reports the count.
+5. **SAEM.**
+   - `test_saem_jax_matches_torch`: the existing tiny problem (40 trips, N = 30, 40
+     iterations) with each backend. Both meet `test_saem_recovers_parameters`' thresholds,
+     and they agree with each other (σ within 2 ft, effective speed RMSE < 1.5 mph, p_hold
+     RMSE < 0.25). 0.068 s per iteration with JAX against 0.29 s with torch.
+   - `test_saem_jax_on_discrete_chain_reaches_mle`: the JAX backend reaches the L-BFGS
+     MLE's likelihood within 0.015 per observation.
+   - `test_forecast_matches_torch`: the same origins as torch's forecasts, and per horizon
+     the same mean and CRPS within Monte Carlo error.
+
+Half of the run time is compiling (~3–5 s per program and shape); the tests share batch
+shapes where they can.

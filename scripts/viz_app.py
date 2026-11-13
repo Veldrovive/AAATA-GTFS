@@ -5,13 +5,12 @@
 
 Binds to 127.0.0.1; from another machine, forward the port over SSH
 (`ssh -L 8050:localhost:8050 host`) and open http://localhost:8050.
-Needs the `model` and `viz` extras and the frontend built (`cd web && npm ci && npm run build`).
+Needs the `viz` extra and the frontend built (`cd web && npm ci && npm run build`).
 """
 
 import argparse
 import logging
 import sys
-from dataclasses import replace
 from pathlib import Path
 
 from aaata_gtfs.config import DATA_PATH
@@ -27,7 +26,6 @@ def main() -> None:
                         help="A run directory or params.npz; options shape=, seed=, length_mi=, sigma_ft=")
     parser.add_argument("--host", default="127.0.0.1", help="Address to bind (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8050, help="Port (default: 8050)")
-    parser.add_argument("--threads", type=int, default=2, help="torch threads per computation (default: 2)")
     parser.add_argument("--web-dist", type=Path, help="The built frontend (default: web/dist in the repository)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -39,7 +37,7 @@ def main() -> None:
         from aaata_gtfs.vizapp.limits import LIMITS
         from aaata_gtfs.vizapp.registry import parse_model_arg, scan, sources_for
     except ImportError as e:
-        sys.exit(f"{e}: install the extras with `uv sync --extra model --extra viz`")
+        sys.exit(f"{e}: install the extra with `uv sync --extra viz`")
 
     sources = []
     for d in args.models_dir:
@@ -54,7 +52,7 @@ def main() -> None:
         sys.exit("no models: give --models-dir or --model")
     for s in sources:
         logging.info("model %s: %s (%s)", s.id, s.description, s.params_path)
-    app = create_app(args.data_path, sources, args.web_dist or WEB_DIST, replace(LIMITS, threads=args.threads))
+    app = create_app(args.data_path, sources, args.web_dist or WEB_DIST, LIMITS)
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
 
 

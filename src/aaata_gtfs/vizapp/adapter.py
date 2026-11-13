@@ -11,15 +11,19 @@ Two engines simulate forward:
 - `exact`: `simulate.simulate_path`, the model's reference simulator, one
   path per particle (starts moving, or held at a stop until its scheduled
   departure);
-- `vectorised`: the filter's propagation (`ParticleSmc.step`, the same chain
-  with the waits integrated out, checked against the simulator by
-  `tests/test_particle.py`), all particles at once. It can also start a bus
-  part-way through a wait (at a light or dwelling at a stop).
+- `vectorised`: the filters' propagation (`ParticleModel.step` in JAX, the
+  same chain with the waits integrated out, checked against the simulator by
+  `tests/test_particle.py`; `forecast.propagate`), all particles at once. It
+  can also start a bus part-way through a wait (at a light or dwelling at a
+  stop).
 
-The filter replay runs the bootstrap filter itself, over the public
-`SmcModel` protocol (`initial`, `step`, `log_obs`, `positions`), so it can
-record the predictive distribution at every second and the prior and
-posterior at every ping, which `smc.run_filter` doesn't expose.
+The filter replay is `smc.run_filter(keep_particles=True)` on one trip:
+every particle's state at every second, and the ancestors and observation
+weights at pings, from which the predictive distribution at every second and
+the prior and posterior at every ping follow. Smoothed paths are sweeps of the
+conditional filter with ancestor sampling. Trips are padded to a multiple of
+`PAD_STEPS` seconds (and horizons likewise), so the compiled programs are
+reused across trips of similar length.
 """
 
 import math
@@ -37,6 +41,9 @@ MOVING, QUEUED, AT_LIGHT, DWELLING, HOLDING, FINISHED = range(6)
 
 #: Quantile levels reported for position against time.
 QUANTILES = (0.05, 0.25, 0.5, 0.75, 0.95)
+
+#: Trips and horizons are padded to a multiple of this many seconds (one compiled program per size).
+PAD_STEPS = 300
 
 StartMode = Literal["moving", "light", "dwell", "hold"]
 Engine = Literal["auto", "exact", "vectorised"]
@@ -345,8 +352,8 @@ def real_trips(model: ModelData, data_path: Path, start_ts: float, end_ts: float
                trim: bool = True) -> tuple[list[TripData], dict[str, int]]:
     """Real trips on the model's shape (and stop list) from the read-only
     database, reconstructed (`trips.reconstruct`) and, with `trim`, with the
-    layovers at each end dropped (`trim_terminals`), as `particle_study.py
-    real` does. Only the positions of vehicles seen on the shape's route are
+    layovers at each end dropped (`model.data.trim_terminal_waits`, as
+    `particle_study.py real` and `fit_shape.py --trim-terminals` do). Only the positions of vehicles seen on the shape's route are
     reconstructed. Returns the trips and counts of what was dropped."""
     from aaata_gtfs import db
     from aaata_gtfs.config import db_path
@@ -469,17 +476,40 @@ def _display_modes(mode: np.ndarray, kind: np.ndarray) -> np.ndarray:
     return out
 
 
-def _torch(threads: int) -> Any:
-    import torch
+def _model(model: ModelData) -> Any:
+    from aaata_gtfs.model.particle.model import ParticleModel
 
-    torch.set_num_threads(max(1, threads))
-    return torch
+    return ParticleModel.build(model.layout, model.params)
 
 
-def _smc(model: ModelData) -> Any:
-    from aaata_gtfs.model.particle.model import ParticleSmc
+def _padded(n: int) -> int:
+    return -(-max(n, 1) // PAD_STEPS) * PAD_STEPS
 
-    return ParticleSmc(model.layout, model.params)
+
+def _key(seed: int) -> Any:
+    import jax
+
+    return jax.random.key(seed, impl="rbg")
+
+
+def _trip_data(pm: Any, sched: np.ndarray) -> Any:
+    import jax.numpy as jnp
+
+    return pm.sched_elements(jnp.asarray(np.asarray(sched, dtype=np.int32)[None]))
+
+
+def _propagate(pm: Any, s: Any, t0: int, sched: np.ndarray, horizon_s: int, seed: int) -> Any:
+    """States `[horizon_s, N]` (numpy) after each of the next `horizon_s` steps from `s` (`[1, N]`) at `t0`."""
+    import jax.numpy as jnp
+
+    from aaata_gtfs.model.particle.forecast import propagate
+    from aaata_gtfs.model.particle.smc import CrossingCapExceeded, to_host
+
+    states, cut = propagate(pm, s, jnp.asarray([t0], dtype=jnp.int32), _trip_data(pm, sched), _key(seed),
+                            _padded(horizon_s))
+    if int(cut):
+        raise CrossingCapExceeded(f"{int(cut)} lane-steps crossed more elements than the crossing cap allows")
+    return to_host(states)
 
 
 @dataclass(frozen=True)
@@ -516,7 +546,7 @@ def nearest_element(model: ModelData, kind: Literal["stop", "light"], dist_ft: f
 
 
 def simulate(model: ModelData, start_ft: float, start_mode: StartMode, sched_steps: np.ndarray, n: int,
-             horizon_s: int, seed: int, engine: Engine = "auto", threads: int = 2) -> Frames:
+             horizon_s: int, seed: int, engine: Engine = "auto") -> Frames:
     """`n` buses simulated `horizon_s` seconds from `start_ft` in `start_mode`
     (a light or stop mode starts at the nearest one, its wait just begun)."""
     t0 = time.perf_counter()
@@ -528,7 +558,7 @@ def simulate(model: ModelData, start_ft: float, start_mode: StartMode, sched_ste
     if use_exact:
         x, k, mode, kind = _simulate_exact(model, start_ft, start_mode, sched, n, horizon_s, seed)
     else:
-        x, k, mode, kind = _simulate_vectorised(model, start_ft, start_mode, sched, n, horizon_s, seed, threads)
+        x, k, mode, kind = _simulate_vectorised(model, start_ft, start_mode, sched, n, horizon_s, seed)
     disp = _display_modes(mode, kind)
     reached, departed = _stop_passage(model, k, disp)
     return Frames(x, disp, reached, departed, "exact" if use_exact else "vectorised", time.perf_counter() - t0)
@@ -564,11 +594,11 @@ def _simulate_exact(model: ModelData, start_ft: float, start_mode: StartMode, sc
     return x, k, mode, kind
 
 
-def _initial_state(model: ModelData, smc: Any, start_ft: float, start_mode: StartMode, sched: np.ndarray, n: int,
+def _initial_state(model: ModelData, start_ft: float, start_mode: StartMode, sched: np.ndarray, n: int,
                    rng: np.random.Generator) -> Any:
-    import torch
+    import jax.numpy as jnp
 
-    from aaata_gtfs.model.particle.model import PState
+    from aaata_gtfs.model.particle.model import State
     from aaata_gtfs.model.particle.simulate import AT, DWELL, DWELL_HOLD, HOLD, LIGHT, MOVE, NONE
 
     pos = model.layout.positions()
@@ -600,31 +630,19 @@ def _initial_state(model: ModelData, smc: Any, start_ft: float, start_mode: Star
             holds = (rng.random(n) < p.p_hold[stop.index]) & (sched[stop.index] >= 0)
             kind[:] = np.where(holds, DWELL_HOLD, DWELL)
 
-    def t(a: np.ndarray, dtype: Any) -> Any:
-        return torch.as_tensor(a[None], dtype=dtype)
-
-    return PState(t(x, torch.float64), t(k, torch.long), t(mode, torch.long), t(kind, torch.long),
-                  t(entry, torch.long))
+    return State(jnp.asarray(x[None], dtype=jnp.float64),
+                 *(jnp.asarray(a[None], dtype=jnp.int32) for a in (k, mode, kind, entry)))
 
 
 def _simulate_vectorised(model: ModelData, start_ft: float, start_mode: StartMode, sched: np.ndarray, n: int,
-                         horizon_s: int, seed: int, threads: int
-                         ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    torch = _torch(threads)
-    smc = _smc(model)
-    rng = np.random.default_rng([seed, 4])
-    gen = torch.Generator().manual_seed(seed)
-    s = _initial_state(model, smc, start_ft, start_mode, sched, n, rng)
-    sched_t = torch.as_tensor(sched[None], dtype=torch.long)
-    shape = (horizon_s + 1, n)
-    x, k = np.zeros(shape), np.zeros(shape, dtype=int)
-    mode, kind = np.zeros(shape, dtype=int), np.zeros(shape, dtype=int)
-    for step in range(horizon_s + 1):
-        if step:
-            s = smc.step(s, torch.tensor([step]), sched_t, gen)
-        x[step], k[step] = s.x[0].numpy(), s.k[0].numpy()
-        mode[step], kind[step] = s.mode[0].numpy(), s.kind[0].numpy()
-    return x, k, mode, kind
+                         horizon_s: int, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    s = _initial_state(model, start_ft, start_mode, sched, n, np.random.default_rng([seed, 4]))
+    after = _propagate(_model(model), s, 0, sched, horizon_s, seed)
+
+    def frames(name: str) -> np.ndarray:
+        return np.concatenate([np.asarray(getattr(s, name))[:1], getattr(after, name)[:horizon_s, 0]])
+
+    return frames("x"), frames("k"), frames("mode"), frames("kind")
 
 
 # ------------------------------------------------------------------ the filter
@@ -688,20 +706,27 @@ class FilterRun:
 
 def _batch(trip: TripData) -> Any:
     from aaata_gtfs.model.particle.data import make_trip_batch
+    from aaata_gtfs.model.particle.smc import make_filter_batch
 
-    return make_trip_batch([trip.steps], [trip.dist_ft], [trip.sched_steps])
+    return make_filter_batch(make_trip_batch([trip.steps], [trip.dist_ft], [trip.sched_steps],
+                                             _padded(int(trip.steps[-1]))))
 
 
-def run_filter(model: ModelData, trip: TripData, n: int, seed: int, n_bins: int = 200, threads: int = 2) -> FilterRun:
-    """The bootstrap filter over a trip (as `smc.run_filter`, one trip),
-    recording everything the replay shows."""
-    torch = _torch(threads)
+def run_filter(model: ModelData, trip: TripData, n: int, seed: int, n_bins: int = 200) -> FilterRun:
+    """The bootstrap filter over a trip (`smc.run_filter`), recording
+    everything the replay shows: before each ping the predictive particles,
+    after it the resampled ones (at the last ping, which the filter doesn't
+    resample, a multinomial draw by weight)."""
+    from aaata_gtfs.model.particle.smc import run_filter as smc_filter
+    from aaata_gtfs.model.particle.smc import to_host
+
     t_start = time.perf_counter()
-    smc = _smc(model)
-    batch = _batch(trip)
-    gen = torch.Generator().manual_seed(seed)
+    pm = _model(model)
     n_steps = int(trip.steps[-1])
-    y_at = dict(zip(trip.steps.tolist(), trip.dist_ft.tolist()))
+    res = smc_filter(pm, _batch(trip), n, _key(seed), keep_particles=True)
+    parts, anc, lw = to_host(res.particles), np.asarray(res.ancestors)[:, 0], np.asarray(res.log_weights)[:, 0]
+    x_all, mode_all, kind_all = parts.x[:, 0], parts.mode[:, 0], parts.kind[:, 0]
+    rng = np.random.default_rng([seed, 6])
     bins = np.linspace(0.0, model.length_ft, n_bins + 1)
     density = np.zeros((n_steps + 1, n_bins), dtype=np.float32)
     quant = np.zeros((n_steps + 1, len(QUANTILES)), dtype=np.float32)
@@ -709,31 +734,26 @@ def run_filter(model: ModelData, trip: TripData, n: int, seed: int, n_bins: int 
     pings: list[PingRecord] = []
     states: list[Any] = []
     log_lik = 0.0
-    s = smc.initial(batch, n, gen)
+    ping_steps = set(trip.steps.tolist())
     for t in range(n_steps + 1):
-        if t:
-            s = smc.step(s, torch.tensor([t]), batch.sched, gen)
-        x = smc.positions(s)[0].numpy().astype(float)
-        disp = _display_modes(s.mode[0].numpy(), s.kind[0].numpy())
-        if t in y_at:
-            y = y_at[t]
+        x = x_all[t].astype(float)
+        disp = _display_modes(mode_all[t], kind_all[t])
+        if t in ping_steps:
+            prior_x, prior_mode = x, disp
             if t:
-                lw = smc.log_obs(s, torch.tensor([y], dtype=torch.float64))[0]
-                inc = float(torch.logsumexp(lw, 0)) - math.log(n)
-                w = torch.softmax(lw, 0)
+                lse = float(np.logaddexp.reduce(lw[t]))
+                inc = lse - math.log(n)
+                w = np.exp(lw[t] - lse)
                 ess = float(1.0 / (w * w).sum() / n)
                 log_lik += inc
-                anc = torch.multinomial(w, n, replacement=True, generator=gen)
-                prior_x, prior_mode = x, disp
-                s = s.map(lambda f: f[:, anc])
-                x = smc.positions(s)[0].numpy().astype(float)
-                disp = _display_modes(s.mode[0].numpy(), s.kind[0].numpy())
+                pick = anc[t] if t < n_steps else rng.choice(n, n, p=w / w.sum())
             else:
                 inc = ess = float("nan")
-                prior_x, prior_mode = x, disp
-            pings.append(PingRecord(t, float(y), prior_x.astype(np.float32), prior_mode, x.astype(np.float32), disp,
-                                    ess, inc))
-            states.append(s.map(lambda f: f.clone()))
+                pick = anc[t]
+            x, disp = x[pick], disp[pick]
+            pings.append(PingRecord(t, float(trip.dist_ft[trip.steps == t][0]), prior_x.astype(np.float32), prior_mode,
+                                    x.astype(np.float32), disp, ess, inc))
+            states.append(tuple(np.asarray(getattr(parts, f)[t, 0])[pick] for f in ("x", "k", "mode", "kind", "entry")))
         density[t] = histogram(x, bins)
         quant[t] = weighted_quantiles(x, None)
         mode_frac[t] = np.bincount(disp, minlength=len(DISPLAY_MODES))[: len(DISPLAY_MODES)] / n
@@ -749,47 +769,42 @@ class Forecast:
     seconds: float
 
 
-def forecast(model: ModelData, run: FilterRun, trip: TripData, ping_index: int, horizon_s: int, seed: int,
-             threads: int = 2) -> Forecast:
+def forecast(model: ModelData, run: FilterRun, trip: TripData, ping_index: int, horizon_s: int,
+             seed: int) -> Forecast:
     """Positions simulated forward (no observations) from the posterior at a ping."""
-    torch = _torch(threads)
+    import jax.numpy as jnp
+
+    from aaata_gtfs.model.particle.model import State
+
     t0 = time.perf_counter()
-    smc = _smc(model)
-    gen = torch.Generator().manual_seed(seed)
     origin = run.pings[ping_index].step
-    s = run.states[ping_index].map(lambda f: f.clone())
-    sched = torch.as_tensor(trip.sched_steps[None], dtype=torch.long)
-    density = np.zeros((horizon_s + 1, len(run.bins) - 1), dtype=np.float32)
-    quant = np.zeros((horizon_s + 1, len(QUANTILES)), dtype=np.float32)
-    for h in range(horizon_s + 1):
-        if h:
-            s = smc.step(s, torch.tensor([origin + h]), sched, gen)
-        x = smc.positions(s)[0].numpy().astype(float)
-        density[h] = histogram(x, run.bins)
-        quant[h] = weighted_quantiles(x, None)
+    x, k, mode, kind, entry = run.states[ping_index]
+    s = State(jnp.asarray(x[None]), *(jnp.asarray(a[None], dtype=jnp.int32) for a in (k, mode, kind, entry)))
+    after = _propagate(_model(model), s, origin, trip.sched_steps, horizon_s, seed)
+    xs = np.concatenate([x[None], after.x[:horizon_s, 0]]).astype(float)
+    density = np.stack([histogram(row, run.bins) for row in xs]).astype(np.float32)
+    quant = np.stack([weighted_quantiles(row, None) for row in xs]).astype(np.float32)
     return Forecast(origin, density, quant, time.perf_counter() - t0)
 
 
-def smoothed_paths(model: ModelData, trip: TripData, n: int, m: int, seed: int, threads: int = 2
-                   ) -> tuple[np.ndarray, float]:
+def smoothed_paths(model: ModelData, trip: TripData, n: int, m: int, seed: int) -> tuple[np.ndarray, float]:
     """`[m, T + 1]` paths from the smoothing distribution: a bootstrap
     filter's traced-back path, then `m - 1` sweeps of the conditional particle
     filter with ancestor sampling (PGAS), each conditioned on the last."""
-    torch = _torch(threads)
+    import jax
+
     from aaata_gtfs.model.particle.smc import run_filter as smc_filter
 
     t0 = time.perf_counter()
-    smc = _smc(model)
+    pm = _model(model)
     batch = _batch(trip)
-    gen = torch.Generator().manual_seed(seed)
+    key = _key(seed)
+    n_steps = int(trip.steps[-1])
     out = []
     ref = None
-    for _ in range(m):
-        res = smc_filter(smc, batch, n, gen, reference=ref, keep_path=True)
-        ref = res.path
-        if ref is None:
-            break
-        out.append(smc.positions(ref)[:, 0].numpy().astype(np.float32))
+    for i in range(m):
+        ref = smc_filter(pm, batch, n, jax.random.fold_in(key, i), reference=ref, keep_path=True).path
+        out.append(np.asarray(pm.positions(ref))[: n_steps + 1, 0].astype(np.float32))
     return np.stack(out), time.perf_counter() - t0
 
 

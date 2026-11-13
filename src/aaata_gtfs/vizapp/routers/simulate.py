@@ -56,7 +56,7 @@ def simulate(req: SimulateRequest, state: AppState = Depends(get_state)) -> Resp
     with state.computing():
         try:
             frames = adapter.simulate(m, req.start_ft, req.start_mode, sched, req.n, req.horizon_s, req.seed,
-                                      req.engine, lim.threads)
+                                      req.engine)
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
     stride = max(1, math.ceil((req.horizon_s + 1) * req.n / lim.max_sent_values))

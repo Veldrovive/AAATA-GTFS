@@ -1,9 +1,9 @@
 """Complete-data sufficient statistics of particle-model paths, and the M-step.
 
-A path from the conditional particle filter (`PState`, `[T + 1, B]`) fixes
-every position, mode, episode kind and departure. A few latent quantities
-don't change the path's likelihood given those, and are drawn here from
-their exact conditionals (a Gibbs step given the path and θ):
+A path from the conditional particle filter (`model.State`, `[T + 1, B]`,
+numpy) fixes every position, mode, episode kind and departure. A few latent
+quantities don't change the path's likelihood given those, and are drawn
+here from their exact conditionals (a Gibbs step given the path and θ):
 
 - the length `D` of a step that ended at an element (or the end): `log D`
   truncated to reach it;
@@ -23,7 +23,7 @@ outcome conditioned on not having stopped before the start; its red / green
 and `Q` are left out of the statistics (dropping a factor of the
 complete-data likelihood keeps the M-step's estimating equations unbiased).
 
-Statistics are sums over trips (numpy), so SAEM can average them; `m_step`
+Statistics are sums over trips, so SAEM can average them; `m_step`
 turns them into the closed-form MLE, with small pseudo-counts towards the
 `Prior` so unvisited elements stay defined.
 """
@@ -32,15 +32,12 @@ import math
 from dataclasses import dataclass, fields
 
 import numpy as np
-import torch
-from torch import Tensor
 
 from aaata_gtfs.model.particle.data import TripBatch
-from aaata_gtfs.model.particle.model import (
-    LOG_2PI, ParticleSmc, PState, RefAux, lognormal_cdf_diff, truncnorm,
-)
+from aaata_gtfs.model.particle.model import State
 from aaata_gtfs.model.particle.params import ParticleParams
 from aaata_gtfs.model.particle.simulate import AT, DONE, DWELL, DWELL_HOLD, HOLD, LIGHT, MOVE, QUEUE
+from aaata_gtfs.model.particle.tables import LOG_2PI, ModelTables, lognormal_cdf_diff, ndtr, truncnorm
 
 
 @dataclass(frozen=True)
@@ -98,226 +95,217 @@ class Prior:
     outlier: float = 0.01
 
 
-def sample_table(sge: Tensor, lo: Tensor, hi: Tensor, gen: torch.Generator) -> Tensor:
-    """Draw `N` in `[lo, hi]` from rows of `P(N >= n)` tables (`[rows, nmax + 2]`)."""
-    nmax = sge.shape[1] - 2
-    lo = lo.clamp(0, nmax)
-    hi = torch.maximum(hi.clamp(0, nmax), lo)
-    top = torch.gather(sge, 1, lo[:, None])[:, 0]
-    bottom = torch.gather(sge, 1, (hi + 1)[:, None])[:, 0]
-    u = torch.rand(lo.shape, dtype=sge.dtype, device=sge.device, generator=gen)
-    v = bottom + u * (top - bottom)
-    n = (sge >= v[:, None]).sum(1) - 1
-    return torch.minimum(torch.maximum(n, lo), hi)
+def sample_table(tb: ModelTables, el: np.ndarray, lo: np.ndarray, hi: np.ndarray,
+                 rng: np.random.Generator) -> np.ndarray:
+    """Draw `N` in `[lo, hi]` from each element `el`'s wait table (`tb.sge`, `P(N >= n)`)."""
+    nmax = tb.nmax
+    lo = np.clip(lo, 0, nmax)
+    hi = np.maximum(np.clip(hi, 0, nmax), lo)
+    top, bottom = tb.sge[el, lo], tb.sge[el, hi + 1]
+    v = bottom + rng.random(lo.shape) * (top - bottom)
+    n = np.zeros(lo.shape, dtype=np.int64)
+    for e in np.unique(el):  # P(N >= n) is non-increasing: N = #{n: P(N >= n) >= v} - 1
+        i = np.flatnonzero(el == e)
+        n[i] = np.searchsorted(-tb.sge[e], -v[i], side="right") - 1
+    return np.minimum(np.maximum(n, lo), hi)
 
 
-def sample_red_time(n: Tensor, m: Tensor, tau: float, gen: torch.Generator, rounds: int = 200) -> Tensor:
-    """`R | floor(W) = n` with `W | R ~ Uniform(0, R)`, `log R ~ Normal(m, tau)`.
+def sample_red_time(n: np.ndarray, m: np.ndarray, tau: float, rng: np.random.Generator,
+                    rounds: int = 200) -> np.ndarray:
+    """`log R | floor(W) = n` with `W | R ~ Uniform(0, R)`, `log R ~ Normal(m, tau)`.
 
     The posterior is `∝ LN(R; m, τ) (R - n) / R` on `(n, n + 1)` and
     `∝ LN(R; m, τ) / R` beyond; with `LN(m)/R = c LN(m - τ²)`, the second
     part is a truncated log-normal and the first one by rejection from it."""
-    dt = m.dtype
-    nf = n.to(dt)
-    tau_t = torch.full_like(m, tau)
-    c = torch.exp(-m + tau**2 / 2)
+    nf = n.astype(float)
+    c = np.exp(-m + tau**2 / 2)
     m2 = m - tau**2
-    part_a = (lognormal_cdf_diff(nf, nf + 1, m, tau_t) - nf * c * lognormal_cdf_diff(nf, nf + 1, m2, tau_t)).clamp(min=0)
-    part_b = c * torch.special.ndtr(-(torch.log(nf + 1) - m2) / tau)
-    u = torch.rand(m.shape, dtype=dt, device=m.device, generator=gen)
-    in_a = u * (part_a + part_b) < part_a
-    log_r = truncnorm(m2, tau_t, torch.log(nf + 1), torch.full_like(m, math.inf), gen)
-    pending = in_a.clone()
+    part_a = np.maximum(lognormal_cdf_diff(nf, nf + 1, m, tau) - nf * c * lognormal_cdf_diff(nf, nf + 1, m2, tau), 0.0)
+    part_b = c * ndtr(-(np.log(nf + 1) - m2) / tau)
+    in_a = rng.random(m.shape) * (part_a + part_b) < part_a
+    log_r = truncnorm(m2, tau, np.log(nf + 1), np.full(m.shape, math.inf), rng)
+    pending = in_a.copy()
+    with np.errstate(divide="ignore"):
+        log_n = np.log(nf)
     for _ in range(rounds):
-        idx = torch.nonzero(pending).reshape(-1)
-        if not idx.numel():
+        idx = np.flatnonzero(pending)
+        if not len(idx):
             break
-        prop = truncnorm(m2[idx], tau_t[idx], torch.log(nf[idx]), torch.log(nf[idx] + 1), gen)
-        accept = torch.rand(idx.numel(), dtype=dt, device=m.device, generator=gen) < (torch.exp(prop) - nf[idx])
+        prop = truncnorm(m2[idx], tau, log_n[idx], np.log(nf[idx] + 1), rng)
+        accept = rng.random(len(idx)) < (np.exp(prop) - nf[idx])
         log_r[idx[accept]] = prop[accept]
         pending[idx[accept]] = False
-    if pending.any():  # rejection ran out (vanishingly rare): R at the top of (n, n + 1)
-        log_r[pending] = torch.log(nf[pending] + 1)
+    log_r[pending] = np.log(nf[pending] + 1)  # rejection ran out (vanishingly rare): R at the top of (n, n + 1)
     return log_r
 
 
-def path_statistics(model: ParticleSmc, path: PState, batch: TripBatch, aux: RefAux,
-                    gen: torch.Generator) -> SuffStats:
-    """The sufficient statistics of a batch of paths (`[T + 1, B]`), with the
-    Gibbs draws above at the model's parameters."""
-    p = model.params
-    dev, f64 = model.device, torch.float64
-    n_seg = model.n_el + 1
+def path_statistics(tb: ModelTables, path: State, batch: TripBatch, departure: np.ndarray, censored: np.ndarray,
+                    rng: np.random.Generator) -> SuffStats:
+    """The sufficient statistics of a batch of paths (`[T + 1, B]`, numpy),
+    with the Gibbs draws above at the tables' parameters. `departure` and
+    `censored` (`[T + 1, B]`, `model.RefAux`) are each step's episode in
+    progress's last step, and whether that lasts to the trip's last step."""
+    p = tb.params
+    n_el = tb.n_el
+    n_seg = n_el + 1
     n_lights, n_stops = len(p.p_red), len(p.p_stop)
-    n_steps = path.x.shape[0] - 1
-    steps = torch.arange(1, n_steps + 1, device=dev)[:, None]
+    x, k, mode, kind, entry = (np.asarray(f) for f in (path.x, path.k, path.mode, path.kind, path.entry))
+    k = k.astype(np.int64)
+    n_steps = x.shape[0] - 1
+    steps = np.arange(1, n_steps + 1)[:, None]
     valid = steps <= batch.last[None]
-    prev = path.map(lambda f: f[:-1])
-    cur = path.map(lambda f: f[1:])
-    b_index = torch.arange(batch.size, device=dev)[None].expand(n_steps, -1)
-    t_index = steps.expand(-1, batch.size)
+    px, pk, pmode = x[:-1], k[:-1], mode[:-1]
+    cx, ck, cmode, ckind, centry = x[1:], k[1:], mode[1:], kind[1:], entry[1:]
+    b_index = np.broadcast_to(np.arange(batch.size)[None], (n_steps, batch.size))
+    t_index = np.broadcast_to(steps, (n_steps, batch.size))
 
-    cont = (prev.mode == AT) & (cur.mode == AT) & (cur.entry == prev.entry) & (cur.k == prev.k)
-    departed = (prev.mode == AT) & ~cont
-    free = valid & ((prev.mode == MOVE) | departed)
-    queued = valid & (prev.mode == QUEUE)
-    stay = (cur.mode == QUEUE) & (cur.x == prev.x)
-    seg = model.segment(prev.x, prev.k).clamp(0, n_seg - 1)
+    cont = (pmode == AT) & (cmode == AT) & (centry == entry[:-1]) & (ck == pk)
+    departed = (pmode == AT) & ~cont
+    free = valid & ((pmode == MOVE) | departed)
+    queued = valid & (pmode == QUEUE)
+    stay = (cmode == QUEUE) & (cx == px)
+    seg = np.clip(tb.segment(px, pk), 0, n_seg - 1)
     # A trip started part-way along a light's approach: that approach's outcome is left out.
-    k0, x0 = path.k[0], path.x[0]
-    partial = (path.mode[0] == MOVE) & (k0 < model.n_el) & ~model.at_segment_start(x0, k0)
-    if model.n_el:
-        partial &= model.is_light[k0.clamp(0, model.n_el - 1)]
-    first_light = torch.where(partial, k0, torch.full_like(k0, -1))
+    k0, x0 = k[0], x[0]
+    partial = (mode[0] == MOVE) & (k0 < n_el) & (x0 != tb.prev_pos[k0])
+    if n_el:
+        partial &= tb.is_light[np.clip(k0, 0, n_el - 1)]
+    first_light = np.where(partial, k0, -1)
 
-    def count(index: Tensor, weights: Tensor, size: int) -> Tensor:
-        return torch.zeros(size, dtype=f64, device=dev).index_add(0, index.reshape(-1), weights.reshape(-1).to(f64))
+    def count(index: np.ndarray, weights: np.ndarray, size: int) -> np.ndarray:
+        return np.bincount(index.reshape(-1), weights.reshape(-1).astype(float), minlength=size)
 
     seg_decisions = count(seg, free, n_seg)
     seg_entries = count(seg, free & stay, n_seg)
-    queue_steps = queued.sum().to(f64)
-    queue_exits = (queued & ~stay).sum().to(f64)
+    queue_steps = float(queued.sum())
+    queue_exits = float((queued & ~stay).sum())
 
     # Step lengths: exact when the step ended moving, else truncated to reach the element or the end.
     drew = (free | queued) & ~stay
-    entered = (cur.mode == AT) & (cur.entry == t_index)
-    exact = drew & (cur.mode == MOVE)
+    entered = (cmode == AT) & (centry == t_index)
+    exact = drew & (cmode == MOVE)
     cens_el = drew & entered
-    cens_end = drew & (cur.mode == DONE)
-    log_d = torch.zeros_like(prev.x)
-    log_d[exact] = torch.log((cur.x - prev.x)[exact])
-    censored = cens_el | cens_end
-    if censored.any():
-        target = torch.where(cens_el, cur.x, torch.full_like(cur.x, model.length))
-        gap = (target - prev.x)[censored]
-        sc = seg[censored]
-        lo = torch.where(gap > 0, torch.log(gap.clamp(min=1e-300)), torch.full_like(gap, -math.inf))
-        log_d[censored] = truncnorm(model.mu[sc], model.sig[sc], lo, torch.full_like(gap, math.inf), gen)
+    censored_step = cens_el | (drew & (cmode == DONE))
+    log_d = np.zeros_like(px)
+    log_d[exact] = np.log((cx - px)[exact])
+    if censored_step.any():
+        target = np.where(cens_el, cx, tb.length)
+        gap = (target - px)[censored_step]
+        sc = seg[censored_step]
+        with np.errstate(divide="ignore"):
+            lo = np.where(gap > 0, np.log(np.maximum(gap, 1e-300)), -math.inf)
+        log_d[censored_step] = truncnorm(np.asarray(p.seg_mu)[sc], np.asarray(p.seg_sigma)[sc], lo,
+                                         np.full(len(gap), math.inf), rng)
     seg_n = count(seg, drew, n_seg)
     seg_sum = count(seg[drew], log_d[drew], n_seg)
     seg_sumsq = count(seg[drew], log_d[drew] ** 2, n_seg)
 
     # Elements passed (reached without waiting) in each step.
-    k_end = cur.k - entered.long()
-    n_pass = torch.where(drew, k_end - prev.k, torch.zeros_like(prev.k)).clamp(min=0).reshape(-1)
-    rep = torch.repeat_interleave(torch.arange(n_pass.numel(), device=dev), n_pass)
-    offset = torch.arange(rep.numel(), device=dev) - torch.repeat_interleave(torch.cumsum(n_pass, 0) - n_pass, n_pass)
-    pass_el = prev.k.reshape(-1)[rep] + offset
+    k_end = ck - entered.astype(np.int64)
+    n_pass = np.maximum(np.where(drew, k_end - pk, 0), 0).reshape(-1)
+    rep = np.repeat(np.arange(n_pass.size), n_pass)
+    offset = np.arange(rep.size) - np.repeat(np.cumsum(n_pass) - n_pass, n_pass)
+    pass_el = pk.reshape(-1)[rep] + offset
     pass_t = t_index.reshape(-1)[rep]
     pass_b = b_index.reshape(-1)[rep]
-    sched_e = model.sched_elements(batch.sched)
-    light_arrivals = torch.zeros(n_lights, dtype=f64, device=dev)
-    light_reds, light_waits, light_sum, light_sumsq, q_sum, q_sumsq, w_sum, w_sumsq, qw_sum = (
-        torch.zeros_like(light_arrivals) for _ in range(9))
-    stop_arrivals = torch.zeros(n_stops, dtype=f64, device=dev)
-    stop_early = torch.zeros_like(stop_arrivals)
-    stop_dwells = torch.zeros_like(stop_arrivals)
-    stop_holds = torch.zeros_like(stop_arrivals)
-    stop_sum = torch.zeros_like(stop_arrivals)
-    stop_sumsq = torch.zeros_like(stop_arrivals)
-    if pass_el.numel():
-        is_l = model.is_light[pass_el]
-        ki = model.kidx[pass_el]
+    sched_e = tb.sched_elements(batch.sched)
+    light_arrivals, light_reds, light_waits, light_sum, light_sumsq, q_sum, q_sumsq, w_sum, w_sumsq, qw_sum = (
+        np.zeros(n_lights) for _ in range(10))
+    stop_arrivals, stop_early, stop_dwells, stop_holds, stop_sum, stop_sumsq = (np.zeros(n_stops) for _ in range(6))
+    if pass_el.size:
+        is_l = tb.is_light[pass_el]
+        ki = tb.kidx[pass_el]
         counted = is_l & (pass_el != first_light[pass_b])
-        light_arrivals.index_add_(0, ki[counted], torch.ones(int(counted.sum()), dtype=f64, device=dev))
+        np.add.at(light_arrivals, ki[counted], 1.0)
         sk = ki[~is_l]
         early = pass_t[~is_l] < sched_e[pass_b[~is_l], pass_el[~is_l]]
-        stop_arrivals.index_add_(0, sk, torch.ones(sk.numel(), dtype=f64, device=dev))
-        stop_early.index_add_(0, sk, early.to(f64))
+        np.add.at(stop_arrivals, sk, 1.0)
+        np.add.at(stop_early, sk, early.astype(float))
         # Late passes: the hold choice made no difference, so it's a draw from the prior.
-        hold = ~early & (torch.rand(sk.numel(), dtype=f64, device=dev, generator=gen) < model.p_hold_e[pass_el[~is_l]])
-        stop_holds.index_add_(0, sk, hold.to(f64))
+        hold = ~early & (rng.random(sk.size) < tb.p_hold_e[pass_el[~is_l]])
+        np.add.at(stop_holds, sk, hold.astype(float))
 
     # Episodes: the kind fixes the choices; their lengths give R and the dwell.
     ent = entered & valid  # (START episodes begin at step 0, so never here)
     if ent.any():
-        f_el = (cur.k - 1)[ent]
-        kind = cur.kind[ent]
+        f_el = (ck - 1)[ent]
+        ekind = ckind[ent]
         a = t_index[ent]
         bb = b_index[ent]
-        dep = aux.departure[1:][ent]
-        cens = aux.censored[1:][ent]
+        dep = departure[1:][ent]
+        cens = censored[1:][ent]
         last = batch.last[bb]
-        ki = model.kidx[f_el]
+        ki = tb.kidx[f_el]
         sched = sched_e[bb, f_el]
-        sge = model.sge[f_el]
         exact_n = dep - a
-        is_l = kind == LIGHT
+        is_l = ekind == LIGHT
         # N: exact, or a draw where the departure doesn't fix it.
-        lo = torch.where(cens, last - a, exact_n)
-        hi = torch.where(cens, torch.full_like(a, model.nmax), exact_n)
-        held_end = (kind == DWELL_HOLD) & ~cens & (dep == sched)
-        lo = torch.where(held_end, torch.zeros_like(lo), lo)
-        hi = torch.where(held_end, sched - a, hi)
-        cens_dh = (kind == DWELL_HOLD) & cens & (sched >= last)
-        lo = torch.where(cens_dh, torch.zeros_like(lo), lo)
-        n_wait = sample_table(sge, lo, hi, gen)
+        lo = np.where(cens, last - a, exact_n)
+        hi = np.where(cens, tb.nmax, exact_n)
+        held_end = (ekind == DWELL_HOLD) & ~cens & (dep == sched)
+        lo = np.where(held_end, 0, lo)
+        hi = np.where(held_end, sched - a, hi)
+        lo = np.where((ekind == DWELL_HOLD) & cens & (sched >= last), 0, lo)
+        n_wait = sample_table(tb, f_el, lo, hi, rng)
         if is_l.any():
             li = ki[is_l]
             nw = n_wait[is_l]
-            log_r = sample_red_time(nw, torch.as_tensor(p.red_log_mean, dtype=f64, device=dev)[li],
-                                    float(p.red_tau), gen)
-            light_waits.index_add_(0, li, torch.ones(li.numel(), dtype=f64, device=dev))
-            light_sum.index_add_(0, li, log_r)
-            light_sumsq.index_add_(0, li, log_r**2)
+            log_r = sample_red_time(nw, np.asarray(p.red_log_mean, dtype=float)[li], float(p.red_tau), rng)
+            np.add.at(light_waits, li, 1.0)
+            np.add.at(light_sum, li, log_r)
+            np.add.at(light_sumsq, li, log_r**2)
             # Where it waited: Q exactly, or from the tail where clipped at the previous element.
             fe = f_el[is_l]
-            xs = cur.x[ent][is_l]
-            gap = model.pos[fe] - xs
-            clipped = xs <= model.prev_pos[fe]
-            q_mu = model.q_mu_e[fe]
-            lo = torch.log(gap.clamp(min=1e-300))
-            log_q = torch.where(clipped, truncnorm(q_mu, torch.full_like(q_mu, model.q_sig), lo,
-                                                   torch.full_like(lo, math.inf), gen), lo)
-            u = torch.rand(nw.shape, dtype=f64, device=dev, generator=gen)
-            nwf = nw.to(f64)
-            w = nwf + u * (torch.minimum(nwf + 1, torch.exp(log_r)) - nwf)
+            xs = cx[ent][is_l]
+            gap = tb.pos[fe] - xs
+            clipped = xs <= tb.prev_pos[fe]
+            q_mu = tb.q_mu_e[fe]
+            lo_q = np.log(np.maximum(gap, 1e-300))
+            log_q = np.where(clipped, truncnorm(q_mu, float(p.red_q_sigma), lo_q, np.full(len(lo_q), math.inf), rng),
+                             lo_q)
+            nwf = nw.astype(float)
+            w = nwf + rng.random(nw.shape) * (np.minimum(nwf + 1, np.exp(log_r)) - nwf)
             keep = fe != first_light[bb[is_l]]
             lk = li[keep]
-            ones = torch.ones(lk.numel(), dtype=f64, device=dev)
-            light_arrivals.index_add_(0, lk, ones)
-            light_reds.index_add_(0, lk, ones)
+            np.add.at(light_arrivals, lk, 1.0)
+            np.add.at(light_reds, lk, 1.0)
             for acc, v in ((q_sum, log_q), (q_sumsq, log_q**2), (w_sum, w), (w_sumsq, w**2), (qw_sum, w * log_q)):
-                acc.index_add_(0, lk, v[keep])
+                np.add.at(acc, lk, v[keep])
         st = ~is_l
         if st.any():
             sk = ki[st]
-            ks = kind[st]
-            stop_arrivals.index_add_(0, sk, torch.ones(sk.numel(), dtype=f64, device=dev))
-            stop_early.index_add_(0, sk, (a[st] < sched[st]).to(f64))
-            stop_holds.index_add_(0, sk, ((ks == DWELL_HOLD) | (ks == HOLD)).to(f64))
+            ks = ekind[st]
+            np.add.at(stop_arrivals, sk, 1.0)
+            np.add.at(stop_early, sk, (a[st] < sched[st]).astype(float))
+            np.add.at(stop_holds, sk, ((ks == DWELL_HOLD) | (ks == HOLD)).astype(float))
             dw = (ks == DWELL) | (ks == DWELL_HOLD)
-            stop_dwells.index_add_(0, sk, dw.to(f64))
+            np.add.at(stop_dwells, sk, dw.astype(float))
             if dw.any():
-                nd = n_wait[st][dw].to(f64)
-                mu = torch.as_tensor(p.dwell_mu, dtype=f64, device=dev)[sk[dw]]
-                sd = torch.as_tensor(p.dwell_sigma, dtype=f64, device=dev)[sk[dw]]
-                lo_l = torch.where(nd > 0, torch.log(nd.clamp(min=1e-300)), torch.full_like(nd, -math.inf))
-                log_dw = truncnorm(mu, sd, lo_l, torch.log(nd + 1), gen)
-                stop_sum.index_add_(0, sk[dw], log_dw)
-                stop_sumsq.index_add_(0, sk[dw], log_dw**2)
+                nd = n_wait[st][dw].astype(float)
+                mu = np.asarray(p.dwell_mu, dtype=float)[sk[dw]]
+                sd = np.asarray(p.dwell_sigma, dtype=float)[sk[dw]]
+                with np.errstate(divide="ignore"):
+                    lo_l = np.where(nd > 0, np.log(np.maximum(nd, 1e-300)), -math.inf)
+                log_dw = truncnorm(mu, sd, lo_l, np.log(nd + 1), rng)
+                np.add.at(stop_sum, sk[dw], log_dw)
+                np.add.at(stop_sumsq, sk[dw], log_dw**2)
 
     # Observations: outlier labels given the true position.
     mask = batch.mask.T  # [T + 1, B]
     y = batch.y.T[mask]
-    xo = path.x[mask]
-    z = (y - xo) / model.sigma
-    l_norm = math.log1p(-model.eps) - 0.5 * z * z - math.log(model.sigma) - 0.5 * LOG_2PI
-    l_out = torch.full_like(l_norm, math.log(max(model.eps, 1e-300)) - math.log(model.length))
-    resp = torch.sigmoid(l_out - l_norm)
-    out = torch.rand(resp.shape, dtype=f64, device=dev, generator=gen) < resp
-    obs_sumsq = ((y - xo) ** 2)[~out].sum()
-
-    def np_(v: Tensor) -> np.ndarray:
-        return v.detach().cpu().numpy().astype(float)
-
+    xo = x[mask]
+    sigma, eps = float(p.sigma_ft), float(p.outlier)
+    z = (y - xo) / sigma
+    l_norm = math.log1p(-eps) - 0.5 * z * z - math.log(sigma) - 0.5 * LOG_2PI
+    l_out = math.log(max(eps, 1e-300)) - math.log(tb.length)
+    with np.errstate(over="ignore"):
+        resp = 1.0 / (1.0 + np.exp(l_norm - l_out))
+    out = rng.random(resp.shape) < resp
     return SuffStats(
-        np_(seg_decisions), np_(seg_entries), np_(seg_n), np_(seg_sum), np_(seg_sumsq),
-        np_(queue_steps), np_(queue_exits),
-        np_(light_arrivals), np_(light_reds), np_(light_waits), np_(light_sum), np_(light_sumsq),
-        np_(q_sum), np_(q_sumsq), np_(w_sum), np_(w_sumsq), np_(qw_sum),
-        np_(stop_arrivals), np_(stop_early), np_(stop_dwells), np_(stop_holds), np_(stop_sum), np_(stop_sumsq),
-        np.asarray(float(mask.sum())), np.asarray(float(out.sum())), np_(obs_sumsq),
+        seg_decisions, seg_entries, seg_n, seg_sum, seg_sumsq, np.asarray(queue_steps), np.asarray(queue_exits),
+        light_arrivals, light_reds, light_waits, light_sum, light_sumsq, q_sum, q_sumsq, w_sum, w_sumsq, qw_sum,
+        stop_arrivals, stop_early, stop_dwells, stop_holds, stop_sum, stop_sumsq,
+        np.asarray(float(mask.sum())), np.asarray(float(out.sum())), np.asarray(float(((y - xo) ** 2)[~out].sum())),
     )
 
 

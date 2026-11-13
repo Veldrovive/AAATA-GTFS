@@ -14,5 +14,5 @@ with `scripts/viz_app.py`; README "Visualiser".
 - `schemas`: pydantic request and response models; `binpack`: the compact
   binary format bulky arrays are sent in.
 
-Needs the `model` and `viz` extras (torch, fastapi, uvicorn).
+Needs the `viz` extra (fastapi, uvicorn, and jax for the particle model; not torch).
 """

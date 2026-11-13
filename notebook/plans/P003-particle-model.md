@@ -1,0 +1,67 @@
+# P003: The particle model against the grid model
+
+- **Status:** planned (written 2026-11-12). The code is ready (`aaata_gtfs.model.particle`,
+  JAX; `scripts/particle_study.py real`); no notebook experiment has run it yet.
+- **Design, implementation and earlier results:** [tasks/particle-model.md](../../tasks/particle-model.md).
+
+## Why
+
+The particle model is a continuous-position version of the bus position model, fitted by
+PGAS-SAEM, so it can hold model features a grid makes expensive. Several of them are this
+notebook's hypotheses:
+
+- a queued state (hypothesis 1), here with a per-segment entry probability and a mean
+  queued stop;
+- **probabilistic holds at every stop** (hypothesis 3), not only at timepoints;
+- **a queue position `Q` per light** (hypothesis 4: buses wait 100–300 ft upstream of the
+  OSM node), waited at for a red, log-normal per light;
+- terminal layovers trimmed with the same stage (hypothesis 2), and several starts chosen
+  on validation days, since its fixed points depend on the start too (hypothesis 6).
+
+Its earlier real-data fits (route 4, `shp-4-55`, tasks/particle-model.md "History") looked
+promising (σ 32 ft; forecasts 35–40% better than constant speed) but were not from clean
+commits and used their own split and scoring, so they can't be compared with E0xx. They are
+not experiments here.
+
+## Next experiment: the same test trips as E019 / E023
+
+`particle_study.py real` prepares a shape's trips and splits them exactly as
+`fit_shape.py` / `fit_network.py` do (`particle.data.real_trips`, `split_trips`), and
+scores the test split the same way (held-out log-likelihood per observation; CRPS, median
+error and 80% coverage at the observed ping nearest each horizon; constant speed). So with
+E019's data range, seed and validation days, its test trips per shape are E019's
+(checked 2026-11-12 on the real data: `real_trips` + `split_trips` reproduce E019's
+`network_fit.npz` train / validation / test lists for `shp-4-55` (552 / 97 / 216) and
+`shp-4-06` (511 / 81 / 197) trip for trip, in order; the run also saves its ids).
+
+- **Question:** on route 4's two shapes, does the particle model beat E019 and E023 (the
+  network grid fits) on the same held-out trips, in likelihood and in forecasts at
+  60–900 s, and is it better calibrated?
+- **Setup (to write up as E0xx from a clean commit):**
+
+  ```bash
+  for shape in shp-4-55 shp-4-06; do
+    uv run scripts/particle_study.py real --data-path data --shape-id $shape \
+        --start 2026-10-25T19:00 --end 2026-11-08T06:20 --seed 0 --holdout 0.25 \
+        --val-dates 20261104,20261107 --max-trips 150 --starts 4 --iters 400 --burn-in 200 \
+        --particles 1000 --device gpu --out notebook/experiments/E0xx-.../runs/$shape > .../runs/$shape.log 2>&1
+  done
+  ```
+
+  (or `scripts/run_particle_study.sh real`). `--max-trips 150` cuts only the training set
+  (~550 trips per shape otherwise, whose paths would need ~50 GB at N = 1,000): 1.5 × 10⁵
+  lanes, ~15 GB and ~2 s per iteration on one H100 by the benchmarks, so ~1 h for four
+  starts. Check the GPU is free and set `CUDA_VISIBLE_DEVICES` first. With N = 100 it runs
+  on 8 CPU devices instead (`--shards 8`).
+- **Compare** per shape with E019's and E023's test scores (their logs print them per
+  shape): log-likelihood per observation, CRPS / median error / coverage at 60, 300, 600
+  and 900 s. Note that the grid fits pool every route (P002) and the particle model is
+  fitted to one shape.
+
+## Questions for the user before running
+
+- The particle model is per shape; the main line pools stretches across routes (P002).
+  Share its parameters across shapes too (and how), or compare per shape first?
+- Deferred until after this comparison (decided 2026-11-12): a per-trip speed factor, a
+  per-stop stop position, a dwell that depends on being early.
+- GPU time for the real fits, or N = 100 on CPU devices first?

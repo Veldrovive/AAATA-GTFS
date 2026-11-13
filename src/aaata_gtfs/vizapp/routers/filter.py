@@ -27,7 +27,7 @@ def run_filter(req: FilterRequest, state: AppState = Depends(get_state)) -> Resp
     trip = state.trip(req.model_id, req.trip_key)
     _check_trip(state, trip)
     with state.computing():
-        run = adapter.run_filter(m, trip, req.n, req.seed, lim.n_bins, lim.threads)
+        run = adapter.run_filter(m, trip, req.n, req.seed, lim.n_bins)
     run_id = state.add_run(req.model_id, req.trip_key, run)
     k = min(req.n, lim.max_ping_samples)
     dq, dmax = quantize_density(run.density)
@@ -55,7 +55,7 @@ def forecast(run_id: str, req: ForecastRequest, state: AppState = Depends(get_st
     m = state.model(model_id)
     trip = state.trip(model_id, trip_key)
     with state.computing():
-        fc = adapter.forecast(m, run, trip, req.ping_index, req.horizon_s, req.seed, state.limits.threads)
+        fc = adapter.forecast(m, run, trip, req.ping_index, req.horizon_s, req.seed)
     dq, dmax = quantize_density(fc.density)
     meta = ForecastMeta(run_id=run_id, ping_index=req.ping_index, origin_step=fc.origin_step, horizon_s=req.horizon_s,
                         seconds=fc.seconds)
@@ -69,5 +69,5 @@ def smooth(req: SmoothRequest, state: AppState = Depends(get_state)) -> Response
     trip = state.trip(req.model_id, req.trip_key)
     _check_trip(state, trip)
     with state.computing():
-        paths, seconds = adapter.smoothed_paths(m, trip, req.n, req.m, req.seed, state.limits.threads)
+        paths, seconds = adapter.smoothed_paths(m, trip, req.n, req.m, req.seed)
     return binary(SmoothMeta(trip_key=req.trip_key, n=req.n, m=len(paths), seconds=seconds), {"paths": paths})

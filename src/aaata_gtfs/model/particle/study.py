@@ -1,9 +1,8 @@
 """Simulation studies of the particle model: route, truth, trips, recovery errors.
 
-`study_setup` builds the same synthetic route as the discrete study's
-`simulate.study_setup` for a seed (so the discrete model can be fitted to
-the same trips), then draws the particle model's true parameters and the
-no-hold departure times used for schedules.
+`study_setup` builds the same synthetic route as the grid model's study
+(`model.simulate.study_setup`) for a seed, then draws the particle model's
+true parameters and the no-hold departure times used for schedules.
 """
 
 from dataclasses import dataclass
@@ -11,7 +10,6 @@ from dataclasses import dataclass
 import numpy as np
 
 from aaata_gtfs.model.chain import ping_steps
-from aaata_gtfs.model.layout import Layout
 from aaata_gtfs.model.particle.data import ParticleTrip
 from aaata_gtfs.model.particle.layout import ParticleLayout, layout_from_discrete
 from aaata_gtfs.model.particle.params import ParticleParams, random_params
@@ -22,7 +20,6 @@ from aaata_gtfs.model.simulate import Error, synthetic_layout
 @dataclass(frozen=True)
 class Study:
     layout: ParticleLayout
-    discrete_layout: Layout  # the same elements, in 25 ft cells
     truth: ParticleParams
     nominal: np.ndarray  # no-hold departure step of each stop
     timepoints: np.ndarray  # stops marked as timepoints: true p_hold >= 1/2 (and the first)
@@ -39,7 +36,7 @@ def study_setup(seed: int, length_mi: float, sigma_ft: float = 20.0) -> tuple[St
     nominal = nominal_departures(layout, truth, rng)
     timepoints = truth.p_hold >= 0.5
     timepoints[0] = True
-    return Study(layout, dlayout, truth, nominal, timepoints), rng
+    return Study(layout, truth, nominal, timepoints), rng
 
 
 def simulate_trips(study: Study, params: ParticleParams, n: int, rng: np.random.Generator,
@@ -52,7 +49,7 @@ def simulate_trips(study: Study, params: ParticleParams, n: int, rng: np.random.
         path = simulate_path(study.layout, params, sched, rng, linger=linger)
         steps = np.array(ping_steps(path.n_steps, rng, *cadence))
         y = observe(path, steps, params, study.layout.length_ft, rng)
-        out.append(ParticleTrip(steps, y, sched, study.timepoints.copy(), true_dist_ft=path.x.copy(), true_path=path))
+        out.append(ParticleTrip(steps, y, sched, study.timepoints.copy(), true_dist_ft=path.x.copy()))
     return out
 
 

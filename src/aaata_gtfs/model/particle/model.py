@@ -1,11 +1,12 @@
-"""The particle model for the filters (`smc.SmcModel`), in torch.
+"""The particle model for the filters (`smc.SmcModel`), in JAX.
 
 Propagates the chain of `simulate.py` with every wait's length integrated
 out: a bus at an element departs with the hazard `P(d = t | d >= t)` of its
-episode (from the kind, entry step and the scheduled departure). The state
-of a particle is `PState`: `x`, `k`, `mode`, `kind`, `entry` (as in
-`simulate.py`), so it's Markov, and the filters never carry the (future)
-length of a wait.
+episode (from the kind, entry step and the scheduled departure; the tables
+are `tables.ModelTables`'). A particle's state is `State`: `x`, `k`, `mode`,
+`kind`, `entry` (as in `simulate.py`), so it's Markov, and the filters never
+carry the (future) length of a wait. Everything is written for **one
+particle** and vectorised with `vmap` over particles and trips.
 
 **Where a bus waits for a red** is revealed lazily, as a stopping hazard over
 the approach to the light (the simulator draws red and `Q` explicitly).
@@ -14,10 +15,13 @@ element), let `F(y) = P(x_i - Q <= y) = P(Q >= x_i - y)` (with the clipped
 mass, `F(x_p)`, an atom at `x_p`); the bus survives to `y` without stopping
 with probability `S(y) = 1 - p_red F(y)`. A step from `x` towards `x'` stops
 with probability `(S(x) - S(min(x', x_i))) / S(x)`, at a point drawn from
-`F` restricted to that stretch (`light_stop`); at the segment's start
+`F` restricted to that stretch (`_light_point`); at the segment's start
 (`x == x_p`, nothing decided yet) `S(x) = 1` and the atom is included. A bus
 that has waited is *red served* (`simulate.served`: `k - 1` is a light and
-`x < x_{k-1}`), so nothing in the state but `x`, `k` changes.
+`x < x_{k-1}`), so nothing in the state but `x`, `k` changes. This hazard is
+`_red_cdf` / `_light_point` / `_log_approach_survival` (and `_served` /
+`_segment`) and the light branch of `_cross`; a change to how a bus stops for
+a red is local to those.
 
 **Ancestor sampling.** The path is semi-Markov in the waits: the weight
 `p(x_ref_{t+1:T} | x^i_{0:t})` depends on particle `i`'s history only through
@@ -25,10 +29,11 @@ its state at `t` and, if it's waiting, when its episode began. The cases,
 for the reference's state at `t + 1`:
 
 - *still waiting at element e (entered before t + 1)*: only particles
-  waiting at `e`, at the same point (a red's stop point), are compatible, with weight `P(d = d_ref | d >= t; kind_i,
-  entry_i)` (or `P(d >= T | d >= t)` if the reference is still there at the
-  trip's last step `T`), whatever their entry step: this is the ratio of
-  wait densities and survival functions;
+  waiting at `e`, at the same point (a red's stop point), are compatible,
+  with weight `P(d = d_ref | d >= t; kind_i, entry_i)` (or
+  `P(d >= T | d >= t)` if the reference is still there at the trip's last
+  step `T`), whatever their entry step: the ratio of wait densities and
+  survival functions;
 - *moved to x'*, *queued at x*, *reached element f* (and starts an episode
   there), or *at the end*: particles moving or queued at `t`, or waiting and
   departing at `t` (weight `P(d = t | d >= t)`), then the one-step
@@ -45,464 +50,531 @@ for the reference's state at `t + 1`:
 The reference keeps its kinds at its own episode entries; an episode in
 progress at `t + 1` takes its kind and entry step from the chosen ancestor
 (`continue_reference`).
+
+Static shapes:
+
+- Element arrays have one extra **sentinel** element at the end (position
+  +inf, a stop that's never reached), so "the next element" always exists
+  and the walk needs no bounds checks.
+- **Crossings**: a step walks through the elements it reaches in a fixed
+  number of masked passes, `n_cross` (from `crossing_cap`: the most elements
+  within `max_step_ft` of any element, plus one for the trailing light
+  approach). A lane that still has an element to deal with after the last
+  pass is flagged (`step` returns the flags; the filter counts them and
+  raises `CrossingCapExceeded`), so the cap is never exceeded silently.
+- **Compaction (CPU).** Masking makes every lane pay for every stage, so the
+  rare stages (a red's stop point found in the first pass, and passes
+  2 … `n_cross` for lanes that passed an element) run on a gathered subset of
+  `ceil(compact_frac · lanes)` lanes when they fit, else on all of them (a
+  `lax.cond` on a scalar: the same result either way). `compact=False` gives
+  the plain masked step (for a GPU, where each `lax.cond` reads its predicate
+  back to the host).
+- Each step draws one block of uniforms per lane: departure, queue, and two
+  per crossing pass (plus one normal for the step length).
+
+Build one with `ParticleModel.build(layout, params)`. The parameters are
+leaves of the pytree, so a new θ doesn't recompile; the layout's size,
+`nmax` and `n_cross` are static.
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import partial
 from typing import Any
 
+import jax
+import jax.numpy as jnp
 import numpy as np
-import torch
-from torch import Tensor
+from jax import Array
+from jax.scipy.special import log_ndtr, ndtr, ndtri
 
-from aaata_gtfs.model.particle.data import TripBatch
 from aaata_gtfs.model.particle.layout import ParticleLayout
 from aaata_gtfs.model.particle.params import ParticleParams
-from aaata_gtfs.model.particle.simulate import (
-    AT, DONE, DWELL, DWELL_HOLD, HOLD, LIGHT, MOVE, NONE, QUEUE, START, element_of_stop,
-)
-from aaata_gtfs.model.particle.smc import Tensors
+from aaata_gtfs.model.particle.simulate import AT, DONE, DWELL, DWELL_HOLD, HOLD, LIGHT, MOVE, NONE, QUEUE, START
+from aaata_gtfs.model.particle.smc import FilterBatch, pytree, tree_map
+from aaata_gtfs.model.particle.tables import INITIAL_HOLD_FT, LOG_FLOOR, NMAX, ModelTables, clip_log
 
-#: Longest wait (whole seconds) in the hazard tables; longer waits end there.
-NMAX = 1800
-
-#: Prior mass (in feet of the uniform prior) of being held at each early stop
-#: at the first observation (the discrete model's one 25 ft cell).
-INITIAL_HOLD_FT = 25.0
-
-LOG_FLOOR = 1e-300
 LOG_2PI = math.log(2 * math.pi)
+I32 = jnp.int32
+
+#: Default longest one-second step used to size the crossing passes (ft; ~200 mph).
+MAX_STEP_FT = 300.0
+
+#: Default share of lanes the compacted stages (red stop points, crossing passes after the first) handle.
+COMPACT_FRAC = 1 / 8
 
 
+@pytree()
 @dataclass(frozen=True)
-class PState(Tensors):
-    x: Tensor  # float64, ft
-    k: Tensor  # long: elements dealt with
-    mode: Tensor  # long: MOVE, QUEUE, AT, DONE
-    kind: Tensor  # long: episode kind while AT, else NONE
-    entry: Tensor  # long: the step the episode began (AT), else -1
+class State:
+    """A particle's state (as `simulate.py` encodes it)."""
+
+    x: Array  # float64, ft
+    k: Array  # elements dealt with
+    mode: Array  # MOVE, QUEUE, AT, DONE
+    kind: Array  # episode kind while AT, else NONE
+    entry: Array  # the step the episode began (AT), else -1
 
 
+@pytree()
 @dataclass(frozen=True)
 class RefAux:
-    departure: Tensor  # [T + 1, B] the last step of the episode in progress (AT), else -1
-    censored: Tensor  # [T + 1, B] that episode lasts to the trip's last step
+    departure: Array  # [T + 1, B] the last step of the episode in progress (AT), else -1
+    censored: Array  # [T + 1, B] that episode lasts to the trip's last step
 
 
-def _log(x: Tensor) -> Tensor:
-    return torch.log(x.clamp(min=LOG_FLOOR))
+@pytree()
+@dataclass(frozen=True)
+class Walk:
+    """Where one lane's walk through the elements has got to within a step."""
+
+    km: Array  # the next element to deal with
+    xc: Array  # where the walk is (the last element passed, or the start)
+    walking: Array
+    stopped: Array  # it stopped at an element (or a red's stop point) in this step
+    x_stop: Array
+    k_stop: Array
+    kind_stop: Array
 
 
-def ndtr_diff(za: Tensor, zb: Tensor) -> Tensor:
+@pytree()
+@dataclass(frozen=True)
+class RedStop:
+    """What `_light_point` needs to place a red's stop point found by a crossing pass."""
+
+    e: Array
+    x: Array
+    pre: Array
+    hi: Array
+    f_s: Array
+
+
+def crossing_cap(positions: np.ndarray, max_step_ft: float = MAX_STEP_FT) -> int:
+    """Crossing passes a step needs: the most elements a step of up to
+    `max_step_ft` can reach from any element (inclusive), plus one for the
+    approach to the next light. At least 1."""
+    pos = np.sort(np.asarray(positions, dtype=float))
+    if not len(pos):
+        return 1
+    reach = np.searchsorted(pos, pos + max_step_ft, side="right") - np.arange(len(pos))
+    return int(reach.max()) + 1
+
+
+def ndtr_diff(za: Array, zb: Array) -> Array:
     """Φ(zb) - Φ(za) for za <= zb, accurate in both tails."""
-    upper = torch.special.ndtr(-za) - torch.special.ndtr(-zb)
-    lower = torch.special.ndtr(zb) - torch.special.ndtr(za)
-    return torch.where(za > 0, upper, lower).clamp(min=0)
+    upper = ndtr(-za) - ndtr(-zb)
+    lower = ndtr(zb) - ndtr(za)
+    return jnp.maximum(jnp.where(za > 0, upper, lower), 0.0)
 
 
-def lognormal_cdf_diff(a: Tensor, b: Tensor, mu: Tensor, sigma: Tensor) -> Tensor:
-    """P(a <= X < b) for log X ~ Normal(mu, sigma), a >= 0."""
-    return ndtr_diff((torch.log(a) - mu) / sigma, (torch.log(b) - mu) / sigma)
-
-
-def light_pmf(log_mean: Tensor, tau: float, nmax: int) -> Tensor:
-    """`[n_lights, nmax + 1]`: P(floor(W) = n), `W ~ Uniform(0, R)`,
-    `log R ~ Normal(log_mean, tau)`; the last column is P(floor(W) >= nmax).
-
-    With c = E[1/R] = exp(-m + τ²/2) and m' = m - τ² (so LN(m)/R = c LN(m')):
-    P(N = n) = P_m(n <= R < n+1) - n c P_m'(n <= R < n+1) + c P_m'(R >= n+1)."""
-    m = log_mean[:, None]
-    dt = log_mean.dtype
-    tau_t = torch.tensor(tau, dtype=dt, device=log_mean.device)
-    n = torch.arange(nmax + 1, dtype=dt, device=log_mean.device)[None]
-    c = torch.exp(-m + tau**2 / 2)
-    m2 = m - tau**2
-    pmf = (lognormal_cdf_diff(n, n + 1, m, tau_t) - n * c * lognormal_cdf_diff(n, n + 1, m2, tau_t)
-           + c * torch.special.ndtr(-(torch.log(n + 1) - m2) / tau))
-    tail = (torch.special.ndtr(-(math.log(nmax) - m) / tau)
-            - nmax * c * torch.special.ndtr(-(math.log(nmax) - m2) / tau))
-    pmf = torch.cat([pmf[:, :-1].clamp(min=0), tail.clamp(min=0)], 1)
-    return pmf / pmf.sum(1, keepdim=True)
-
-
-def dwell_pmf(mu: Tensor, sigma: Tensor, nmax: int) -> Tensor:
-    """`[n_stops, nmax + 1]`: P(floor(dwell) = n), the last column P(>= nmax)."""
-    n = torch.arange(nmax + 1, dtype=mu.dtype, device=mu.device)[None]
-    pmf = lognormal_cdf_diff(n, n + 1, mu[:, None], sigma[:, None])
-    tail = torch.special.ndtr(-(math.log(nmax) - mu[:, None]) / sigma[:, None])
-    pmf = torch.cat([pmf[:, :-1], tail], 1)
-    return pmf / pmf.sum(1, keepdim=True)
-
-
-def lognormal_logpdf(d: Tensor, mu: Tensor, sigma: Tensor) -> Tensor:
-    ld = torch.log(d)
+def lognormal_logpdf(d: Array, mu: Array, sigma: Array) -> Array:
+    ld = jnp.log(d)
     z = (ld - mu) / sigma
-    return -ld - torch.log(sigma) - 0.5 * LOG_2PI - 0.5 * z * z
+    return -ld - jnp.log(sigma) - 0.5 * LOG_2PI - 0.5 * z * z
 
 
-def lognormal_logsf(c: Tensor, mu: Tensor, sigma: Tensor) -> Tensor:
+def lognormal_logsf(c: Array, mu: Array, sigma: Array) -> Array:
     """log P(D >= c) (0 for c <= 0)."""
-    return torch.special.log_ndtr(-(torch.log(c.clamp(min=0)) - mu) / sigma)
+    return log_ndtr(-(jnp.log(jnp.maximum(c, 0.0)) - mu) / sigma)
 
 
-def truncnorm(mean: Tensor, sd: Tensor, lo: Tensor, hi: Tensor, gen: torch.Generator) -> Tensor:
-    """Normal(mean, sd) truncated to [lo, hi] (±inf allowed), by inverse CDF
-    on the side of the lower tail (extreme truncations land on the bound)."""
+def truncnorm(u: Array, mean: Array, sd: Array, lo: Array, hi: Array) -> Array:
+    """Normal(mean, sd) truncated to [lo, hi] from a uniform `u`, as `tables.truncnorm`."""
     a, b = (lo - mean) / sd, (hi - mean) / sd
     flip = a > 0
-    a2, b2 = torch.where(flip, -b, a), torch.where(flip, -a, b)
-    pa, pb = torch.special.ndtr(a2), torch.special.ndtr(b2)
-    u = torch.rand(mean.shape, dtype=mean.dtype, device=mean.device, generator=gen)
-    z = torch.special.ndtri((pa + u * (pb - pa)).clamp(LOG_FLOOR, 1 - 1e-16))
-    z = torch.minimum(torch.maximum(z, a2), b2)
-    return mean + sd * torch.where(flip, -z, z)
+    a2, b2 = jnp.where(flip, -b, a), jnp.where(flip, -a, b)
+    pa, pb = ndtr(a2), ndtr(b2)
+    z = ndtri(jnp.clip(pa + u * (pb - pa), LOG_FLOOR, 1 - 1e-16))
+    z = jnp.minimum(jnp.maximum(z, a2), b2)
+    return mean + sd * jnp.where(flip, -z, z)
 
 
-class ParticleSmc:
-    """The particle model at one parameter value, on one layout."""
+@pytree("n_el", "nmax", "n_cross", "compact", "compact_frac")
+@dataclass(frozen=True)
+class ParticleModel:
+    """The particle model at one parameter value, on one layout (arrays padded with the sentinel)."""
 
-    def __init__(self, layout: ParticleLayout, params: ParticleParams, device: torch.device | str = "cpu",
-                 nmax: int = NMAX, initial_hold_ft: float = INITIAL_HOLD_FT) -> None:
-        dev = torch.device(device)
-        f64 = torch.float64
-        self.layout, self.params, self.device, self.nmax = layout, params, dev, nmax
-        self.initial_hold_ft = initial_hold_ft
+    pos: Array  # [E + 1] element positions (sentinel +inf)
+    is_light: Array  # [E + 1]
+    stop_el: Array  # [n_stops] element of each stop
+    prev_pos: Array  # [E + 1] where segment k starts
+    light_prev: Array  # [E + 1] element k - 1 is a light
+    p_red_e: Array  # [E + 1]
+    p_stop_e: Array
+    p_hold_e: Array
+    log1m_red_e: Array
+    log1m_stop_e: Array
+    log1m_hold_e: Array
+    q_mu_e: Array  # [E + 1] log Q mean per light
+    mu: Array  # [E + 1] segments
+    sig: Array
+    a: Array
+    log_a: Array
+    log1m_a: Array
+    log_pmf: Array  # [E + 1, nmax + 1]
+    log_sge: Array  # [E + 1, nmax + 2]
+    log_cdf: Array  # [E + 1, nmax + 1]
+    f_start_e: Array  # [E + 1] F(the approach's start) per light: the clipped queue's atom
+    q_sig: Array  # scalars from here
+    r: Array
+    log_r: Array
+    log1m_r: Array
+    sigma: Array
+    eps: Array
+    length: Array
+    initial_hold_ft: Array
+    n_el: int
+    nmax: int
+    n_cross: int
+    compact: bool = True
+    compact_frac: float = COMPACT_FRAC
 
-        def t(a: np.ndarray | float, dtype: torch.dtype = f64) -> Tensor:
-            return torch.as_tensor(np.asarray(a), dtype=dtype, device=dev)
+    @staticmethod
+    def build(layout: ParticleLayout, params: ParticleParams, max_step_ft: float = MAX_STEP_FT,
+              n_cross: int | None = None, compact: bool = True, compact_frac: float = COMPACT_FRAC,
+              nmax: int = NMAX, initial_hold_ft: float = INITIAL_HOLD_FT) -> "ParticleModel":
+        """The model at `params`. `n_cross` defaults to `crossing_cap(positions,
+        max_step_ft)`. `compact`: run the rare stages on gathered subsets of
+        lanes (faster on CPU; see `_subset`)."""
+        return ParticleModel.from_tables(ModelTables.build(layout, params, nmax, initial_hold_ft), max_step_ft,
+                                         n_cross, compact, compact_frac)
 
-        p = params
-        self.n_el = layout.n_elements
-        self.length = float(layout.length_ft)
-        self.pos = t(layout.positions())
-        is_light = layout.is_light()
-        kidx = layout.kind_index()
-        self.is_light = t(is_light, torch.bool)
-        self.kidx = t(kidx, torch.long)
-        self.stop_el = t(element_of_stop(layout), torch.long)
-        p_red = np.where(is_light, p.p_red[np.where(is_light, kidx, 0)] if len(p.p_red) else 0.0, 0.0)
-        p_stop = np.where(~is_light, p.p_stop[np.where(~is_light, kidx, 0)] if len(p.p_stop) else 0.0, 0.0)
-        p_hold = np.where(~is_light, p.p_hold[np.where(~is_light, kidx, 0)] if len(p.p_hold) else 0.0, 0.0)
-        self.p_red_e, self.p_stop_e, self.p_hold_e = t(p_red), t(p_stop), t(p_hold)
-        self.log1m_red_e = _log(1 - self.p_red_e)
-        self.log1m_stop_e = _log(1 - self.p_stop_e)
-        self.log1m_hold_e = _log(1 - self.p_hold_e)
-        self.mu, self.sig = t(p.seg_mu), t(p.seg_sigma)
-        self.a = t(p.seg_queue)
-        self.log_a, self.log1m_a = _log(self.a), _log(1 - self.a)
-        # Queue positions for a red: each segment's start (the clip point), and log Q per light element.
-        self.prev_pos = torch.cat([torch.zeros(1, dtype=f64, device=dev), self.pos])
-        self.light_prev = torch.cat([torch.zeros(1, dtype=torch.bool, device=dev), self.is_light])
-        q_mu = np.where(is_light, p.red_q_log_mean[np.where(is_light, kidx, 0)] if len(p.p_red) else 0.0, 0.0)
-        self.q_mu_e = t(q_mu)
-        self.q_sig = float(p.red_q_sigma)
-        self.r = float(p.queue_exit)
-        self.log_r, self.log1m_r = math.log(max(self.r, LOG_FLOOR)), math.log(max(1 - self.r, LOG_FLOOR))
-        self.sigma, self.eps = float(p.sigma_ft), float(p.outlier)
+    @staticmethod
+    def from_tables(tb: ModelTables, max_step_ft: float = MAX_STEP_FT, n_cross: int | None = None,
+                    compact: bool = True, compact_frac: float = COMPACT_FRAC) -> "ParticleModel":
+        p = tb.params
 
-        # Episode length tables per element: lights' waits, stops' dwells.
-        pmf = torch.zeros((self.n_el, nmax + 1), dtype=f64, device=dev)
-        if len(p.p_red):
-            pmf[self.is_light] = light_pmf(t(p.red_log_mean), float(p.red_tau), nmax)[self.kidx[self.is_light]]
-        if len(p.p_stop):
-            pmf[~self.is_light] = dwell_pmf(t(p.dwell_mu), t(p.dwell_sigma), nmax)[self.kidx[~self.is_light]]
-        self.pmf = pmf
-        # sge[n] = P(N >= n), n = 0 … nmax + 1 (the last is 0).
-        sge = torch.flip(torch.cumsum(torch.flip(pmf, [1]), 1), [1])
-        self.sge = torch.cat([sge, torch.zeros((self.n_el, 1), dtype=f64, device=dev)], 1)
-        self.log_pmf, self.log_sge = _log(pmf), _log(self.sge)
-        self.log_cdf = _log(torch.cumsum(pmf, 1))
+        def a(v: np.ndarray, pad: float | bool | None = None) -> Array:
+            v = np.asarray(v)
+            if pad is not None:
+                v = np.concatenate([v, np.full((1, *v.shape[1:]), pad, dtype=v.dtype)])
+            return jnp.asarray(v)
 
-    # ------------------------------------------------------------------ helpers
+        def s(v: float) -> Array:
+            return jnp.asarray(v, dtype=jnp.float64)
 
-    def served(self, x: Tensor, k: Tensor) -> Tensor:
+        p_red, p_stop, p_hold = tb.p_red_e, tb.p_stop_e, tb.p_hold_e
+        seg_queue = np.asarray(p.seg_queue, dtype=float)
+        r = float(p.queue_exit)
+        log_floor = math.log(LOG_FLOOR)
+        return ParticleModel(
+            pos=a(tb.pos, math.inf), is_light=a(tb.is_light, False), stop_el=jnp.asarray(tb.stop_el, dtype=I32),
+            prev_pos=a(tb.prev_pos), light_prev=a(tb.light_prev),
+            p_red_e=a(p_red, 0.0), p_stop_e=a(p_stop, 0.0), p_hold_e=a(p_hold, 0.0),
+            log1m_red_e=a(clip_log(1 - p_red), 0.0), log1m_stop_e=a(clip_log(1 - p_stop), 0.0),
+            log1m_hold_e=a(clip_log(1 - p_hold), 0.0), q_mu_e=a(tb.q_mu_e, 0.0),
+            mu=a(np.asarray(p.seg_mu, dtype=float)), sig=a(np.asarray(p.seg_sigma, dtype=float)), a=a(seg_queue),
+            log_a=a(clip_log(seg_queue)), log1m_a=a(clip_log(1 - seg_queue)),
+            log_pmf=a(clip_log(tb.pmf), log_floor), log_sge=a(clip_log(tb.sge), log_floor),
+            log_cdf=a(clip_log(np.cumsum(tb.pmf, 1)), log_floor), f_start_e=a(tb.f_start(), 0.0),
+            q_sig=s(float(p.red_q_sigma)), r=s(r), log_r=s(math.log(max(r, LOG_FLOOR))),
+            log1m_r=s(math.log(max(1 - r, LOG_FLOOR))), sigma=s(float(p.sigma_ft)), eps=s(float(p.outlier)),
+            length=s(tb.length), initial_hold_ft=s(tb.initial_hold_ft),
+            n_el=tb.n_el, nmax=tb.nmax, n_cross=crossing_cap(tb.pos, max_step_ft) if n_cross is None else n_cross,
+            compact=compact, compact_frac=compact_frac,
+        )
+
+    # ------------------------------------------------------------------ helpers (one particle)
+
+    def _served(self, x: Array, k: Array) -> Array:
         """Waited for a red at light `k - 1` and not yet past it."""
         return self.light_prev[k] & (x < self.prev_pos[k])
 
-    def segment(self, x: Tensor, k: Tensor) -> Tensor:
-        """The segment whose speed law applies: `k - 1` while a red is served, else `k`."""
-        return k - self.served(x, k).long()
+    def _segment(self, x: Array, k: Array) -> Array:
+        return k - self._served(x, k).astype(I32)
 
-    def at_segment_start(self, x: Tensor, k: Tensor) -> Tensor:
-        """At the start of segment `k`, before the next light's queue (and its atom) is decided."""
-        return x == self.prev_pos[k]
+    def _red_cdf(self, e: Array, y: Array) -> Array:
+        """`F(y) = P(Q >= x_e - y)`: given red at light `e`, P(the stop point is at or before y)."""
+        gap = jnp.maximum(self.pos[e] - y, 0.0)
+        return ndtr((self.q_mu_e[e] - jnp.log(gap)) / self.q_sig)
 
-    def red_cdf(self, e: Tensor, y: Tensor) -> Tensor:
-        """`F(y) = P(Q >= x_e - y)` for light `e`: given red, P(the stop point is at or before y)."""
-        gap = (self.pos[e] - y).clamp(min=0)
-        return torch.special.ndtr((self.q_mu_e[e] - torch.log(gap)) / self.q_sig)
+    def _log_approach_survival(self, x: Array, k: Array) -> Array:
+        """`log S(x)` part-way along the approach to light `k`, else 0."""
+        e = jnp.clip(k, 0, self.n_el)
+        on = (k < self.n_el) & self.is_light[e] & (x != self.prev_pos[e]) & ~self._served(x, k)
+        return jnp.where(on, jnp.log1p(-jnp.minimum(self.p_red_e[e] * self._red_cdf(e, x), 1 - 1e-16)), 0.0)
 
-    def log_approach_survival(self, x: Tensor, k: Tensor) -> Tensor:
-        """`log S(x)` on the approach to element `k` if it's a light and `x` is
-        part-way along it (not at the segment's start, not red served); else 0."""
-        e = k.clamp(0, max(self.n_el - 1, 0))
-        on = (k < self.n_el) & self.is_light[e] & ~self.at_segment_start(x, k) & ~self.served(x, k)
-        return torch.where(on, torch.log1p(-(self.p_red_e[e] * self.red_cdf(e, x)).clamp(max=1 - 1e-16)),
-                           torch.zeros_like(x))
+    def _light_point(self, e: Array, x: Array, pre: Array, hi: Array, f_s: Array) -> Array:
+        """Where a bus stops for a red at light `e`, from `F(stop point) = f_s`
+        (a step from `x` reaching `hi`; `pre`: from the approach's start)."""
+        log_gap = self.q_mu_e[e] - self.q_sig * ndtri(jnp.clip(f_s, LOG_FLOOR, 1.0))
+        s = self.pos[e] - jnp.exp(log_gap)
+        s = jnp.where(pre & (f_s <= self.f_start_e[e]), self.prev_pos[e], s)  # the clipped queue
+        return jnp.minimum(jnp.maximum(s, x), hi)
 
-    def light_stop(self, e: Tensor, x: Tensor, pre: Tensor, hi: Tensor, u1: Tensor, u2: Tensor
-                   ) -> tuple[Tensor, Tensor]:
-        """For a bus at `x` on the approach to light `e` (`pre`: at the
-        segment's start) whose step would reach `hi` (at most `x_e`): whether
-        it stops for a red in `[x, hi]`, and where (uniforms `u1`, `u2`)."""
-        start = self.prev_pos[e]
-        f_lo = torch.where(pre, torch.zeros_like(x), self.red_cdf(e, x))
-        f_hi = self.red_cdf(e, hi)
-        pr = self.p_red_e[e]
-        p_stop = (pr * (f_hi - f_lo) / (1 - pr * f_lo).clamp(min=LOG_FLOOR)).clamp(0, 1)
-        stop = u1 < p_stop
-        f_s = f_lo + u2 * (f_hi - f_lo)
-        log_gap = self.q_mu_e[e] - self.q_sig * torch.special.ndtri(f_s.clamp(LOG_FLOOR, 1.0))
-        s = self.pos[e] - torch.exp(log_gap)
-        s = torch.where(pre & (f_s <= self.red_cdf(e, start)), start, s)  # the clipped queue
-        return stop, torch.minimum(torch.maximum(s, x), hi)
-
-    def sched_elements(self, sched: Tensor) -> Tensor:
-        """`[B, n_elements]`: each stop element's scheduled departure, -1 for lights."""
-        out = torch.full((sched.shape[0], self.n_el), -1, dtype=torch.long, device=sched.device)
-        if self.n_el and sched.shape[1]:
-            out[:, self.stop_el] = sched
-        return out
-
-    def log_departure(self, kind: Tensor, entry: Tensor, el: Tensor, sched_e: Tensor, t_cur: Tensor | int,
-                      d: Tensor | int, censored: Tensor | bool) -> Tensor:
+    def _log_departure(self, kind: Array, entry: Array, el: Array, sched: Array, t_cur: Array, d: Array,
+                       censored: Array | bool) -> Array:
         """log P(departure = d | departure >= t_cur) for an episode (or, if
         `censored`, log P(departure >= d | departure >= t_cur))."""
         nmax = self.nmax
-        e = el.clamp(0, max(self.n_el - 1, 0))
-        n0 = (t_cur - entry).clamp(0, nmax + 1)
-        n = (d - entry).clamp(0, nmax)
-        n_ge = (d - entry).clamp(0, nmax + 1)
-        lp_pmf = self.log_pmf[e, n]
-        lp_ge = self.log_sge[e, n_ge]
-        lp_ge0 = self.log_sge[e, n0]
-        lp_cdf = self.log_cdf[e, (sched_e - entry).clamp(0, nmax)]
-        cens = torch.as_tensor(censored, device=e.device)
-        d_t = torch.as_tensor(d, device=e.device)
-        tc = torch.as_tensor(t_cur, device=e.device)
-        ninf = torch.tensor(-math.inf, dtype=torch.float64, device=e.device)
-        zero = torch.zeros((), dtype=torch.float64, device=e.device)
-        plain = torch.where(cens, lp_ge, lp_pmf) - lp_ge0
-        dh_num = torch.where(cens, torch.where(sched_e >= d_t, zero, lp_ge),
-                             torch.where(d_t < sched_e, ninf, torch.where(d_t == sched_e, lp_cdf, lp_pmf)))
-        dh = dh_num - torch.where(sched_e >= tc, zero, lp_ge0)
-        hold = torch.where(cens, torch.where(sched_e >= d_t, zero, ninf), torch.where(d_t == sched_e, zero, ninf))
-        return torch.where((kind == LIGHT) | (kind == DWELL), plain, torch.where(kind == DWELL_HOLD, dh, hold))
+        e = jnp.clip(el, 0, max(self.n_el - 1, 0))
+        n0 = jnp.clip(t_cur - entry, 0, nmax + 1)
+        n = jnp.clip(d - entry, 0, nmax)
+        n_ge = jnp.clip(d - entry, 0, nmax + 1)
+        lp_pmf, lp_ge, lp_ge0 = self.log_pmf[e, n], self.log_sge[e, n_ge], self.log_sge[e, n0]
+        lp_cdf = self.log_cdf[e, jnp.clip(sched - entry, 0, nmax)]
+        ninf = -jnp.inf
+        plain = jnp.where(censored, lp_ge, lp_pmf) - lp_ge0
+        dh_num = jnp.where(censored, jnp.where(sched >= d, 0.0, lp_ge),
+                           jnp.where(d < sched, ninf, jnp.where(d == sched, lp_cdf, lp_pmf)))
+        dh = dh_num - jnp.where(sched >= t_cur, 0.0, lp_ge0)
+        hold = jnp.where(censored, jnp.where(sched >= d, 0.0, ninf), jnp.where(d == sched, 0.0, ninf))
+        return jnp.where((kind == LIGHT) | (kind == DWELL), plain, jnp.where(kind == DWELL_HOLD, dh, hold))
+
+    # ------------------------------------------------------------------ one particle's step, in stages
+
+    def _begin(self, s: State, t: Array, b: Array, trip: Array, u0: Array, u1: Array, z: Array
+               ) -> tuple[State, Array, Array, "Walk"]:
+        """Departure (with the episode's hazard), queue entry / exit, the step's
+        target, and a served red's crossing: the walk through the elements starts here."""
+        x, k, mode, kind, entry = s.x, s.k, s.mode, s.kind, s.entry
+        el = jnp.maximum(k - 1, 0)
+        lp = self._log_departure(kind, entry, el, trip[b, el], t - 1, t - 1, False)
+        go = (mode == AT) & (u0 < jnp.exp(lp))
+        mode = jnp.where(go, MOVE, mode)
+        kind = jnp.where(go, NONE, kind)
+        entry = jnp.where(go, -1, entry)
+
+        seg = self._segment(x, k)
+        enter = (mode == MOVE) & (u1 < self.a[seg])
+        resume = (mode == QUEUE) & (u1 < self.r)
+        moving = ((mode == MOVE) & ~enter) | resume
+        mode = jnp.where(enter, QUEUE, jnp.where(resume, MOVE, mode))
+        target = x + jnp.exp(self.mu[seg] + self.sig[seg] * z)
+
+        # A served red: pass the light without a check, if the step gets there.
+        srv = seg < k
+        cross = srv & (self.prev_pos[k] <= target)
+        xc = jnp.where(cross, self.prev_pos[k], x)
+        walk = Walk(k, xc, moving & (~srv | cross), jnp.zeros((), bool), x, k, kind)
+        return State(x, k, mode, kind, entry), moving, target, walk
+
+    def _cross(self, w: "Walk", target: Array, t: Array, b: Array, trip: Array, u1: Array, u2: Array, first: bool,
+               place: bool) -> tuple["Walk", "RedStop"]:
+        """One crossing pass: deal with the next element `e = km` of a walking
+        lane. A light: the stopping hazard over `[xc, min(target, x_e)]`; a
+        stop, if reached: dwell, or hold if early. Only the first pass can
+        start part-way along an approach (later ones start at an element).
+        With `place`, a red's stop point is computed here, else left to
+        `_light_point` on the few lanes that need it (`RedStop`)."""
+        e = w.km
+        light, pe = self.is_light[e], self.pos[e]
+        reach = pe <= target
+        hi = jnp.minimum(target, pe)
+        pre = (w.xc == self.prev_pos[e]) if first else jnp.ones((), bool)
+        f_lo = jnp.where(pre, 0.0, self._red_cdf(e, w.xc)) if first else jnp.zeros(())
+        f_hi = self._red_cdf(e, hi)
+        pr = self.p_red_e[e]
+        stop_l = u1 < jnp.clip(pr * (f_hi - f_lo) / jnp.maximum(1 - pr * f_lo, LOG_FLOOR), 0.0, 1.0)
+        f_s = f_lo + u2 * (f_hi - f_lo)
+        dwell, hold = u1 < self.p_stop_e[e], u2 < self.p_hold_e[e]
+        wait = reach & (dwell | (hold & (t < trip[b, e])))
+        kind_stop = jnp.where(light, LIGHT, jnp.where(dwell, jnp.where(hold, DWELL_HOLD, DWELL), HOLD))
+        stop = w.walking & jnp.where(light, stop_l, wait)
+        passing = w.walking & ~stop & reach
+        x_l = self._light_point(e, w.xc, pre, hi, f_s) if place else pe
+        walk = Walk(jnp.where(passing, e + 1, w.km), jnp.where(passing, pe, w.xc), passing, w.stopped | stop,
+                    jnp.where(stop, jnp.where(light, x_l, pe), w.x_stop), jnp.where(stop, e + 1, w.k_stop),
+                    jnp.where(stop, kind_stop, w.kind_stop))
+        return walk, RedStop(e, w.xc, pre, hi, f_s)
+
+    def _walk_rest(self, w: "Walk", target: Array, t: Array, b: Array, trip: Array, u: Array) -> "Walk":
+        """Crossing passes 2 … n_cross of a lane that passed an element in the first."""
+        for c in range(self.n_cross - 1):
+            w, _ = self._cross(w, target, t, b, trip, u[2 * c], u[2 * c + 1], first=False, place=True)
+        return w
+
+    def _finish(self, s: State, moving: Array, target: Array, w: "Walk", t: Array) -> tuple[State, Array]:
+        """The state at the end of the step, and whether the walk was cut short by the crossing cap."""
+        cut = w.walking & (w.km < self.n_el) & (self.is_light[w.km] | (self.pos[w.km] <= target))
+        done = target >= self.length
+        fin = moving & ~w.stopped
+        x = jnp.where(w.stopped, w.x_stop, jnp.where(fin, jnp.where(done, self.length, target), s.x))
+        k = jnp.where(w.stopped, w.k_stop, jnp.where(fin, w.km, s.k))
+        mode = jnp.where(w.stopped, AT, jnp.where(fin & done, DONE, s.mode))
+        kind = jnp.where(w.stopped, w.kind_stop, s.kind)
+        entry = jnp.where(w.stopped, t, s.entry)
+        return State(x, k, mode, kind, entry), cut
+
+    def _subset(self, mask: Array, frac: float, fn: Any, args: Any, default: Any) -> Any:
+        """`fn` (vectorised over a leading axis) on the lanes where `mask`, the
+        others keeping `default`. With `compact`, on a gathered subset of
+        `ceil(frac · lanes)` lanes when they fit (else on all of them: a
+        `lax.cond` on a scalar, so the result is the same either way)."""
+        n = mask.shape[0]
+
+        def everywhere(_: Any) -> Any:
+            out = fn(args)
+            return tree_map(lambda d, o: jnp.where(mask.reshape(mask.shape + (1,) * (d.ndim - 1)), o, d), default, out)
+
+        size = max(math.ceil(frac * n), 1)
+        if not self.compact or size >= n:
+            return everywhere(None)
+
+        def compacted(_: Any) -> Any:
+            idx = jnp.nonzero(mask, size=size, fill_value=n)[0]
+            out = fn(tree_map(lambda a: a[jnp.minimum(idx, n - 1)], args))
+            return tree_map(lambda d, o: d.at[idx].set(o, mode="drop"), default, out)
+
+        return jax.lax.cond(mask.sum() <= size, compacted, everywhere, None)
 
     # ------------------------------------------------------------------ protocol
 
-    def initial(self, batch: TripBatch, n: int, gen: torch.Generator) -> PState:
-        dev, f64 = self.device, torch.float64
+    def sched_elements(self, sched: Array) -> Array:
+        """`[B, E + 1]`: each stop element's scheduled departure, -1 for lights and the sentinel."""
+        out = jnp.full((sched.shape[0], self.n_el + 1), -1, dtype=I32)
+        if sched.shape[1]:
+            out = out.at[:, self.stop_el].set(sched.astype(I32))
+        return out
+
+    def trip_data(self, batch: FilterBatch) -> Array:
+        return self.sched_elements(batch.sched)
+
+    def initial(self, key: Array, batch: FilterBatch, trip: Array, n: int) -> State:
         y0 = batch.y[:, 0]
         b = y0.shape[0]
         sig, eps, length = self.sigma, self.eps, self.length
-        c_norm = math.log1p(-eps) + _log(ndtr_diff(-y0 / sig, (length - y0) / sig))
-        c_unif = torch.full_like(y0, math.log(max(eps, LOG_FLOOR)))
-        comps = [c_norm, c_unif]
-        n_stops = self.stop_el.numel()
+        log_eps = jnp.log(jnp.maximum(eps, LOG_FLOOR))
+        comps = [(jnp.log1p(-eps) + jnp.log(jnp.maximum(ndtr_diff(-y0 / sig, (length - y0) / sig), LOG_FLOOR)))[:, None],
+                 jnp.broadcast_to(log_eps, (b, 1))]
+        n_stops = self.stop_el.shape[0]
         if n_stops:
-            pos_s = self.pos[self.stop_el]
-            z = (y0[:, None] - pos_s[None]) / sig
-            lp = torch.logaddexp(math.log1p(-eps) - 0.5 * z * z - math.log(sig) - 0.5 * LOG_2PI,
-                                 torch.full_like(z, math.log(max(eps, LOG_FLOOR)) - math.log(length)))
-            lp = math.log(self.initial_hold_ft) + lp
-            comps.append(torch.where(batch.sched > 0, lp, torch.full_like(lp, -math.inf)))
-        logits = torch.cat([c[:, None] if c.dim() == 1 else c for c in comps], 1)
-        comp = torch.multinomial(torch.softmax(logits, 1), n, replacement=True, generator=gen)
-        mean = y0[:, None].expand(b, n)
-        x_norm = truncnorm(mean, torch.full_like(mean, sig), torch.zeros_like(mean), torch.full_like(mean, length), gen)
-        x_unif = torch.rand((b, n), dtype=f64, device=dev, generator=gen) * length
-        x = torch.where(comp == 0, x_norm, x_unif)
-        k = torch.searchsorted(self.pos, x.contiguous(), right=True) if self.n_el else torch.zeros_like(comp)
-        mode = torch.full_like(comp, MOVE)
-        kind = torch.full_like(comp, NONE)
-        entry = torch.full_like(comp, -1)
+            z = (y0[:, None] - self.pos[self.stop_el][None]) / sig
+            lp = jnp.logaddexp(jnp.log1p(-eps) - 0.5 * z * z - jnp.log(sig) - 0.5 * LOG_2PI, log_eps - jnp.log(length))
+            comps.append(jnp.where(batch.sched > 0, jnp.log(self.initial_hold_ft) + lp, -jnp.inf))
+        logits = jnp.concatenate(comps, 1)
+        k_comp, k_norm, k_unif = jax.random.split(key, 3)
+        comp = jax.random.categorical(k_comp, logits[:, None, :], axis=-1, shape=(b, n)).astype(I32)
+        mean = jnp.broadcast_to(y0[:, None], (b, n))
+        x_norm = truncnorm(jax.random.uniform(k_norm, (b, n)), mean, sig, jnp.zeros_like(mean), length)
+        x_unif = jax.random.uniform(k_unif, (b, n)) * length
+        x = jnp.where(comp == 0, x_norm, x_unif)
+        k = jnp.searchsorted(self.pos[: self.n_el], x, side="right").astype(I32)
+        mode = jnp.full((b, n), MOVE, dtype=I32)
+        kind = jnp.full((b, n), NONE, dtype=I32)
+        entry = jnp.full((b, n), -1, dtype=I32)
         if n_stops:
             held = comp >= 2
-            el = self.stop_el[(comp - 2).clamp(0, n_stops - 1)]
-            x = torch.where(held, self.pos[el], x)
-            k = torch.where(held, el + 1, k)
-            mode = torch.where(held, AT, mode)
-            kind = torch.where(held, START, kind)
-            entry = torch.where(held, 0, entry)
-        return PState(x, k, mode, kind, entry)
+            el = self.stop_el[jnp.clip(comp - 2, 0, n_stops - 1)]
+            x = jnp.where(held, self.pos[el], x)
+            k = jnp.where(held, el + 1, k)
+            mode = jnp.where(held, AT, mode)
+            kind = jnp.where(held, START, kind)
+            entry = jnp.where(held, 0, entry)
+        return State(x, k, mode, kind, entry)
 
-    def step(self, s: PState, t: Tensor, sched: Tensor, gen: torch.Generator) -> PState:
-        dev, f64 = self.device, torch.float64
-        b, n = s.x.shape
-        x, k, mode, kind, entry = (f.reshape(-1).clone() for _, f in s.tensors())
-        lanes = b * n
-        tl = t.repeat_interleave(n)
-        lane_b = torch.arange(b, device=dev).repeat_interleave(n)
-        sched_e = self.sched_elements(sched)
+    def step(self, key: Array, s: State, t: Array, trip: Array) -> tuple[State, Array]:
+        b_size, n = s.x.shape
+        lanes = b_size * n
+        flat = tree_map(lambda f: f.reshape(lanes), s)
+        b_l = jnp.repeat(jnp.arange(b_size, dtype=I32), n)
+        t_l = jnp.repeat(t, n)
+        k_u, k_z, k_more = jax.random.split(key, 3)
+        u = jax.random.uniform(k_u, (lanes, 4))
+        z = jax.random.normal(k_z, (lanes,))
 
-        # Waiting at an element: depart (and move this step) with the episode's hazard.
-        idx = torch.nonzero(mode == AT).reshape(-1)
-        if idx.numel():
-            el = k[idx] - 1
-            lp = self.log_departure(kind[idx], entry[idx], el, sched_e[lane_b[idx], el], tl[idx] - 1, tl[idx] - 1,
-                                    False)
-            go = idx[torch.rand(idx.numel(), dtype=f64, device=dev, generator=gen) < torch.exp(lp)]
-            mode[go], kind[go], entry[go] = MOVE, NONE, -1
+        def lanewise(fn: Any, **static: Any) -> Any:
+            return jax.vmap(partial(fn, trip=trip, **static))
 
-        # Queue entry from moving, queue exit (and a move) from queued.
-        u = torch.rand(lanes, dtype=f64, device=dev, generator=gen)
-        seg = self.segment(x, k)
-        from_move, from_queue = mode == MOVE, mode == QUEUE
-        enter = from_move & (u < self.a[seg])
-        resume = from_queue & (u < self.r)
-        mode[enter] = QUEUE
-        mode[resume] = MOVE
-        mi = torch.nonzero((from_move & ~enter) | resume).reshape(-1)
-        if mi.numel():
-            sm = seg[mi]
-            z = torch.randn(mi.numel(), dtype=f64, device=dev, generator=gen)
-            target = x[mi] + torch.exp(self.mu[sm] + self.sig[sm] * z)
-            km = k[mi].clone()
-            xc = x[mi].clone()  # where the walk through elements has got to
-            walking = torch.ones(mi.numel(), dtype=torch.bool, device=dev)
-            stopped = torch.zeros(mi.numel(), dtype=torch.bool, device=dev)
-            if self.n_el:
-                # A served red: pass the light without a check, if the step gets there.
-                srv = sm < km
-                cross = srv & (self.prev_pos[km] <= target)
-                xc = torch.where(cross, self.prev_pos[km], xc)
-                walking = ~srv | cross
-            while self.n_el:
-                walking &= km < self.n_el
-                if not bool(walking.any()):
-                    break
-                e = km.clamp(max=self.n_el - 1)
-                light = self.is_light[e]
-                li = torch.nonzero(walking & light).reshape(-1)
-                si = torch.nonzero(walking & ~light).reshape(-1)
-                if li.numel():
-                    el, xl, tg = e[li], xc[li], target[li]
-                    pe = self.pos[el]
-                    u1 = torch.rand(li.numel(), dtype=f64, device=dev, generator=gen)
-                    u2 = torch.rand(li.numel(), dtype=f64, device=dev, generator=gen)
-                    stop, s_ft = self.light_stop(el, xl, xl == self.prev_pos[el], torch.minimum(tg, pe), u1, u2)
-                    sl = mi[li[stop]]
-                    mode[sl], x[sl], k[sl] = AT, s_ft[stop], el[stop] + 1
-                    kind[sl], entry[sl] = LIGHT, tl[sl]
-                    stopped[li[stop]] = True
-                    walking[li[stop]] = False
-                    passing = ~stop & (pe <= tg)
-                    km[li[passing]] = el[passing] + 1
-                    xc[li[passing]] = pe[passing]
-                    walking[li[~stop & ~passing]] = False
-                if si.numel():
-                    ec, tg = e[si], target[si]
-                    reach = self.pos[ec] <= tg
-                    walking[si[~reach]] = False
-                    ci, ec = si[reach], ec[reach]
-                    lane = mi[ci]
-                    u1 = torch.rand(ci.numel(), dtype=f64, device=dev, generator=gen)
-                    u2 = torch.rand(ci.numel(), dtype=f64, device=dev, generator=gen)
-                    dwell = u1 < self.p_stop_e[ec]
-                    hold = u2 < self.p_hold_e[ec]
-                    early = tl[lane] < sched_e[lane_b[lane], ec]
-                    wait = dwell | (hold & early)
-                    kc = torch.where(dwell, torch.where(hold, DWELL_HOLD, DWELL), HOLD)
-                    wl = lane[wait]
-                    mode[wl], x[wl], k[wl] = AT, self.pos[ec[wait]], ec[wait] + 1
-                    kind[wl], entry[wl] = kc[wait], tl[wl]
-                    stopped[ci[wait]] = True
-                    walking[ci[wait]] = False
-                    km[ci[~wait]] = ec[~wait] + 1
-                    xc[ci[~wait]] = self.pos[ec[~wait]]
-            fi = torch.nonzero(~stopped).reshape(-1)
-            lane = mi[fi]
-            tg = target[fi]
-            done = tg >= self.length
-            x[lane] = torch.where(done, torch.full_like(tg, self.length), tg)
-            k[lane] = km[fi]
-            mode[lane[done]] = DONE
-        return PState(x.reshape(b, n), k.reshape(b, n), mode.reshape(b, n), kind.reshape(b, n), entry.reshape(b, n))
+        s1, moving, target, w = lanewise(self._begin)(flat, t_l, b_l, u0=u[:, 0], u1=u[:, 1], z=z)
+        w, red = lanewise(self._cross, first=True, place=False)(w, target, t_l, b_l, u1=u[:, 2], u2=u[:, 3])
+        # Where the (few) lanes that stopped for a red in the first pass stop.
+        stopped_red = w.stopped & (w.kind_stop == LIGHT)
+        x_red = self._subset(stopped_red, self.compact_frac,
+                             lambda r: jax.vmap(self._light_point)(r.e, r.x, r.pre, r.hi, r.f_s), red, w.x_stop)
+        w = replace(w, x_stop=x_red)
+        if self.n_cross > 1:
+            # Further passes for the (few) lanes that passed an element.
+            def rest(a: tuple[Walk, Array, Array, Array]) -> Walk:
+                ww, tg, tt, bb = a
+                uu = jax.random.uniform(k_more, (tg.shape[0], 2 * (self.n_cross - 1)))
+                return lanewise(self._walk_rest)(ww, tg, tt, bb, u=uu)
 
-    def log_obs(self, s: PState, y: Tensor) -> Tensor:
+            w = self._subset(w.walking, self.compact_frac, rest, (w, target, t_l, b_l), w)
+        out, cut = jax.vmap(self._finish)(s1, moving, target, w, t_l)
+        return tree_map(lambda f: f.reshape(b_size, n), out), cut.reshape(b_size, n)
+
+    def log_obs(self, s: State, y: Array) -> Array:
         z = (y[:, None] - s.x) / self.sigma
-        normal = math.log1p(-self.eps) - 0.5 * z * z - math.log(self.sigma) - 0.5 * LOG_2PI
-        return torch.logaddexp(normal, torch.full_like(normal, math.log(max(self.eps, LOG_FLOOR)) - math.log(self.length)))
+        normal = jnp.log1p(-self.eps) - 0.5 * z * z - jnp.log(self.sigma) - 0.5 * LOG_2PI
+        return jnp.logaddexp(normal, jnp.log(jnp.maximum(self.eps, LOG_FLOOR)) - jnp.log(self.length))
 
-    def positions(self, s: PState) -> Tensor:
+    def positions(self, s: State) -> Array:
         return s.x
 
-    def reference_aux(self, path: PState, batch: TripBatch) -> RefAux:
+    def reference_aux(self, path: State, last: Array) -> RefAux:
         n_steps = path.x.shape[0] - 1
-        dep = torch.full_like(path.mode, -1)
         at = path.mode == AT
-        steps = torch.arange(n_steps + 1, device=path.x.device)
-        dep[n_steps] = torch.where(at[n_steps], n_steps, -1)
-        for t in range(n_steps - 1, -1, -1):
-            same = at[t] & at[t + 1] & (path.entry[t + 1] == path.entry[t]) & (path.k[t + 1] == path.k[t])
-            dep[t] = torch.where(same, dep[t + 1], torch.where(at[t], steps[t], -1))
-        return RefAux(dep, at & (dep >= batch.last[None]))
+        dep_last = jnp.where(at[n_steps], n_steps, -1)
 
-    def log_ancestor(self, s: PState, ref_next: PState, t: int, rows: Tensor, aux: Any, batch: TripBatch) -> Tensor:
-        assert isinstance(aux, RefAux)
+        def back(dep_next: Array, xs: tuple[Array, ...]) -> tuple[Array, Array]:
+            t, at_t, at_n, e_t, e_n, k_t, k_n = xs
+            same = at_t & at_n & (e_n == e_t) & (k_n == k_t)
+            dep = jnp.where(same, dep_next, jnp.where(at_t, t, -1))
+            return dep, dep
+
+        xs = (jnp.arange(n_steps, dtype=I32), at[:-1], at[1:], path.entry[:-1], path.entry[1:], path.k[:-1], path.k[1:])
+        _, dep = jax.lax.scan(back, dep_last, xs, reverse=True)
+        dep = jnp.concatenate([dep, dep_last[None]], 0).astype(I32)
+        return RefAux(dep, at & (dep >= last[None]))
+
+    def _log_ancestor_one(self, s: State, ref: State, t: Array, sched_e: Array, cum: Array, dep: Array,
+                          cens: Array) -> Array:
+        """One particle's ancestor weight for the reference state `ref` at `t + 1` (`cum`: the trip's
+        cumulative log-probabilities of passing the elements at `t + 1`)."""
         x, k, mode, kind, entry = s.x, s.k, s.mode, s.kind, s.entry
-        rx, rk, rmode, rentry = (f[:, None] for f in (ref_next.x, ref_next.k, ref_next.mode, ref_next.entry))
         t1 = t + 1
-        f64 = torch.float64
-        sched_e = self.sched_elements(batch.sched[rows])
-        ninf = torch.full(x.shape, -math.inf, dtype=f64, device=x.device)
-        out = torch.where((mode == DONE) & (rmode == DONE), torch.zeros_like(ninf), ninf)
+        ninf = -jnp.inf
+        out = jnp.where((mode == DONE) & (ref.mode == DONE), 0.0, ninf)
 
         # Waiting particles: still waiting with the reference (at the same point), or departing now.
-        el = (k - 1).clamp(min=0)
-        se = torch.gather(sched_e, 1, el.clamp(max=max(self.n_el - 1, 0))) if self.n_el else torch.full_like(k, -1)
-        ref_waiting = (rmode == AT) & (rentry <= t)
-        same = (mode == AT) & ref_waiting & (k == rk) & (x == rx)
-        dep = aux.departure[t1, rows][:, None]
-        cens = aux.censored[t1, rows][:, None]
-        out = torch.where(same, self.log_departure(kind, entry, el, se, t, dep, cens), out)
+        el = jnp.maximum(k - 1, 0)
+        se = sched_e[jnp.minimum(el, max(self.n_el - 1, 0))]
+        ref_waiting = (ref.mode == AT) & (ref.entry <= t)
+        same = (mode == AT) & ref_waiting & (k == ref.k) & (x == ref.x)
+        out = jnp.where(same, self._log_departure(kind, entry, el, se, t, dep, cens), out)
         departing = (mode == AT) & ~ref_waiting
-        lp_dep = self.log_departure(kind, entry, el, se, t, t, False)
+        lp_dep = self._log_departure(kind, entry, el, se, t, t, False)
 
         origin = (mode == MOVE) | (mode == QUEUE) | departing
         free = (mode == MOVE) | departing
-        seg = self.segment(x, k)
-        base = torch.where(departing, lp_dep, torch.zeros_like(lp_dep))
-        l_draw = base + torch.where(free, self.log1m_a[seg], torch.full_like(base, self.log_r))
-        l_stay = base + torch.where(free, self.log_a[seg], torch.full_like(base, self.log1m_r))
+        seg = self._segment(x, k)
+        base = jnp.where(departing, lp_dep, 0.0)
+        l_draw = base + jnp.where(free, self.log1m_a[seg], self.log_r)
+        l_stay = base + jnp.where(free, self.log_a[seg], self.log1m_r)
 
-        # Log-probability of passing each element at t + 1, cumulated (a light
-        # from the start of its approach: 1 - p_red).
-        early = t1 < sched_e
-        lpass = torch.where(self.is_light[None], self.log1m_red_e[None],
-                            self.log1m_stop_e[None] + torch.where(early, self.log1m_hold_e[None],
-                                                                   torch.zeros_like(self.log1m_hold_e[None])))
-        cum = torch.cat([torch.zeros((lpass.shape[0], 1), dtype=f64, device=x.device), torch.cumsum(lpass, 1)], 1)
+        def passes(k_from: Array, k_to: Array) -> Array:
+            return cum[jnp.clip(k_to, 0, self.n_el)] - cum[jnp.clip(k_from, 0, self.n_el)]
 
-        def passes(k_from: Tensor, k_to: Tensor) -> Tensor:
-            k_to = k_to.expand_as(k_from).clamp(0, self.n_el)
-            return torch.gather(cum, 1, k_to) - torch.gather(cum, 1, k_from.clamp(0, self.n_el))
-
-        # A particle part-way along a light's approach has survived to x: 1 / S(x).
-        first = -self.log_approach_survival(x, k)
-
+        first = -self._log_approach_survival(x, k)  # a particle part-way along a light's approach: 1 / S(x)
         mu, sig = self.mu[seg], self.sig[seg]
-        queued = origin & (rmode == QUEUE) & (x == rx) & (k == rk)
-        out = torch.where(queued, l_stay, out)
-        gap = rx - x
-        # A reference still serving a red can only come from the same served approach.
-        ref_served = self.served(rx, rk)
-        # (Surviving the reference's own approach to x', S(x'), is common to all of them.)
-        moved = origin & (rmode == MOVE) & (gap > 0) & (k <= rk) & (~ref_served | (k == rk))
-        lp_move = l_draw + lognormal_logpdf(gap.clamp(min=1e-12), mu, sig) + passes(k, rk) + first
-        out = torch.where(moved, lp_move, out)
+        queued = origin & (ref.mode == QUEUE) & (x == ref.x) & (k == ref.k)
+        out = jnp.where(queued, l_stay, out)
+        gap = ref.x - x
+        ref_served = self._served(ref.x, ref.k)
+        moved = origin & (ref.mode == MOVE) & (gap > 0) & (k <= ref.k) & (~ref_served | (k == ref.k))
+        lp_move = l_draw + lognormal_logpdf(jnp.maximum(gap, 1e-12), mu, sig) + passes(k, ref.k) + first
+        out = jnp.where(moved, lp_move, out)
         if self.n_el:
-            # Reached element f (a stop, or a red's stop point short of light f) and waits there.
-            f = (rk - 1).clamp(0, self.n_el - 1)
-            reach = rx - x
-            entered = origin & (rmode == AT) & (rentry == t1) & (k <= f) & (reach >= 0)
-            out = torch.where(entered, l_draw + lognormal_logsf(reach, mu, sig) + passes(k, f) + first, out)
-        done = origin & (rmode == DONE)
-        lp_done = l_draw + lognormal_logsf(self.length - x, mu, sig) + passes(k, torch.full_like(k, self.n_el)) + first
-        return torch.where(done, lp_done, out)
+            f = jnp.clip(ref.k - 1, 0, self.n_el - 1)
+            entered = origin & (ref.mode == AT) & (ref.entry == t1) & (k <= f) & (gap >= 0)
+            out = jnp.where(entered, l_draw + lognormal_logsf(gap, mu, sig) + passes(k, f) + first, out)
+        done = origin & (ref.mode == DONE)
+        lp_done = l_draw + lognormal_logsf(self.length - x, mu, sig) + passes(k, jnp.asarray(self.n_el)) + first
+        return jnp.where(done, lp_done, out)
 
-    def continue_reference(self, ref_t: PState, prev: PState, t: int) -> PState:
+    def log_ancestor(self, s: State, ref_next: State, t: Array, trip: Array, aux_next: Any) -> Array:
+        assert isinstance(aux_next, RefAux)
+        e = self.n_el
+        early = (t + 1) < trip[:, :e]  # [P, E]
+        lpass = jnp.where(self.is_light[None, :e], self.log1m_red_e[None, :e],
+                          self.log1m_stop_e[None, :e] + jnp.where(early, self.log1m_hold_e[None, :e], 0.0))
+        cum = jnp.concatenate([jnp.zeros((lpass.shape[0], 1)), jnp.cumsum(lpass, 1)], 1)  # [P, E + 1]
+        one = jax.vmap(self._log_ancestor_one, in_axes=(0, None, None, None, None, None, None))
+        return jax.vmap(one, in_axes=(0, 0, None, 0, 0, 0, 0))(
+            s, ref_next, t, trip, cum, aux_next.departure, aux_next.censored)
+
+    def continue_reference(self, ref_t: State, prev: State, t: Array) -> State:
         cont = (ref_t.mode == AT) & (ref_t.entry < t) & (prev.mode == AT) & (prev.k == ref_t.k) & (prev.x == ref_t.x)
-        return PState(ref_t.x, ref_t.k, ref_t.mode, torch.where(cont, prev.kind, ref_t.kind),
-                      torch.where(cont, prev.entry, ref_t.entry))
+        return State(ref_t.x, ref_t.k, ref_t.mode, jnp.where(cont, prev.kind, ref_t.kind),
+                      jnp.where(cont, prev.entry, ref_t.entry))

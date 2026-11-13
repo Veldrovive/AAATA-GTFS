@@ -120,6 +120,9 @@ every experiment.
     better-calibrated spread; it doesn't move forecasts at 5–15 min. Time of day (E020, E022)
     is the bigger lever.
 
+The particle model (plan P003) builds hypotheses 1–4 and 6 into one continuous-position
+model fitted by PGAS-SAEM; none of its runs is an experiment here yet.
+
 ## Plans
 
 Work planned but not started, usually waiting on data or a decision:
@@ -131,6 +134,10 @@ Work planned but not started, usually waiting on data or a decision:
   base for modelling every route at once.
 - [P001: Time of day in the model](plans/P001-time-of-day.md): per-segment rush-hour
   effects (E012–E013), on top of P002's network. Waits for 2–3+ weeks of data, split by day.
+- [P003: The particle model against the grid model](plans/P003-particle-model.md) (written
+  2026-11-12): a continuous-position model fitted by PGAS-SAEM (tasks/particle-model.md),
+  with a queue position per light and holds at every stop. Next: fit it to route 4's shapes
+  on E019's data and split and compare on the same test trips with E019 / E023.
 
 ## Experiments
 

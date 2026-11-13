@@ -217,13 +217,19 @@ FastAPI backend; `web/`, a TypeScript + React + Vite frontend). It does three th
 - **heatmaps:** the position density along the route on the map, and as a space-time
   diagram;
 - **trip replay with filtering:** run the bootstrap filter over a simulated or real
-  trip, then step through the pings (prior against posterior, ESS, log-likelihood
-  increments). You can also show forecast fans from a ping and smoothed paths.
+  trip (real trips are trimmed of terminal layovers, as the fits are), then step through
+  the pings (prior against posterior, ESS, log-likelihood increments). You can also show
+  forecast fans from a ping and smoothed paths (sweeps of the conditional filter).
 
-Install the extras and build the frontend once (Node ≥ 18.19):
+The computations are the particle model's own JAX code (`vizapp/adapter.py`), on the CPU.
+Each new particle count or trip length (in steps of 5 minutes) compiles once, which takes
+a few seconds; requests of the same size reuse it.
+
+Install the extra (fastapi, uvicorn and jax; not torch) and build the frontend once
+(Node ≥ 18.19):
 
 ```bash
-uv sync --extra model --extra viz
+uv sync --extra viz          # or with --extra model as well, to fit too
 cd web && npm ci && npm run build && cd ..
 ```
 
@@ -233,8 +239,8 @@ adds one run directory or `params.npz`; the keys are `shape=` (a real shape id),
 `seed=`, `length_mi=` and `sigma_ft=`.
 
 ```bash
-uv run scripts/viz_app.py --data-path data --models-dir path/to/particle_study \
-    --model shp-4-55=path/to/runs/e5_real
+JAX_PLATFORMS=cpu uv run scripts/viz_app.py --data-path data --models-dir path/to/particle_study \
+    --model shp-4-55=path/to/runs/real_shp-4-55
 ```
 
 It serves on `http://127.0.0.1:8050` (`--host` / `--port` to change that). The database is
@@ -264,8 +270,8 @@ serves on port 5173 and proxies `/api` to port 8050 (`VIZ_BACKEND` overrides tha
 ## Development
 
 ```bash
-uv sync --extra model      # torch, for the model and its tests (skipped without it)
+uv sync --extra model      # torch (grid model) and jax (particle model), for the models and their tests
 uv run pyrefly check
-uv run pytest              # offline, against real captures in tests/fixtures/
+JAX_PLATFORMS=cpu uv run pytest   # offline, against real captures in tests/fixtures/
 uv run pytest -m live      # also hits the real feeds
 ```

@@ -44,9 +44,9 @@ Episode kinds: `LIGHT`, `DWELL` (dwell, no hold), `DWELL_HOLD`, `HOLD` (hold
 only, early), `START` (held at an early stop at the first observation; not a
 model choice, so it's left out of the statistics).
 
-The particle filter (`model.py`) propagates the same chain with the waits
-integrated out (per-step departure hazards); `test_particle.py` checks that
-the two agree.
+The filters' model (`model.py`, JAX) propagates the same chain with the
+waits integrated out (per-step departure hazards); `test_particle.py`
+checks that the two agree in distribution.
 """
 
 import math
@@ -56,7 +56,7 @@ from statistics import NormalDist
 
 import numpy as np
 
-from aaata_gtfs.model.chain import NO_HOLD, ping_steps
+from aaata_gtfs.model.chain import NO_HOLD
 from aaata_gtfs.model.particle.layout import ParticleLayout
 from aaata_gtfs.model.particle.params import ParticleParams
 

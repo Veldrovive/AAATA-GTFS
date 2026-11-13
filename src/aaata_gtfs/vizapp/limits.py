@@ -21,9 +21,8 @@ class Limits:
     n_bins: int = 200
     #: Filter runs kept for forecasts.
     max_runs: int = 8
-    #: Computations at once (each uses `threads` torch threads).
+    #: Computations at once.
     max_concurrent: int = 2
-    threads: int = 2
 
 
 LIMITS = Limits()
