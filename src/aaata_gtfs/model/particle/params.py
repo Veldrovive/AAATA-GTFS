@@ -1,0 +1,177 @@
+"""The particle model's parameters (numpy), with physical-unit summaries.
+
+See `tasks/particle-model.md` for the model. Per segment `s`: moving steps are
+`log D ~ Normal(seg_mu[s], seg_sigma[s])` ft, and a moving bus enters the
+queue with probability `seg_queue[s]` per step; a queued bus resumes with
+probability `queue_exit` per step. Per light: red with `p_red`, the cycle's
+red time `log R ~ Normal(red_log_mean, red_tau)` and the wait `Uniform(0, R)`.
+On red, the bus waits at `x_i - Q` short of the light, `log Q ~
+Normal(red_q_log_mean, red_q_sigma)` (clipped at the previous element).
+Per stop: dwell with `p_stop`, `log dwell ~ Normal(dwell_mu, dwell_sigma)`,
+hold for the schedule with `p_hold`. Observations: `(1 - outlier)
+Normal(x, sigma_ft) + outlier Uniform(0, L)`.
+"""
+
+import math
+from dataclasses import dataclass, fields
+
+import numpy as np
+
+from aaata_gtfs.model.particle.layout import ParticleLayout
+
+FTPS_PER_MPH = 5280 / 3600
+
+
+@dataclass(frozen=True)
+class ParticleParams:
+    seg_mu: np.ndarray  # [n_segments] mean log step (ft) while moving
+    seg_sigma: np.ndarray  # [n_segments]
+    seg_queue: np.ndarray  # [n_segments] a_s: P(enter the queue) per moving step
+    queue_exit: float  # r: P(resume) per queued step
+    p_red: np.ndarray  # [n_lights]
+    red_log_mean: np.ndarray  # [n_lights] log of the median red time R (s)
+    red_tau: float  # sd of log R, shared
+    red_q_log_mean: np.ndarray  # [n_lights] log of the median queue position Q (ft short of the light)
+    red_q_sigma: float  # sd of log Q, shared
+    p_stop: np.ndarray  # [n_stops]
+    dwell_mu: np.ndarray  # [n_stops] mean log dwell (s)
+    dwell_sigma: np.ndarray  # [n_stops]
+    p_hold: np.ndarray  # [n_stops]
+    sigma_ft: float
+    outlier: float
+
+    def as_dict(self) -> dict[str, np.ndarray]:
+        return {f.name: np.asarray(getattr(self, f.name), dtype=float) for f in fields(self)}
+
+    @staticmethod
+    def from_dict(d: dict[str, np.ndarray], prefix: str = "") -> "ParticleParams":
+        """From `as_dict`'s arrays (e.g. an .npz), keys optionally prefixed."""
+        def a(name: str) -> np.ndarray:
+            return np.asarray(d[prefix + name], dtype=float)
+
+        p_red = a("p_red")
+        if prefix + "red_q_log_mean" in d:
+            q_mean, q_sigma = a("red_q_log_mean"), float(a("red_q_sigma"))
+        else:  # saved before the queue position existed: buses waited at the light
+            q_mean, q_sigma = np.full(len(p_red), math.log(0.01)), 0.01
+        return ParticleParams(
+            a("seg_mu"), a("seg_sigma"), a("seg_queue"), float(a("queue_exit")), p_red, a("red_log_mean"),
+            float(a("red_tau")), q_mean, q_sigma, a("p_stop"), a("dwell_mu"), a("dwell_sigma"), a("p_hold"),
+            float(a("sigma_ft")), float(a("outlier")),
+        )
+
+    # ------------------------------------------------------------ physical units
+
+    def moving_speed_mph(self) -> np.ndarray:
+        """Mean speed while moving: E[D] per 1 s step."""
+        return np.exp(self.seg_mu + self.seg_sigma**2 / 2) / FTPS_PER_MPH
+
+    def effective_speed_mph(self) -> np.ndarray:
+        """Mean speed with queueing: a step moves with long-run probability r / (a + r)."""
+        r = self.queue_exit
+        return self.moving_speed_mph() * r / (self.seg_queue + r)
+
+    def mean_red_s(self) -> np.ndarray:
+        """Mean red time E[R] (s)."""
+        return np.exp(self.red_log_mean + self.red_tau**2 / 2)
+
+    def mean_red_wait_s(self) -> np.ndarray:
+        """Mean wait given red: E[R] / 2."""
+        return self.mean_red_s() / 2
+
+    def median_red_q_ft(self) -> np.ndarray:
+        """Median distance short of the light where a bus waits for a red (ft)."""
+        return np.exp(self.red_q_log_mean)
+
+    def mean_dwell_s(self) -> np.ndarray:
+        return np.exp(self.dwell_mu + self.dwell_sigma**2 / 2)
+
+    def light_delay_s(self) -> np.ndarray:
+        return self.p_red * self.mean_red_wait_s()
+
+    def stop_delay_s(self) -> np.ndarray:
+        return self.p_stop * self.mean_dwell_s()
+
+
+def uninformed_params(layout: ParticleLayout) -> ParticleParams:
+    """Starting values that know nothing about the route, as the discrete
+    study's: every probability 1/2 (queueing 0.1 / 0.5), 25 mph moving with a
+    50% spread, 60 s median red times, waits for a red a median 100 ft short
+    of the light (log sd 0.7), 20 s median dwells, 50 ft noise."""
+    s, n_lights, n_stops = layout.n_segments, len(layout.lights), len(layout.stops)
+    sig = 0.5
+    return ParticleParams(
+        seg_mu=np.full(s, np.log(25 * FTPS_PER_MPH) - sig**2 / 2),
+        seg_sigma=np.full(s, sig),
+        seg_queue=np.full(s, 0.1),
+        queue_exit=0.5,
+        p_red=np.full(n_lights, 0.5),
+        red_log_mean=np.full(n_lights, np.log(60.0)),
+        red_tau=0.5,
+        red_q_log_mean=np.full(n_lights, np.log(100.0)),
+        red_q_sigma=0.7,
+        p_stop=np.full(n_stops, 0.5),
+        dwell_mu=np.full(n_stops, np.log(20.0)),
+        dwell_sigma=np.full(n_stops, 0.7),
+        p_hold=np.full(n_stops, 0.5),
+        sigma_ft=50.0,
+        outlier=0.01,
+    )
+
+
+def p_hold_truths(rng: np.random.Generator, n: int) -> np.ndarray:
+    """`n` hold probabilities, cycling through near 0, near 1 and in between
+    (in a random order), so every kind appears once n >= 3."""
+    kinds = rng.permutation(np.arange(n) % 3)
+    near0, near1, mid = rng.uniform(0.0, 0.05, n), rng.uniform(0.95, 1.0, n), rng.uniform(0.2, 0.8, n)
+    return np.where(kinds == 0, near0, np.where(kinds == 1, near1, mid))
+
+
+def random_params(
+    layout: ParticleLayout,
+    rng: np.random.Generator,
+    speed_mph: tuple[float, float] = (5.0, 40.0),
+    step_sigma: tuple[float, float] = (0.15, 0.5),
+    queue_entry: tuple[float, float] = (0.005, 0.06),
+    queue_exit: tuple[float, float] = (0.1, 0.3),
+    p_red: tuple[float, float] = (0.2, 0.7),
+    red_wait_s: tuple[float, float] = (15.0, 60.0),
+    red_tau: float = 0.3,
+    p_stop: tuple[float, float] = (0.2, 0.9),
+    dwell_s: tuple[float, float] = (8.0, 40.0),
+    dwell_sigma: tuple[float, float] = (0.3, 0.8),
+    sigma_ft: float = 20.0,
+    outlier: float = 0.01,
+    red_q_ft: tuple[float, float] = (30.0, 300.0),
+    red_q_sigma: float = 0.5,
+    q_rng: np.random.Generator | None = None,
+) -> ParticleParams:
+    """Physically varied true parameters for a recovery study (each element's
+    value uniform on its range; mean waits and dwells as in the discrete study,
+    speeds are while moving, so slow traffic comes from queueing). The median
+    queue position of each light is log-uniform on `red_q_ft`, drawn last (from
+    `q_rng` if given, so the other truths don't depend on it)."""
+    s, n_lights, n_stops = layout.n_segments, len(layout.lights), len(layout.stops)
+    sig = rng.uniform(*step_sigma, s)
+    mean_ftps = rng.uniform(*speed_mph, s) * FTPS_PER_MPH
+    mean_red = 2 * rng.uniform(*red_wait_s, n_lights)
+    d_sig = rng.uniform(*dwell_sigma, n_stops)
+    mean_dwell = rng.uniform(*dwell_s, n_stops)
+    qr = rng if q_rng is None else q_rng
+    return ParticleParams(
+        seg_mu=np.log(mean_ftps) - sig**2 / 2,
+        seg_sigma=sig,
+        seg_queue=rng.uniform(*queue_entry, s),
+        queue_exit=float(rng.uniform(*queue_exit)),
+        p_red=rng.uniform(*p_red, n_lights),
+        red_log_mean=np.log(mean_red) - red_tau**2 / 2,
+        red_tau=red_tau,
+        p_stop=rng.uniform(*p_stop, n_stops),
+        dwell_mu=np.log(mean_dwell) - d_sig**2 / 2,
+        dwell_sigma=d_sig,
+        p_hold=p_hold_truths(rng, n_stops),
+        sigma_ft=sigma_ft,
+        outlier=outlier,
+        red_q_log_mean=np.log(red_q_ft[0]) + (np.log(red_q_ft[1]) - np.log(red_q_ft[0])) * qr.random(n_lights),
+        red_q_sigma=red_q_sigma,
+    )

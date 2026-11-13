@@ -1,5 +1,12 @@
 """Shared fixtures: real feed captures from 2026-10-25 ~22:12 UTC (see SPEC.md §10)."""
 
+import os
+
+# JAX with the `gpu` extra installed grabs 75% of the memory of every visible GPU on
+# import. The tests run on the CPU unless a run sets JAX_PLATFORMS itself (e.g. cuda).
+os.environ.setdefault("JAX_PLATFORMS", "cpu")
+os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
+
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, Unpack

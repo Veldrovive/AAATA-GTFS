@@ -128,6 +128,10 @@ Choices made while implementing (open to change):
 - **Holds:** every non-final stop can hold; it does if `stop_times.timepoint = 1` and the
   bus is ready before the scheduled departure (`sched_steps`, per trip). A hold state per
   stop releases deterministically at the scheduled step.
+  **To change (user, 2026-11-12):** drivers hold at only some stops, so holding should be a
+  per-stop probability `p_hold_j` (at every stop with a scheduled departure, not only
+  timepoints). If drivers use the same stops consistently, most fitted values should be
+  near 0 or 1. Being prototyped in the particle model ([particle-model.md](particle-model.md)).
 - **Elements:** the last stop isn't an element (reaching the end cell ends the trip;
   the end cell is absorbing, so layover pings there are explained). At most one element
   per cell: a collision moves the later one to the next cell, else drops it.

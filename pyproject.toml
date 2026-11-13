@@ -20,9 +20,19 @@ dependencies = [
 [project.optional-dependencies]
 # The bus position model (`aaata_gtfs.model`); not needed by the collector.
 model = [
+    "jax>=0.12.0.1",
     "matplotlib>=3.11.2",
     "torch>=2.9",
     "wandb>=0.31.0",
+]
+# The model visualiser (`aaata_gtfs.vizapp`, scripts/viz_app.py).
+viz = [
+    "fastapi>=0.162.5",
+    "uvicorn>=0.54.0",
+]
+# JAX on NVIDIA GPUs (x86-64 Linux only; reuses torch's CUDA 13 wheels): `uv sync --extra model --extra gpu`.
+gpu = [
+    "jax[cuda13]>=0.12.0.1 ; platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
 
 [build-system]

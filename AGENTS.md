@@ -17,7 +17,8 @@ website proxy; the two run in parallel for a while (`scripts/compare_with_old.py
 map. Phase 2 (trip reconstruction, observed arrivals, prediction accuracy, models) is
 outlined at the end of SPEC.md; trip reconstruction, observed stop crossings and the first
 version of the bus position model
-([tasks/bus-position-model.md](tasks/bus-position-model.md)) exist. **Discuss modelling
+([tasks/bus-position-model.md](tasks/bus-position-model.md)) exist, and a particle
+(PGAS-SAEM) version is being prototyped ([tasks/particle-model.md](tasks/particle-model.md)). **Discuss modelling
 decisions with the user before implementing them**, and clean data in explicit filtering
 stages rather than flags every consumer must check.
 
@@ -204,6 +205,47 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     `<data>/cache/trips/`, keyed by the database file's hash, the settings that decide them and
     the source of the modules in `SOURCES` (add a module there if prepared trips start to
     depend on it). `--no-trip-cache` rebuilds. Deleting the folder is always safe.
+  - `model/particle/` — the particle model, a prototype (tasks/particle-model.md;
+    `__init__` docstring): continuous positions, log-normal steps, a queued mode,
+    per-cycle red times, a red waited for `Q` ft short of the light (log-normal per
+    light, clipped at the previous element), log-normal dwells and a hold probability
+    `p_hold_j` at every stop, fitted by PGAS-SAEM. `layout.py` (`ParticleLayout`: elements at exact
+    distances, none dropped), `params.py` (`ParticleParams` + physical units,
+    `uninformed_params`, `random_params`), `simulate.py` (the exact numpy simulator, the
+    reference: `simulate_path` → `SimPath` with every latent choice; state codes
+    `MOVE/QUEUE/AT/DONE` and episode kinds), `data.py` (`ParticleTrip`: a scheduled
+    departure at **every** stop plus timepoint flags, `to_discrete` for the discrete
+    model; `particle_by_layout` from trajectories; `TripBatch`), `smc.py` (generic
+    `run_filter`: bootstrap filter, or conditional filter with ancestor sampling and
+    path traceback, over the `SmcModel` protocol, trips × particles, padded, explicit
+    `torch.Generator`), `model.py` (`ParticleSmc`: the protocol for this model, waits
+    integrated out as departure hazards, where a bus stops for a red as a lazy
+    stopping hazard over the light's approach (`light_stop`; "red served" is implied by
+    `x < x_{k-1}` with `k - 1` a light); semi-Markov ancestor weights), `stats.py`
+    (`path_statistics` with Gibbs draws of what a path leaves open, `m_step`,
+    `Prior` pseudo-counts, `queue_wait_correlation`), `saem.py` (`saem` over a `Family`), `discrete.py` (the
+    discrete chain under the protocol, dense: for exact checks), `forecast.py`
+    (forecasts by simulating forward from the filter; `score_samples`;
+    `forecast_pings` / `score_ping_forecasts` for real trips, against later pings),
+    `study.py`
+    (the discrete study's route for a seed, particle truths, `recovery_errors`).
+    **`ParticleSmc` (hazards, ancestor weights) must agree with `simulate.py`**:
+    `test_particle.py` checks the simulator against the spec, the filter's propagation
+    against the simulator, the departure probabilities and the red stopping hazard
+    against Monte Carlo, `log_ancestor`'s ratios against Monte Carlo one-step
+    transitions of `step`, the machinery against exact answers on the discrete chain,
+    and PGAS by calibration and Geweke's joint test.
+    - `jx/` — the JAX backend of the filtering hot path (tasks/particle-jax.md): `smc.py`
+      (`run_filter`: bootstrap / conditional filter with ancestor sampling over the
+      `JaxSmcModel` protocol, as one `lax.scan`; `JaxBatch` with each step's pinging trips;
+      `ShardedBatch` to split trips over devices; `CrossingCapExceeded`), `particle.py`
+      (`JaxParticleModel.from_torch(ParticleSmc)`: per-particle step stages under `vmap`,
+      element crossings as `crossing_cap` masked passes, the rare stages compacted),
+      `discrete.py` (the discrete chain, for exact checks), `forecast.py`, `saem.py`
+      (`saem(..., backend="jax" | "torch")`, `JaxOptions`), `convert.py` (states ↔ torch).
+      **`jx/particle.py` must agree with `particle/model.py`**: change both together;
+      `test_particle_jax.py` checks hazards and ancestor weights numerically and the step in
+      distribution. Importing `jx` turns on `jax_enable_x64`.
   - `datasync.py` — copying the data between machines through an rclone remote (cloud
     drive folder): `push` (consistent snapshot via SQLite's backup API, gzipped, plus a
     `Manifest` and the blobs) and `pull` (replaces the local DB, deleting its stale
@@ -227,6 +269,13 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     nodes, a problems layer, each route's GTFS shapes, OSM streets under it all; a stats
     panel; zooms to 22).
     `serve.py`: localhost server for `--serve`.
+  - `vizapp/` — the particle model visualiser (FastAPI; needs the `model` and `viz` extras):
+    `app.create_app`, one router per feature in `routers/` (listed in `ROUTERS`),
+    `schemas` (pydantic), `limits` (every cap), `state` (caches, ≤ 2 computations at once),
+    `registry` (models from `--models-dir` / `--model`), `binpack` (JSON header + raw arrays
+    for bulky responses). **`adapter.py` is the only module that imports the particle model**;
+    when the model changes, change it there (display modes, start states, the filter loop
+    over the `SmcModel` protocol).
   - `__init__.py` — re-exports the public API; **keep `__all__` current**.
 - `scripts/` — `collect.py`, `plot_route_paths.py`, `collector_status.py`,
   `compare_with_old.py`, `check_geometry.py`, `check_trips.py` (reconstruction summary and
@@ -253,7 +302,13 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   and `prediction_study.py` (forecast error against horizon; `--score-arrived` to
   compare with the baseline fairly), all needing the `model`
   extra, and `run_simulation_study.sh` (the whole study, in parallel;
-  tasks/simulation-study.md); run with
+  tasks/simulation-study.md); `particle_study.py recovery|real` (the particle model's
+  experiments: recovery, mixing, held-out likelihood, forecasts, `--discrete`
+  comparison; `real` fits one real shape, with held-out likelihood and forecasts of
+  held-out pings) and `run_particle_study.sh` (its scaled-up
+  runs; tasks/particle-model.md), `particle_jax_bench.py` (`iteration` / `table` / `fit`:
+  torch against JAX per SAEM iteration; `--shards D` uses D host CPU devices; `--device gpu`),
+  `viz_app.py` (the visualiser; README "Visualiser"; binds 127.0.0.1); run with
   `uv run scripts/<name>.py`, and `sync_data.py push|pull` (datasync; README "Moving
   data between machines"). All take `--data-path`. Everything except `collect.py`,
   `fetch_osm_signals.py` (which only writes the blob) and `sync_data.py pull` (which
@@ -272,9 +327,15 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   `continuous-position-model.md` is the planned V1 of a continuous-position version of
   the model (log-normal speeds, a queued mode, computed on a fine numerical grid), with
   its open questions; settle those with the user before implementing it.
+  `particle-model.md` is the particle (PGAS-SAEM) alternative being prototyped, with
+  its results so far; `particle-jax.md` is its JAX backend, benchmarks and GPU results.
 - `notebook/` — the lab notebook: `README.md` (current hypotheses, plans, and one row per
   experiment), `plans/P<NNN>-<name>.md` (planned work waiting on data or a decision) and `experiments/E<NNN>-<name>/` (`README.md` with question, hypothesis,
   commit, data, commands, results, conclusions; `runs/` with the logs and `--out` fits).
+- `web/` — the visualiser's frontend (TypeScript, React 18, Vite 5, MapLibre, zustand; Node ≥ 18.19).
+  Views register in `src/views/index.ts` (`ViewDef`), layers in each view's `layers.ts`; one
+  shared store (`src/store/store.ts`) holds the time cursor. `npm run build` → `web/dist`
+  (gitignored, served by `scripts/viz_app.py`); commit `package-lock.json`.
 - `data/` — collected data (gitignored).
 - `Dockerfile`, `docker-compose.yml`, `docker-entrypoint.sh`, `.dockerignore` — the
   containerized collector, running as the host user.
@@ -301,6 +362,20 @@ everything: the dev group (pytest, pyrefly) and torch and matplotlib for the mod
 (without torch, its tests are skipped). The model is an optional extra so the collector's Docker image
 (`uv sync --frozen`, no extras) stays small; on Linux aarch64 (the Pi) torch comes from
 PyTorch's CPU-only index, because PyPI's aarch64 wheels pull in CUDA.
+
+`jax` (CPU) is in the `model` extra; the `viz` extra (fastapi, uvicorn) serves the
+visualiser. After frontend changes, run `cd web && npx tsc --noEmit && npm run build`.
+
+**GPUs (shared machine):** the `gpu` extra (`jax[cuda13]`, x86-64 Linux only; reuses
+torch's CUDA 13 wheels) is **not** installed by default. With it installed, importing jax
+preallocates memory on **every visible GPU**, other users' included. Only install it for
+a GPU run (`uv sync --extra model --extra gpu --inexact`), check the GPU is free first,
+set `CUDA_VISIBLE_DEVICES=<one gpu>`, `XLA_PYTHON_CLIENT_PREALLOCATE=false` and
+`JaxOptions(compact=False, skip_idle=False)`, and remove it again afterwards
+(`uv sync --extra model --extra viz`). `tests/conftest.py` defaults `JAX_PLATFORMS=cpu`.
+The GPU pays off from ~1.5 × 10⁴ lanes (trips × particles); below that use CPU host
+devices (tasks/particle-jax.md). Never run torch's particle filter on a GPU (slower than
+one CPU core).
 
 After making changes, always run both and fix anything you introduced:
 
@@ -360,6 +435,16 @@ restarted (E019).
   (a `Session`).
 
 ## Gotchas
+
+- **JAX on CPU:** XLA doesn't spread the filter's step over threads; use host devices
+  (`XLA_FLAGS=--xla_force_host_platform_device_count=D`, set before importing jax) and a
+  `ShardedBatch`. Use `rbg` keys (threefry costs ~2× as much). Each filter program
+  compiles in ~3–5 s per batch shape; θ is a leaf, so SAEM iterations don't recompile.
+- In the JAX filter, a lane whose step needs more crossing passes than `n_cross` raises
+  `CrossingCapExceeded`; raise `max_step_ft` / `n_cross` for layouts with tightly packed
+  elements, never ignore it.
+- CARTO basemap tiles watermark without a key; the visualiser uses Esri World Gray Canvas
+  (credit shown).
 
 - **Be polite:** identify with the User-Agent on every request, no tight loops; keep the
   2–5 s courtesy wait between per-route `getroutebyid` calls.
@@ -484,3 +569,26 @@ restarted (E019).
   threads at 80 trips (8.7 vs 39 s per evaluation of route 4), with a ~4.5 s floor from
   the per-second time loop; autograd memory is ~0.6 GB per trip, so ~100 trips fit on
   80 GB. Check `nvidia-smi` first: the GPUs are shared.
+- **Particle model (PGAS-SAEM):** on the CPU a filter step is ~100 small torch ops, so
+  cost is per-step overhead: 40 trips × 100 particles × ~900 s is ~1.5 s per SAEM
+  iteration and threads don't help; run many single-thread jobs. A probability that
+  reaches 0 or 1 is absorbing for EM (no sampled path has the other outcome), so keep
+  the pseudo-counts (`stats.Prior`, weight 1). Tests of ancestor sampling must look at
+  path *dynamics* (largest one-second advance, wait lengths): per-second marginals
+  barely notice a wrong ancestor weight. Even Geweke's test can't see a wrong factor
+  that only matters when several particles are within one step of the reference
+  (dropping `1 / S(x)` of the red stopping hazard): test `log_ancestor` directly against
+  Monte Carlo transitions of `step` (`test_ancestor_weights_match_step`). Store forecast samples in float64: a bus
+  waiting at an element sits exactly on it, and so do many particles.
+- **Real buses wait for a red light short of it:** stationary pings whose next element is
+  a light sit a median ~220–270 ft before the OSM signal node (3–11% within 30 ft); at
+  stops about half are within 30 ft. The discrete model waits at the light itself; the
+  particle model now has a log-normal queue position `Q` per light (fitted medians
+  ~110 ft, tracking where stationary pings sit), which with the rest took σ on route 4
+  from ~150 ft to ~30–70 ft (tasks/particle-model.md).
+- **SAEM on real data depends on its start:** from uninformed values (σ 50 ft) it settles
+  in a high-σ fixed point (σ ≈ 70–100 ft, short queue stops); started from a fit with σ
+  reset to 25 ft it finds σ ≈ 32 ft with long queue stops and a better held-out
+  likelihood (+0.10 per observation on route 4). Compare fits by held-out likelihood. Real trajectories also start with the bus parked at the first
+  stop (sometimes past its scheduled departure) and end with a layover short of the
+  shape's end: `particle.data.trim_terminals` drops both.

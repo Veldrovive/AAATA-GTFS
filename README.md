@@ -207,6 +207,60 @@ To push from the Pi every six hours (cron; `crontab -e`):
 0 */6 * * * cd $HOME/projects/AAATA-GTFS && $HOME/.local/bin/uv run scripts/sync_data.py push >> data/sync.log 2>&1
 ```
 
+## Visualiser
+
+An interactive web app for the particle bus position model (`src/aaata_gtfs/vizapp/`, a
+FastAPI backend; `web/`, a TypeScript + React + Vite frontend). It does three things:
+
+- **simulate from anywhere:** pick a start on the route, a starting mode, a schedule, N
+  and a horizon, then play back the buses as particles, a heatmap or both;
+- **heatmaps:** the position density along the route on the map, and as a space-time
+  diagram;
+- **trip replay with filtering:** run the bootstrap filter over a simulated or real
+  trip, then step through the pings (prior against posterior, ESS, log-likelihood
+  increments). You can also show forecast fans from a ping and smoothed paths.
+
+Install the extras and build the frontend once (Node ≥ 18.19):
+
+```bash
+uv sync --extra model --extra viz
+cd web && npm ci && npm run build && cd ..
+```
+
+Run it with the models to offer. `--models-dir` scans run directories written by
+`scripts/particle_study.py` (a `params.npz` and a `summary.json`). `--model NAME=PATH[,KEY=VALUE...]`
+adds one run directory or `params.npz`; the keys are `shape=` (a real shape id),
+`seed=`, `length_mi=` and `sigma_ft=`.
+
+```bash
+uv run scripts/viz_app.py --data-path data --models-dir path/to/particle_study \
+    --model shp-4-55=path/to/runs/e5_real
+```
+
+It serves on `http://127.0.0.1:8050` (`--host` / `--port` to change that). The database is
+opened read-only. From another machine, forward the port over SSH and open
+`http://localhost:8050`:
+
+```bash
+ssh -N -L 8050:localhost:8050 user@server
+```
+
+For frontend development, run the backend as above and `cd web && npm run dev`. Vite
+serves on port 5173 and proxies `/api` to port 8050 (`VIZ_BACKEND` overrides that).
+
+**Adding a view or layer:**
+
+- **A panel:** write a module that exports a `ViewDef` (`web/src/views/registry.ts`: id,
+  title, size, `applies(model, feature)`, a React component), and add it to `VIEWS` in
+  `web/src/views/index.ts`.
+- **Something drawn inside the space-time diagram, the strip or the map:** add a layer
+  object to that view's `layers.ts`.
+- **Data you need everywhere:** the shared store (`web/src/store/store.ts`) holds the
+  selected model, trip, results, the time cursor `t` and display toggles.
+- **A new backend computation:** add a router in `src/aaata_gtfs/vizapp/routers/` (listed
+  in `ROUTERS`). Only `vizapp/adapter.py` may import the particle model. Bulky arrays go
+  out in the `binpack` format.
+
 ## Development
 
 ```bash
