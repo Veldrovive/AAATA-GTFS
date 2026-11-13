@@ -37,22 +37,25 @@ are per (stop node, route) here as there (P002's soft holds), and a hold's
 scheduled time is each trip's.
 """
 
+import logging
 import time
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 
 import jax
 import numpy as np
 
 from aaata_gtfs.model.network import Network, NetworkRows, parameter_groups
-from aaata_gtfs.model.particle.data import TripBatch
+from aaata_gtfs.model.particle.data import ParticleTrip, TripBatch
 from aaata_gtfs.model.particle.layout import ParticleElement, ParticleLayout
 from aaata_gtfs.model.particle.model import ParticleModel, State
-from aaata_gtfs.model.particle.params import ParticleParams, uninformed_sized
+from aaata_gtfs.model.particle.params import FTPS_PER_MPH, ParticleParams, uninformed_sized
 from aaata_gtfs.model.particle.saem import FitOptions, IterationInfo, ParticleFamily, SaemConfig, gamma
-from aaata_gtfs.model.particle.smc import filter_batch, run_filter, to_host
+from aaata_gtfs.model.particle.smc import CrossingCapExceeded, FilterResult, filter_batch, run_filter, to_host
 from aaata_gtfs.model.particle.stats import Prior, SuffStats, m_step
 from aaata_gtfs.model.particle.tables import NMAX
+
+log = logging.getLogger(__name__)
 
 #: Boundaries closer than this to an element, an end of the shape or the previous boundary are dropped (ft).
 MIN_BOUNDARY_GAP_FT = 25.0
@@ -233,6 +236,44 @@ def shared_from_shapes(per_shape: Sequence[ParticleParams], layouts: Sequence[Sh
     return ParticleParams.from_dict(d)
 
 
+def observed_group_speeds(shapes: Sequence[tuple[SharedLayout, Sequence[ParticleTrip]]], n_groups: int,
+                          min_speed_ftps: float = 0.0, min_moved_ft: float = 25.0, prior_s: float = 30.0
+                          ) -> np.ndarray:
+    """Each group's mean moving speed (ft/s) from the pings of every shape that
+    drives it, as `model.data.observed_segment_speeds` (the grid fits'
+    starting speeds, pooled per group by `fit_network.py`): between consecutive
+    pings the bus moves at a constant speed (distances made non-decreasing),
+    intervals moving less than `min_moved_ft` or slower than `min_speed_ftps`
+    are left out, and each speed segment gets the distance and time spent on
+    it, added into its group; each group is shrunk towards the overall speed
+    by `prior_s` seconds' worth of it."""
+    dist, time_s = np.zeros(n_groups), np.zeros(n_groups)
+    for sl, trips in shapes:
+        lay = sl.layout
+        starts = lay.segment_starts_ft()
+        ends = np.concatenate([starts[1:], [lay.length_ft]])
+        for trip in trips:
+            y = np.maximum.accumulate(np.clip(np.asarray(trip.dist_ft, dtype=float), 0.0, lay.length_ft))
+            for t0, t1, y0, y1 in zip(trip.steps[:-1], trip.steps[1:], y[:-1], y[1:]):
+                moved = y1 - y0
+                if moved < min_moved_ft or moved < min_speed_ftps * (t1 - t0):
+                    continue
+                overlap = np.maximum(np.minimum(ends, y1) - np.maximum(starts, y0), 0.0)
+                np.add.at(dist, sl.segment_row, overlap)
+                np.add.at(time_s, sl.segment_row, overlap * (t1 - t0) / moved)
+    overall = dist.sum() / time_s.sum() if time_s.sum() > 0 else 15 * FTPS_PER_MPH
+    return (dist + prior_s * overall) / (time_s + prior_s)
+
+
+def observed_start(base: ParticleParams, speeds_ftps: np.ndarray) -> ParticleParams:
+    """`base` with each group's mean moving step set to its observed speed
+    (`observed_group_speeds`, at least 1 mph; the log-normal's mean, at
+    `base`'s step spread)."""
+    v = np.maximum(np.asarray(speeds_ftps, dtype=float), FTPS_PER_MPH)
+    sig = np.asarray(base.seg_sigma, dtype=float)
+    return replace(base, seg_mu=np.log(v) - sig**2 / 2)
+
+
 # ------------------------------------------------------------------ SAEM over several shapes
 
 
@@ -276,6 +317,7 @@ class NetworkSaemResult:
     paths: list[State]  # each shape's last paths ([T + 1, B], numpy)
     stats: SuffStats  # the last averaged statistics (shared rows)
     shape_stats: list[SuffStats]  # each shape's last statistics, in its own indexing (diagnostics)
+    step_caps: list[float]  # each shape's step cap at the end (`FitOptions.max_step_ft`, raised as needed)
 
 
 def _shape_key(key: jax.Array, i: int) -> jax.Array:
@@ -303,8 +345,25 @@ def network_saem(
     fbs = [filter_batch(b, options.shards) for b in batches]
     theta = init
     k0 = jax.random.fold_in(key, 0)
-    paths = [run_filter(family.model(theta, i, options), fbs[i], config.n_particles, _shape_key(k0, i),
-                        keep_path=True, skip_idle=options.skip_idle).path for i in range(n_shapes)]
+    caps = [options.max_step_ft] * n_shapes  # each shape's step cap, doubled when a step needs more passes
+
+    def filtered(i: int, theta: ParticleParams, key: jax.Array, reference: State | None
+                 ) -> tuple[ParticleModel, FilterResult]:
+        """Shape `i`'s filter; on `CrossingCapExceeded`, again with twice the step cap (the cap only bounds
+        the passes a step may take, so the result is the same draw of the same model)."""
+        while True:
+            opts = replace(options, max_step_ft=caps[i])
+            model = family.model(theta, i, opts)
+            try:
+                return model, run_filter(model, fbs[i], config.n_particles, key, reference=reference,
+                                         keep_path=True, skip_idle=options.skip_idle)
+            except CrossingCapExceeded:
+                caps[i] *= 2
+                log.warning("%s: a step crossed more elements than the cap allows; step cap now %.0f ft",
+                            family.shapes[i].key, caps[i])
+                print(f"  {family.shapes[i].key}: step cap raised to {caps[i]:.0f} ft", flush=True)
+
+    paths = [filtered(i, theta, _shape_key(k0, i), None)[1].path for i in range(n_shapes)]
     valid = [np.arange(b.n_steps + 1)[:, None] <= b.last[None] for b in batches]
     averaged: SuffStats | None = None
     shape_stats: list[SuffStats] = []
@@ -321,9 +380,7 @@ def network_saem(
         shape_stats = []
         for i in range(n_shapes):
             tf = time.perf_counter()
-            model = family.model(theta, i, options)
-            res = run_filter(model, fbs[i], config.n_particles, _shape_key(kk, i), reference=paths[i],
-                             keep_path=True, skip_idle=options.skip_idle)
+            model, res = filtered(i, theta, _shape_key(kk, i), paths[i])
             new = to_host(res.path)
             filter_s += time.perf_counter() - tf
             moved = np.abs(np.asarray(new.x) - np.asarray(paths[i].x)) > 1e-9
@@ -348,4 +405,4 @@ def network_saem(
         if callback is not None:
             callback(k, theta, it)
     assert averaged is not None
-    return NetworkSaemResult(theta, trace, info, [to_host(p) for p in paths], averaged, shape_stats)
+    return NetworkSaemResult(theta, trace, info, [to_host(p) for p in paths], averaged, shape_stats, caps)

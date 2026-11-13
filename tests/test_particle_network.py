@@ -269,3 +269,18 @@ def test_summed_statistics_recover_the_shared_truth() -> None:
     assert abs(fit.sigma_ft - truth.sigma_ft) < 1.0
     # Per shape, the light is estimated from half the approaches.
     assert total.light_arrivals[0] > 1.5 * max(st_a.light_arrivals[0], st_b.light_arrivals[0])
+
+
+def test_observed_group_speeds() -> None:
+    """A trip at 20 ft/s on A and one at 45 ft/s on B, each over the whole stretch: each group's
+    starting speed is the two shapes' distance over their time on it."""
+    from aaata_gtfs.model.particle.network import observed_group_speeds, observed_start
+
+    rows, sa, sb, _ = two_shapes()
+    steps = np.arange(0, 46, 5)
+    trip_a = ParticleTrip(steps, 20.0 * steps, np.zeros(3, dtype=int), np.zeros(3, dtype=bool))
+    trip_b = ParticleTrip(steps[:5], 45.0 * steps[:5], np.zeros(2, dtype=int), np.zeros(2, dtype=bool))
+    v = observed_group_speeds([(sa, [trip_a]), (sb, [trip_b])], rows.n_groups, prior_s=0.0)
+    assert v == pytest.approx(np.full(4, 2 / (1 / 20 + 1 / 45)))
+    p = observed_start(uninformed_params(sa.layout), np.full(5, 30.0))
+    assert np.exp(p.seg_mu + p.seg_sigma**2 / 2) == pytest.approx(np.full(5, 30.0))

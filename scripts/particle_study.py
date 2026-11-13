@@ -108,10 +108,24 @@ class Runner:
         self.calls += 1
         return jax.random.fold_in(self.key, self.calls)
 
-    def model(self, layout: ParticleLayout, params: ParticleParams) -> Any:
+    def model(self, layout: ParticleLayout, params: ParticleParams, max_step_ft: float | None = None) -> Any:
         from aaata_gtfs.model.particle.model import ParticleModel
 
-        return ParticleModel.build(layout, params, self.options.max_step_ft, compact=self.options.compact)
+        return ParticleModel.build(layout, params, max_step_ft or self.options.max_step_ft,
+                                   compact=self.options.compact)
+
+    def capped(self, fn: Any) -> Any:
+        """`fn(max_step_ft)`, again with twice the step cap whenever a step crosses more elements than the
+        cap's crossing passes allow (the cap only bounds the passes: the model is the same)."""
+        from aaata_gtfs.model.particle.smc import CrossingCapExceeded
+
+        cap = self.options.max_step_ft
+        while True:
+            try:
+                return fn(cap)
+            except CrossingCapExceeded:
+                cap *= 2
+                print(f"  (step cap raised to {cap:.0f} ft)", flush=True)
 
     def fit(self, layout: ParticleLayout, start: ParticleParams, trips: list[ParticleTrip], args: argparse.Namespace,
             label: str, seed_offset: int = 0) -> SaemResult:
@@ -138,8 +152,10 @@ class Runner:
         from aaata_gtfs.model.particle.smc import estimate_log_lik, filter_batch
 
         batch = batch_of(trips)
-        ll = estimate_log_lik(self.model(layout, params), filter_batch(batch, self.options.shards), n,
-                              self.next_key(), repeats, skip_idle=self.options.skip_idle)  # [R, B]
+        key = self.next_key()
+        ll = self.capped(lambda cap: estimate_log_lik(  # [R, B]
+            self.model(layout, params, cap), filter_batch(batch, self.options.shards), n, key, repeats,
+            skip_idle=self.options.skip_idle))
         n_scored = batch.n_scored()
         per_repeat = ll.sum(1) / n_scored
         # On the likelihood scale: the log of the mean estimate per trip.
@@ -154,9 +170,10 @@ class Runner:
         from aaata_gtfs.model.particle.forecast import forecast
         from aaata_gtfs.model.particle.smc import make_filter_batch
 
-        return forecast(self.model(layout, params), make_filter_batch(batch_of(trips)), ahead,
-                        args.forecast_particles, args.forecast_samples, self.next_key(), devices=self.devices,
-                        skip_idle=self.options.skip_idle)
+        key = self.next_key()
+        return self.capped(lambda cap: forecast(
+            self.model(layout, params, cap), make_filter_batch(batch_of(trips)), ahead, args.forecast_particles,
+            args.forecast_samples, key, devices=self.devices, skip_idle=self.options.skip_idle))
 
 
 def provenance(summary: dict[str, Any], data_range: tuple[float, float] | None = None) -> dict[str, Any]:
@@ -720,7 +737,9 @@ def network(args: argparse.Namespace) -> None:
     from aaata_gtfs.model.evaluate import constant_speed_scores, print_forecast_table
     from aaata_gtfs.model.particle.data import batch_of, split_trips
     from aaata_gtfs.model.particle.forecast import forecast_origins, score_samples
-    from aaata_gtfs.model.particle.network import NetworkFamily, gather, network_saem, uninformed_shared
+    from aaata_gtfs.model.particle.network import (
+        NetworkFamily, gather, network_saem, observed_group_speeds, observed_start, uninformed_shared,
+    )
     from aaata_gtfs.model.particle.params import ParticleParams
     from aaata_gtfs.model.particle.saem import START_SIGMAS_FT, SaemConfig, start_values
     from aaata_gtfs.model.particle.smc import make_filter_batch
@@ -805,6 +824,12 @@ def network(args: argparse.Namespace) -> None:
                 "observations": n}
 
     base = uninformed_shared(rows)
+    if args.init_speeds == "observed":  # each group's moving speed from the pings, as fit_network.py starts
+        speeds = observed_group_speeds([(s["sl"], s["train"]) for s in shapes], rows.n_groups,
+                                       min_speed_ftps=args.start_min_mph * FTPS_PER_MPH)
+        base = observed_start(base, speeds)
+        print(f"starting speeds observed per group: median {np.median(speeds) / FTPS_PER_MPH:.1f} mph "
+              f"(10–90%: {np.percentile(speeds, 10) / FTPS_PER_MPH:.1f}–{np.percentile(speeds, 90) / FTPS_PER_MPH:.1f})")
     if args.init is not None:  # a warm start from another network fit on the same rows
         base = ParticleParams.from_dict(dict(np.load(args.init)), "fitted_")
     has_val = any(s["val"] for s in shapes)
@@ -822,7 +847,8 @@ def network(args: argparse.Namespace) -> None:
             if k <= 3 or k % max(args.iters // 20, 1) == 0:
                 print(f"  [start {i}] iter {k}: {it.seconds:.2f} s (filters {it.filter_seconds:.2f} s), ESS/N "
                       f"{it.ess:.3f}, changed {it.changed:.3f}, γ {it.gamma:.3f}, σ {theta.sigma_ft:.1f} ft, "
-                      f"ε {theta.outlier:.4f}, r {theta.queue_exit:.3f}", flush=True)
+                      f"ε {theta.outlier:.4f}, r {theta.queue_exit:.3f}, widest step (1e-6 quantile) "
+                      f"{float(np.exp(theta.seg_mu + 4.75 * theta.seg_sigma).max()):.0f} ft", flush=True)
 
         res = network_saem(family, p0, batches, config, runner.seed + 1000 * i, progress, runner.options)
         print(f"[start {i}] SAEM: {args.iters} iterations in {time.time() - t0:.0f} s", flush=True)
@@ -878,6 +904,11 @@ def network(args: argparse.Namespace) -> None:
         print(f"p_hold (stops after the first): {np.mean(ph < 0.1):.0%} below 0.1, {np.mean(ph > 0.9):.0%} above 0.9;"
               f" timepoints mean {ph[tp1].mean() if tp1.any() else float('nan'):.2f}, others mean "
               f"{ph[~tp1].mean() if (~tp1).any() else float('nan'):.2f}")
+        own = res.shape_stats[i]
+        out_share = float(own.obs_outliers) / max(float(own.obs_n), 1.0)
+        rms = math.sqrt(float(own.obs_sumsq) / max(float(own.obs_n - own.obs_outliers), 1.0))
+        print(f"last sampled paths: {out_share:.1%} of training pings labelled outliers, rms residual of the rest "
+              f"{rms:.1f} ft")
         full = [t for t in s["train_obs"] if t.dist_ft[-1] - t.dist_ft[0] > 0.5 * lay.length_ft]
         observed_s = float(np.median([t.steps[-1] * lay.length_ft / (t.dist_ft[-1] - t.dist_ft[0]) for t in full]))
         model_s = expected_time_s(lay, theta)
@@ -913,6 +944,7 @@ def network(args: argparse.Namespace) -> None:
                       "train_left_out_long": s["long"], "one_second_dropped": s["dropped"],
                       "test_observations": sum(len(t.steps) for t in s["test"])},
             "fitted_summary": fs, "expected_time_s": model_s, "observed_time_s": observed_s,
+            "train_outlier_share": out_share, "train_rms_residual_ft": rms,
             "p_hold": holds, "queue": queue, "log_lik": {"test": ll},
             "forecasts": {k: scores_dict(v) for k, v in results.items()},
             "params": f"shapes/{name}/params.npz", "layout": f"shapes/{name}/layout.json",
@@ -1033,6 +1065,11 @@ def main() -> None:
                     help="Cut parameter groups longer than this into equal pieces (default: no limit)")
     nw.add_argument("--min-boundary-gap-ft", type=float, default=25.0,
                     help="Drop group boundaries closer than this to an element, an end or each other (default: 25)")
+    nw.add_argument("--init-speeds", choices=("uninformed", "observed"), default="uninformed",
+                    help="Starting moving speeds: 25 mph everywhere, or each group's mean speed between pings "
+                         "(as fit_network.py's starting values; default: uninformed)")
+    nw.add_argument("--start-min-mph", type=float, default=8.0,
+                    help="With --init-speeds observed, only ping intervals at least this fast (default: 8, as E019)")
 
     args = parser.parse_args()
     configure_jax(args)
