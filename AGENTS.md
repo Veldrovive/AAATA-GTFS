@@ -454,8 +454,10 @@ restarted (E019).
   `CrossingCapExceeded`; raise `max_step_ft` / `n_cross` for layouts with tightly packed
   elements, never ignore it. On real route 4 the fitted log-normal step laws get wide
   (log sd ~0.95 on some segments), so the default 300 ft overflowed within 20 SAEM
-  iterations; E024 uses `--max-step-ft 3000` (10 passes, ~35% slower per iteration).
-  `particle_study.py` prints the widest segment's 1e-6 step quantile as it fits.
+  iterations and 3,000 ft within 70 from a low-σ start (σ heading to ~1 ft); E024 uses
+  `--max-step-ft 10000` (25 passes, ~2.2× the time per iteration). `particle_study.py`
+  prints the widest segment's 1e-6 step quantile as it fits, and a fit that overflows saves
+  its θ traces (`crashed_<i>.npz`).
 - CARTO basemap tiles watermark without a key; the visualiser uses Esri World Gray Canvas
   (credit shown).
 

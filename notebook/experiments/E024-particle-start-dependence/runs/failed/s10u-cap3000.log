@@ -1,0 +1,48 @@
+command: scripts/particle_study.py real --data-path /scratch4/home/adempst/projects/AAATA-GTFS/data/snapshots/20261108 --start 2026-10-25T19:00 --end 2026-11-08T06:20 --seed 0 --holdout 0.25 --val-dates 20261104,20261107 --device gpu --max-step-ft 3000 --ll-particles 2000 --ll-repeats 3 --train-ll-trips 150 --shape-id shp-4-55 --max-trips 150 --particles 1000 --iters 400 --burn-in 200 --init-sigma-ft 10 --out notebook/experiments/E024-particle-start-dependence/runs/shp-4-55/s10u
+code: 57a1b56; data: 2026-10-25T19:00:00-04:00 to 2026-11-08T06:20:00-05:00
+JAX on 1 gpu device(s), 1 shard(s)
+trips: loaded from /scratch4/home/adempst/projects/AAATA-GTFS/data/snapshots/20261108/cache/trips/7ce2f8b63f6ebdf14170e091.pkl
+static:18b3288bc4f1:shp-4-55: 45391 ft, 34 stops (5 timepoints), 38 lights; 150 training trips (11790 observations; 0 longer than 7200 s left out), 97 validation, 216 held out (17391)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 1: 13.72 s, ESS/N 0.339, changed 0.744, γ 1.000, σ 11.4 ft, r 0.489, step 1e-6 quantile 445 ft (segment 1)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 2: 1.88 s, ESS/N 0.264, changed 0.799, γ 1.000, σ 11.8 ft, r 0.479, step 1e-6 quantile 455 ft (segment 66)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 3: 1.86 s, ESS/N 0.233, changed 0.761, γ 1.000, σ 12.1 ft, r 0.471, step 1e-6 quantile 487 ft (segment 50)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 4: 1.84 s, ESS/N 0.211, changed 0.757, γ 1.000, σ 12.5 ft, r 0.462, step 1e-6 quantile 637 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 5: 1.85 s, ESS/N 0.192, changed 0.742, γ 1.000, σ 13.0 ft, r 0.449, step 1e-6 quantile 852 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 6: 1.85 s, ESS/N 0.182, changed 0.738, γ 1.000, σ 13.3 ft, r 0.437, step 1e-6 quantile 959 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 7: 1.85 s, ESS/N 0.177, changed 0.721, γ 1.000, σ 13.7 ft, r 0.422, step 1e-6 quantile 1205 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 8: 1.85 s, ESS/N 0.172, changed 0.726, γ 1.000, σ 14.3 ft, r 0.409, step 1e-6 quantile 1266 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 9: 1.87 s, ESS/N 0.171, changed 0.722, γ 1.000, σ 14.8 ft, r 0.392, step 1e-6 quantile 1316 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 10: 1.87 s, ESS/N 0.167, changed 0.728, γ 1.000, σ 15.4 ft, r 0.377, step 1e-6 quantile 1740 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 11: 1.87 s, ESS/N 0.167, changed 0.735, γ 1.000, σ 15.9 ft, r 0.359, step 1e-6 quantile 1822 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 12: 1.86 s, ESS/N 0.168, changed 0.737, γ 1.000, σ 16.5 ft, r 0.343, step 1e-6 quantile 2150 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 13: 1.85 s, ESS/N 0.169, changed 0.742, γ 1.000, σ 17.0 ft, r 0.328, step 1e-6 quantile 2511 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 14: 1.85 s, ESS/N 0.168, changed 0.744, γ 1.000, σ 17.8 ft, r 0.316, step 1e-6 quantile 2539 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 15: 1.86 s, ESS/N 0.170, changed 0.745, γ 1.000, σ 18.4 ft, r 0.301, step 1e-6 quantile 2928 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 16: 1.85 s, ESS/N 0.170, changed 0.752, γ 1.000, σ 18.9 ft, r 0.283, step 1e-6 quantile 3135 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 17: 1.86 s, ESS/N 0.170, changed 0.759, γ 1.000, σ 19.3 ft, r 0.269, step 1e-6 quantile 3564 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 18: 1.85 s, ESS/N 0.166, changed 0.764, γ 1.000, σ 19.8 ft, r 0.255, step 1e-6 quantile 4008 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 19: 1.89 s, ESS/N 0.165, changed 0.762, γ 1.000, σ 20.2 ft, r 0.237, step 1e-6 quantile 3640 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 20: 1.86 s, ESS/N 0.162, changed 0.769, γ 1.000, σ 20.8 ft, r 0.223, step 1e-6 quantile 3766 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 40: 1.85 s, ESS/N 0.110, changed 0.853, γ 1.000, σ 14.3 ft, r 0.058, step 1e-6 quantile 6024 ft (segment 56)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 60: 1.85 s, ESS/N 0.084, changed 0.796, γ 1.000, σ 6.8 ft, r 0.050, step 1e-6 quantile 6240 ft (segment 56)
+Traceback (most recent call last):
+  File "/scratch4/home/adempst/projects/AAATA-GTFS/.claude/worktrees/bridge-cse_01GiPBNC55WPn8sx978FkNBR/scripts/particle_study.py", line 793, in <module>
+    main()
+    ~~~~^^
+  File "/scratch4/home/adempst/projects/AAATA-GTFS/.claude/worktrees/bridge-cse_01GiPBNC55WPn8sx978FkNBR/scripts/particle_study.py", line 789, in main
+    real(args)
+    ~~~~^^^^^^
+  File "/scratch4/home/adempst/projects/AAATA-GTFS/.claude/worktrees/bridge-cse_01GiPBNC55WPn8sx978FkNBR/scripts/particle_study.py", line 659, in real
+    res, row, arrays = fit_and_score(runner, setup, p0, {**base_what, **what}, i, args)
+                       ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/scratch4/home/adempst/projects/AAATA-GTFS/.claude/worktrees/bridge-cse_01GiPBNC55WPn8sx978FkNBR/scripts/particle_study.py", line 558, in fit_and_score
+    res = runner.fit(layout, p0, setup.train, args, f"{layout.key} start {i}", seed_offset=1000 * i)
+  File "/scratch4/home/adempst/projects/AAATA-GTFS/.claude/worktrees/bridge-cse_01GiPBNC55WPn8sx978FkNBR/scripts/particle_study.py", line 136, in fit
+    res = saem(ParticleFamily(layout), start, batch_of(trips), config, self.seed + seed_offset, progress,
+               self.options)
+  File "/scratch4/home/adempst/projects/AAATA-GTFS/.claude/worktrees/bridge-cse_01GiPBNC55WPn8sx978FkNBR/src/aaata_gtfs/model/particle/saem.py", line 158, in saem
+    res = run_filter(model, fb, config.n_particles, jax.random.fold_in(key, k), reference=path, keep_path=True,
+                     skip_idle=options.skip_idle)
+  File "/scratch4/home/adempst/projects/AAATA-GTFS/.claude/worktrees/bridge-cse_01GiPBNC55WPn8sx978FkNBR/src/aaata_gtfs/model/particle/smc.py", line 462, in run_filter
+    raise CrossingCapExceeded(f"{result.overflow} lane-steps crossed more elements than the crossing cap allows")
+aaata_gtfs.model.particle.smc.CrossingCapExceeded: 1 lane-steps crossed more elements than the crossing cap allows

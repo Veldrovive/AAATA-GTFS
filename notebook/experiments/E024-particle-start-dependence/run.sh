@@ -8,7 +8,7 @@ O=$E/runs
 DATA=$1
 export CUDA_VISIBLE_DEVICES=4 XLA_PYTHON_CLIENT_PREALLOCATE=false
 common="--data-path $DATA --start 2026-10-25T19:00 --end 2026-11-08T06:20 --seed 0 --holdout 0.25 \
-  --val-dates 20261104,20261107 --device gpu --max-step-ft 3000 --ll-particles 2000 --ll-repeats 3 --train-ll-trips 150"
+  --val-dates 20261104,20261107 --device gpu --max-step-ft 10000 --ll-particles 2000 --ll-repeats 3 --train-ll-trips 150"
 fit="--max-trips 150 --particles 1000 --iters 400 --burn-in 200"
 # The starts: name -> starting-value flags.
 declare -A START=(
@@ -40,18 +40,14 @@ done
 best=$(uv run $E/choose.py $(for n in "${!START[@]}"; do echo $O/shp-4-55/$n; done))
 echo "$(date) best start by validation: $best"
 echo "$best" > $O/shp-4-55/best_start.txt
-# 2. Monte Carlo spread: the best start and the plain uninformed start with other sampler seeds.
+# 2. Monte Carlo spread: the best start and the plain uninformed start with another sampler seed.
 run shp-4-55 ${best}-mc1 $fit ${START[$best]} --sampler-seed 1
-run shp-4-55 ${best}-mc2 $fit ${START[$best]} --sampler-seed 2
 run shp-4-55 s50u-mc1 $fit ${START[s50u]} --sampler-seed 1
 # 3. Settings, from the best start: particles, SAEM length, all training trips.
 run shp-4-55 ${best}-n100 --max-trips 150 --particles 100 --iters 400 --burn-in 200 ${START[$best]}
 run shp-4-55 ${best}-n300 --max-trips 150 --particles 300 --iters 400 --burn-in 200 ${START[$best]}
 run shp-4-55 ${best}-long --max-trips 150 --particles 1000 --iters 1000 --burn-in 500 ${START[$best]}
 run shp-4-55 ${best}-alltrips --particles 1000 --iters 400 --burn-in 200 ${START[$best]}
-# 4. shp-4-06: four of the starts.
-for name in s10u s50u s150u s25obs; do
-  run shp-4-06 $name $fit ${START[$name]}
-done
+# (shp-4-06 cut: the 10,000 ft step cap makes each run ~24 min; see the README.)
 echo "$(date) all done (worst status $worst)"
 exit $worst

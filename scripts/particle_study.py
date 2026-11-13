@@ -124,17 +124,30 @@ class Runner:
         from aaata_gtfs.model.particle.data import batch_of
         from aaata_gtfs.model.particle.saem import ParticleFamily, SaemConfig, saem
 
+        from aaata_gtfs.model.particle.smc import CrossingCapExceeded
+
         t0 = time.time()
+        trace: list[ParticleParams] = []
 
         def progress(k: int, theta: ParticleParams, it: IterationInfo) -> None:
+            trace.append(theta)
             if k <= 20 or k % max(args.iters // 20, 1) == 0:
                 print(f"  [{label}] iter {k}: {it.seconds:.2f} s, ESS/N {it.ess:.3f}, changed {it.changed:.3f}, "
                       f"γ {it.gamma:.3f}, σ {theta.sigma_ft:.1f} ft, r {theta.queue_exit:.3f}, "
                   f"step 1e-6 quantile {tail_step_ft(theta):.0f} ft (segment {tail_segment(theta)})", flush=True)
 
         config = SaemConfig(args.particles, args.iters, args.burn_in, args.alpha)
-        res = saem(ParticleFamily(layout), start, batch_of(trips), config, self.seed + seed_offset, progress,
-                   self.options)
+        try:
+            res = saem(ParticleFamily(layout), start, batch_of(trips), config, self.seed + seed_offset, progress,
+                       self.options)
+        except CrossingCapExceeded:
+            # Keep what the fit got to (θ after each iteration), for the record, then fail as before.
+            crashed = args.out / f"crashed_{label.split()[-1]}.npz"
+            np.savez(crashed, allow_pickle=False, iterations=np.array(len(trace)),
+                     **{f"trace_{k}": v for k, v in trace_series(trace, layout).items()} if trace else {},
+                     **({f"last_{k}": v for k, v in trace[-1].as_dict().items()} if trace else {}))
+            print(f"[{label}] CrossingCapExceeded after {len(trace)} iterations; traces in {crashed}", flush=True)
+            raise
         print(f"[{label}] SAEM: {args.iters} iterations in {time.time() - t0:.0f} s", flush=True)
         return res
 

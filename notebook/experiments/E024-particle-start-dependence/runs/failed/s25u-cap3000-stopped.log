@@ -1,0 +1,7 @@
+command: scripts/particle_study.py real --data-path /scratch4/home/adempst/projects/AAATA-GTFS/data/snapshots/20261108 --start 2026-10-25T19:00 --end 2026-11-08T06:20 --seed 0 --holdout 0.25 --val-dates 20261104,20261107 --device gpu --max-step-ft 3000 --ll-particles 2000 --ll-repeats 3 --train-ll-trips 150 --shape-id shp-4-55 --max-trips 150 --particles 1000 --iters 400 --burn-in 200 --init-sigma-ft 25 --out notebook/experiments/E024-particle-start-dependence/runs/shp-4-55/s25u
+code: 57a1b56; data: 2026-10-25T19:00:00-04:00 to 2026-11-08T06:20:00-05:00
+JAX on 1 gpu device(s), 1 shard(s)
+trips: loaded from /scratch4/home/adempst/projects/AAATA-GTFS/data/snapshots/20261108/cache/trips/7ce2f8b63f6ebdf14170e091.pkl
+static:18b3288bc4f1:shp-4-55: 45391 ft, 34 stops (5 timepoints), 38 lights; 150 training trips (11790 observations; 0 longer than 7200 s left out), 97 validation, 216 held out (17391)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 1: 15.34 s, ESS/N 0.324, changed 0.775, γ 1.000, σ 29.9 ft, r 0.503, step 1e-6 quantile 435 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 2: 1.86 s, ESS/N 0.266, changed 0.830, γ 1.000, σ 32.5 ft, r 0.502, step 1e-6 quantile 514 ft (segment 44)

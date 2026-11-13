@@ -1,0 +1,3 @@
+Thu Nov 12 10:20:36 PM EST 2026 start: shp-4-55/s10u --max-trips 150 --particles 1000 --iters 400 --burn-in 200 --init-sigma-ft 10
+Thu Nov 12 10:23:13 PM EST 2026 finished: shp-4-55/s10u (status 1)
+Thu Nov 12 10:23:13 PM EST 2026 start: shp-4-55/s25u --max-trips 150 --particles 1000 --iters 400 --burn-in 200 --init-sigma-ft 25

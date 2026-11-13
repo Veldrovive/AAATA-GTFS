@@ -67,9 +67,27 @@ the widest segment's one-second step.
 `CrossingCapExceeded` (iterations 19 and 10, at 300 and 600 ft): the fitted step laws widen
 on some segments (segment 44, after the light at 23,964 ft: log sd 0.95, median step 71 ft,
 i.e. a 1e-6 quantile beyond 6,000 ft by iteration 40), so a few of ~10⁹ draws per iteration
-cross more elements than the passes allow. Here `--max-step-ft 3000` (10 crossing passes
+cross more elements than the passes allow. First launched with `--max-step-ft 3000` (10 crossing passes
 instead of 4; 1.86 s per iteration instead of 1.37); it doesn't change the model, only how
 many elements one step may pass. The unphysical tail itself is a finding to report.
+
+**Amendment after the first launch (commit 57a1b56, 22:20).** The first start, s10u,
+overflowed the 3,000 ft cap at about iteration 70 (`runs/failed/s10u-cap3000.log`; σ had
+fallen 10 → 7 ft, ESS/N 0.08), so the series was stopped (s25u killed after 30 s,
+`runs/failed/`). A check run (scratch, not kept: s10u's flags, `--max-step-ft 10000`, 120
+iterations, all burn-in) went on to **σ 1.6 ft and still falling**, ESS/N 0.07, a widest-step
+1e-6 quantile of 16,500 ft, and test log-likelihood −6.78 per observation (bootstrap sd 0.02;
+mean and pooled estimates 0.09 apart, so the estimator is struggling) with *worse* forecasts
+(CRPS 438 / 1,218 / 1,383 ft at 60 / 600 / 900 s). That looks like a degenerate SAEM fixed
+point: σ → 0 with paths threading the pings exactly, the step laws widening to make that
+possible (a continuous position can hit a ping exactly; the grid model's 25 ft cells can't).
+The hypotheses above were committed before this was seen and are left as they were; add:
+*low-σ starts may run into this degenerate basin, where validation likelihood rewards a fit
+that forecasts worse.* Relaunched with **`--max-step-ft 10000`** (25 passes, 3.0 s per
+iteration, ~24 min per run with scoring); a fit that still overflows saves its θ traces up
+to the crash (`crashed_0.npz`) and is reported as such. To stay within ~8 h of GPU time,
+**`shp-4-06` is cut** and the Monte Carlo refits are the best start and s50u with sampler
+seed 1 (one each).
 
 Each start is a separate process with the same settings (one start per run; the sampler
 seed is the same, 0, unless `--sampler-seed`), so a crash loses one start. Starts on
@@ -87,10 +105,10 @@ seed is the same, 0, unless `--sampler-seed`), so a crash loses one start. Start
 | s150obs | 150 | observed segment speeds, long rare queued stops |
 
 Then (`run.sh`): the best start by validation (`choose.py`, never test) refitted with sampler
-seeds 1 and 2, and `s50u` with seed 1 (Monte Carlo spread); from the best start, N 100 and
-300, 1,000 iterations (500 burn-in), and all training trips (552, N 1,000; may not fit in
-memory); `shp-4-06` from s10u, s50u, s150u, s25obs. Estimated 5.5–6 h of GPU time
-(~16 min per standard run). Priority if cut: shp-4-06 first, then the settings.
+seed 1, and `s50u` with seed 1 (Monte Carlo spread); from the best start, N 100 and 300,
+1,000 iterations (500 burn-in), and all training trips (552, N 1,000; may not fit in
+memory). (`shp-4-06` from four starts was planned and cut; see the amendment.) Estimated
+~6.5 h of GPU time.
 
 Comparison with E019 / E023 per shape and per trip: E023's per-trip test scores
 (`runs/test/*/val_scores.npz`, kept in the E023 worktree, not committed; shapes 0 and 1 are
