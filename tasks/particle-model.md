@@ -60,7 +60,16 @@ particle Gibbs with ancestor sampling** (PGAS-SAEM). Background: [bus-position-m
   crosses); with 40 trips SAEM only matches the truth's training likelihood (pseudo-counts,
   the modes); SAEM's fixed point depends on the start on real data (hence the starts);
   on a GPU the host-side statistics become a third of an iteration at 320 trips.
-- **Next:** P003's first experiment: the particle model against E019 / E023 on the same
+- **E024 (2026-11-12, stopped after 2 of 8 starts):** on E019's data and split, starts at
+  σ 10 and 25 ft both converge to σ → 1 ft (the M-step floor): paths thread the pings,
+  step-law tails reach thousands of feet per second (so `--max-step-ft` had to go to
+  10,000), ESS/N ~0.1. Test log-lik −6.86 / −6.89 (E019 −6.98) but CRPS 497 / 927 / 1,250 /
+  1,401 ft at 60 / 300 / 600 / 900 s against E019's 309 / 774 / 1,126 / 1,312; coverage at
+  60 s 0.71. The uninformed start (σ 50) rose to 130 ft, then fell through 26 ft by
+  iteration 140 when stopped. **To decide with the user** before more real fits: how to
+  stop the σ → 0 degeneracy (σ floor or prior, bounded steps), and whether to choose starts
+  on forecast CRPS rather than likelihood.
+- **Next (before E024):** P003's first experiment: the particle model against E019 / E023 on the same
   test trips (`particle_study.py real` with E019's data range, seed and validation days,
   from a clean commit).
 

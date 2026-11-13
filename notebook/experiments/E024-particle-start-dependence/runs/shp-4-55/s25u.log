@@ -1,0 +1,162 @@
+command: scripts/particle_study.py real --data-path /scratch4/home/adempst/projects/AAATA-GTFS/data/snapshots/20261108 --start 2026-10-25T19:00 --end 2026-11-08T06:20 --seed 0 --holdout 0.25 --val-dates 20261104,20261107 --device gpu --max-step-ft 10000 --ll-particles 2000 --ll-repeats 3 --train-ll-trips 150 --shape-id shp-4-55 --max-trips 150 --particles 1000 --iters 400 --burn-in 200 --init-sigma-ft 25 --out notebook/experiments/E024-particle-start-dependence/runs/shp-4-55/s25u
+code: 414c469; data: 2026-10-25T19:00:00-04:00 to 2026-11-08T06:20:00-05:00
+JAX on 1 gpu device(s), 1 shard(s)
+trips: loaded from /scratch4/home/adempst/projects/AAATA-GTFS/data/snapshots/20261108/cache/trips/7ce2f8b63f6ebdf14170e091.pkl
+static:18b3288bc4f1:shp-4-55: 45391 ft, 34 stops (5 timepoints), 38 lights; 150 training trips (11790 observations; 0 longer than 7200 s left out), 97 validation, 216 held out (17391)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 1: 22.21 s, ESS/N 0.325, changed 0.776, γ 1.000, σ 30.0 ft, r 0.498, step 1e-6 quantile 464 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 2: 3.00 s, ESS/N 0.269, changed 0.831, γ 1.000, σ 32.9 ft, r 0.495, step 1e-6 quantile 618 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 3: 3.00 s, ESS/N 0.249, changed 0.804, γ 1.000, σ 35.6 ft, r 0.488, step 1e-6 quantile 797 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 4: 3.00 s, ESS/N 0.248, changed 0.790, γ 1.000, σ 38.2 ft, r 0.488, step 1e-6 quantile 1062 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 5: 3.00 s, ESS/N 0.246, changed 0.776, γ 1.000, σ 40.4 ft, r 0.480, step 1e-6 quantile 1330 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 6: 2.98 s, ESS/N 0.250, changed 0.773, γ 1.000, σ 42.2 ft, r 0.473, step 1e-6 quantile 1853 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 7: 2.99 s, ESS/N 0.255, changed 0.767, γ 1.000, σ 44.7 ft, r 0.465, step 1e-6 quantile 2213 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 8: 2.99 s, ESS/N 0.262, changed 0.772, γ 1.000, σ 47.2 ft, r 0.454, step 1e-6 quantile 2238 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 9: 3.00 s, ESS/N 0.269, changed 0.769, γ 1.000, σ 49.6 ft, r 0.445, step 1e-6 quantile 2228 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 10: 3.00 s, ESS/N 0.275, changed 0.764, γ 1.000, σ 51.3 ft, r 0.437, step 1e-6 quantile 2382 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 11: 3.00 s, ESS/N 0.280, changed 0.772, γ 1.000, σ 52.9 ft, r 0.429, step 1e-6 quantile 3096 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 12: 3.00 s, ESS/N 0.285, changed 0.768, γ 1.000, σ 54.7 ft, r 0.421, step 1e-6 quantile 3171 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 13: 2.99 s, ESS/N 0.289, changed 0.779, γ 1.000, σ 55.9 ft, r 0.412, step 1e-6 quantile 3879 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 14: 2.99 s, ESS/N 0.292, changed 0.777, γ 1.000, σ 57.5 ft, r 0.399, step 1e-6 quantile 4967 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 15: 2.99 s, ESS/N 0.296, changed 0.777, γ 1.000, σ 59.0 ft, r 0.391, step 1e-6 quantile 4663 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 16: 3.01 s, ESS/N 0.299, changed 0.782, γ 1.000, σ 60.0 ft, r 0.383, step 1e-6 quantile 5626 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 17: 3.00 s, ESS/N 0.302, changed 0.780, γ 1.000, σ 60.8 ft, r 0.369, step 1e-6 quantile 5678 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 18: 2.99 s, ESS/N 0.303, changed 0.781, γ 1.000, σ 61.9 ft, r 0.360, step 1e-6 quantile 5530 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 19: 3.00 s, ESS/N 0.306, changed 0.790, γ 1.000, σ 62.8 ft, r 0.346, step 1e-6 quantile 6847 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 20: 2.99 s, ESS/N 0.308, changed 0.785, γ 1.000, σ 63.2 ft, r 0.332, step 1e-6 quantile 7550 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 40: 3.00 s, ESS/N 0.235, changed 0.874, γ 1.000, σ 46.3 ft, r 0.073, step 1e-6 quantile 13910 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 60: 3.02 s, ESS/N 0.183, changed 0.870, γ 1.000, σ 31.2 ft, r 0.045, step 1e-6 quantile 6482 ft (segment 40)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 80: 3.00 s, ESS/N 0.164, changed 0.883, γ 1.000, σ 25.2 ft, r 0.041, step 1e-6 quantile 5277 ft (segment 44)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 100: 3.00 s, ESS/N 0.140, changed 0.876, γ 1.000, σ 19.4 ft, r 0.042, step 1e-6 quantile 10815 ft (segment 56)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 120: 3.00 s, ESS/N 0.116, changed 0.848, γ 1.000, σ 13.3 ft, r 0.043, step 1e-6 quantile 42365 ft (segment 56)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 140: 3.01 s, ESS/N 0.089, changed 0.761, γ 1.000, σ 6.8 ft, r 0.046, step 1e-6 quantile 22752 ft (segment 56)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 160: 3.02 s, ESS/N 0.077, changed 0.678, γ 1.000, σ 3.9 ft, r 0.044, step 1e-6 quantile 11348 ft (segment 56)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 180: 3.03 s, ESS/N 0.070, changed 0.592, γ 1.000, σ 2.3 ft, r 0.045, step 1e-6 quantile 17865 ft (segment 56)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 200: 3.03 s, ESS/N 0.067, changed 0.482, γ 1.000, σ 1.6 ft, r 0.046, step 1e-6 quantile 12449 ft (segment 56)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 220: 3.01 s, ESS/N 0.065, changed 0.452, γ 0.123, σ 1.4 ft, r 0.046, step 1e-6 quantile 18302 ft (segment 56)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 240: 3.02 s, ESS/N 0.065, changed 0.452, γ 0.076, σ 1.4 ft, r 0.046, step 1e-6 quantile 17488 ft (segment 56)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 260: 3.02 s, ESS/N 0.065, changed 0.441, γ 0.057, σ 1.3 ft, r 0.046, step 1e-6 quantile 16042 ft (segment 56)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 280: 3.01 s, ESS/N 0.064, changed 0.433, γ 0.047, σ 1.3 ft, r 0.046, step 1e-6 quantile 17073 ft (segment 56)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 300: 3.02 s, ESS/N 0.064, changed 0.411, γ 0.040, σ 1.2 ft, r 0.046, step 1e-6 quantile 15111 ft (segment 56)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 320: 3.02 s, ESS/N 0.064, changed 0.414, γ 0.035, σ 1.2 ft, r 0.046, step 1e-6 quantile 14198 ft (segment 56)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 340: 3.03 s, ESS/N 0.064, changed 0.399, γ 0.031, σ 1.2 ft, r 0.046, step 1e-6 quantile 13942 ft (segment 56)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 360: 3.02 s, ESS/N 0.063, changed 0.403, γ 0.029, σ 1.1 ft, r 0.046, step 1e-6 quantile 14250 ft (segment 56)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 380: 3.02 s, ESS/N 0.064, changed 0.391, γ 0.026, σ 1.1 ft, r 0.046, step 1e-6 quantile 13598 ft (segment 56)
+  [static:18b3288bc4f1:shp-4-55 start 0] iter 400: 3.04 s, ESS/N 0.063, changed 0.380, γ 0.025, σ 1.1 ft, r 0.046, step 1e-6 quantile 13342 ft (segment 56)
+[static:18b3288bc4f1:shp-4-55 start 0] SAEM: 400 iterations in 1246 s
+
+per iteration: 3.02 s (filter 2.92 s; first 22.2 s); mean ESS/N at pings 0.109; share of path seconds changed: 0.779 (burn-in), 0.417 (after), 0.388 (last 10)
+start 0: log-lik per observation (145 s)
+  train          -6.8299 ± 0.0142 (pooled -6.7144)
+  validation     -6.9075 ± 0.0196 (pooled -6.7714)
+  test           -6.8553 ± 0.0136 (pooled -6.7265)
+start 0: test forecasts (60 s): CRPS at 60 s 497, 300 s 927, 600 s 1250, 900 s 1401 ft
+
+σ 1.1 ft, outliers 0.009, τ 0.155, queue exit r 0.046, queue entry a: median 0.036
+
+| stop | timepoint | p_hold true | p_hold fitted | arrivals | early (informative) |
+|---|---|---|---|---|---|
+| 0 | 1 | nan | 0.50 | 0.0 | 0.0 |
+| 1 | 0 | nan | 0.38 | 146.0 | 1.4 |
+| 2 | 0 | nan | 0.07 | 147.0 | 11.5 |
+| 3 | 0 | nan | 0.06 | 147.0 | 17.4 |
+| 4 | 0 | nan | 0.04 | 147.0 | 27.1 |
+| 5 | 1 | nan | 0.16 | 147.0 | 22.2 |
+| 6 | 0 | nan | 0.14 | 147.0 | 18.9 |
+| 7 | 0 | nan | 0.03 | 147.0 | 33.2 |
+| 8 | 0 | nan | 0.07 | 148.0 | 23.6 |
+| 9 | 0 | nan | 0.04 | 147.0 | 22.3 |
+| 10 | 0 | nan | 0.05 | 147.0 | 21.8 |
+| 11 | 0 | nan | 0.02 | 147.0 | 22.1 |
+| 12 | 0 | nan | 0.03 | 147.0 | 26.8 |
+| 13 | 0 | nan | 0.03 | 147.0 | 30.7 |
+| 14 | 0 | nan | 0.02 | 147.0 | 30.2 |
+| 15 | 0 | nan | 0.02 | 147.0 | 36.1 |
+| 16 | 0 | nan | 0.03 | 147.0 | 39.1 |
+| 17 | 1 | nan | 0.04 | 147.0 | 31.6 |
+| 18 | 0 | nan | 0.01 | 148.0 | 67.8 |
+| 19 | 0 | nan | 0.02 | 148.0 | 69.4 |
+| 20 | 1 | nan | 0.50 | 148.0 | 36.0 |
+| 21 | 0 | nan | 0.05 | 148.0 | 13.8 |
+| 22 | 0 | nan | 0.32 | 148.0 | 12.7 |
+| 23 | 1 | nan | 0.14 | 148.0 | 11.9 |
+| 24 | 0 | nan | 0.09 | 148.0 | 21.0 |
+| 25 | 0 | nan | 0.02 | 148.0 | 28.2 |
+| 26 | 0 | nan | 0.01 | 148.0 | 43.4 |
+| 27 | 0 | nan | 0.04 | 148.0 | 45.7 |
+| 28 | 0 | nan | 0.01 | 148.0 | 62.9 |
+| 29 | 0 | nan | 0.01 | 148.0 | 71.5 |
+| 30 | 0 | nan | 0.01 | 148.0 | 82.1 |
+| 31 | 0 | nan | 0.01 | 148.0 | 84.5 |
+| 32 | 0 | nan | 0.01 | 148.0 | 84.8 |
+| 33 | 0 | nan | 0.01 | 146.0 | 87.6 |
+
+queue position: s_Q 0.104; corr(log Q, W) over sampled reds: +0.010 within lights, +0.173 pooled
+| light | at ft | room ft | prev | Q true | Q fitted | P(red) | red wait s | approaches | reds |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 57 | 57 | stop | nan | 104 | 0.79 | 27 | 6.4 | 5.4 |
+| 1 | 386 | 330 | light | nan | 120 | 0.98 | 18 | 40.0 | 39.9 |
+| 2 | 755 | 368 | light | nan | 82 | 0.46 | 44 | 127.0 | 58.6 |
+| 3 | 1114 | 359 | light | nan | 20 | 0.81 | 19 | 145.0 | 117.9 |
+| 4 | 1696 | 447 | stop | nan | 77 | 0.10 | 25 | 146.0 | 14.1 |
+| 5 | 2513 | 189 | stop | nan | 123 | 0.85 | 18 | 147.0 | 125.3 |
+| 6 | 3515 | 278 | stop | nan | 223 | 0.91 | 17 | 147.0 | 133.6 |
+| 7 | 3975 | 460 | light | nan | 64 | 0.14 | 33 | 147.0 | 20.9 |
+| 8 | 4304 | 328 | light | nan | 103 | 0.02 | 31 | 147.0 | 2.0 |
+| 9 | 4855 | 552 | light | nan | 80 | 0.92 | 18 | 147.0 | 135.7 |
+| 10 | 5879 | 198 | stop | nan | 81 | 0.59 | 22 | 147.0 | 87.0 |
+| 11 | 7980 | 905 | stop | nan | 28 | 0.23 | 21 | 147.0 | 33.3 |
+| 12 | 8640 | 506 | stop | nan | 99 | 0.01 | 31 | 148.0 | 0.5 |
+| 13 | 9088 | 448 | light | nan | 78 | 0.67 | 19 | 147.9 | 99.2 |
+| 14 | 10398 | 1228 | stop | nan | 19 | 0.44 | 19 | 147.0 | 64.4 |
+| 15 | 12937 | 751 | stop | nan | 35 | 0.20 | 21 | 147.0 | 29.8 |
+| 16 | 13741 | 706 | stop | nan | 108 | 0.12 | 25 | 147.0 | 17.0 |
+| 17 | 16972 | 620 | stop | nan | 150 | 0.14 | 29 | 147.0 | 20.7 |
+| 18 | 17626 | 251 | stop | nan | 149 | 0.87 | 20 | 147.0 | 127.8 |
+| 19 | 20003 | 2377 | light | nan | 126 | 0.09 | 34 | 147.0 | 12.2 |
+| 20 | 21346 | 1128 | stop | nan | 150 | 0.22 | 42 | 148.0 | 32.9 |
+| 21 | 23195 | 1177 | stop | nan | 271 | 0.42 | 162 | 148.0 | 62.6 |
+| 22 | 23964 | 523 | stop | nan | 404 | 0.99 | 15 | 148.0 | 146.9 |
+| 23 | 24376 | 412 | light | nan | 101 | 0.00 | 30 | 148.0 | 0.1 |
+| 24 | 25687 | 1311 | light | nan | 524 | 0.32 | 45 | 148.0 | 46.6 |
+| 25 | 25916 | 229 | light | nan | 111 | 0.05 | 29 | 148.0 | 6.6 |
+| 26 | 27816 | 143 | stop | nan | 102 | 0.96 | 15 | 148.0 | 143.0 |
+| 27 | 29394 | 1578 | light | nan | 120 | 0.24 | 20 | 148.0 | 35.1 |
+| 28 | 31485 | 1615 | stop | nan | 96 | 0.19 | 25 | 148.0 | 28.2 |
+| 29 | 32849 | 969 | stop | nan | 180 | 0.24 | 23 | 148.0 | 35.4 |
+| 30 | 33128 | 150 | stop | nan | 108 | 0.98 | 13 | 148.0 | 146.2 |
+| 31 | 35427 | 864 | stop | nan | 72 | 0.17 | 25 | 148.0 | 25.0 |
+| 32 | 38334 | 1298 | stop | nan | 44 | 0.31 | 16 | 148.0 | 46.0 |
+| 33 | 40524 | 835 | stop | nan | 106 | 0.03 | 29 | 148.0 | 4.2 |
+| 34 | 41194 | 129 | stop | nan | 82 | 0.84 | 18 | 148.0 | 124.5 |
+| 35 | 41835 | 641 | light | nan | 101 | 0.01 | 30 | 148.0 | 0.3 |
+| 36 | 43463 | 182 | stop | nan | 143 | 0.97 | 17 | 145.6 | 141.2 |
+| 37 | 43904 | 442 | light | nan | 151 | 0.06 | 29 | 117.2 | 6.4 |
+
+p_hold (stops after the first): 82% below 0.1, 0% above 0.9; timepoints mean 0.21, others mean 0.06
+
+log-likelihood per observation of the chosen start (bootstrap filter)
+  train          -6.8299 ± 0.0142 (pooled -6.7144)
+  validation     -6.9075 ± 0.0196 (pooled -6.7714)
+  test           -6.8553 ± 0.0136 (pooled -6.7265)
+
+held-out forecasts of the chosen start; constant-speed baseline 12.5 mph (median over training trips)
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                  particle            constant speed
+     0  17391        279 (0.45)     218          0 ( nan)       0
+    60  15262        675 (0.72)     497        644 ( nan)     644
+   120  15240        874 (0.75)     642       1026 ( nan)    1026
+   180  15040       1009 (0.76)     745       1349 ( nan)    1349
+   240  14962       1136 (0.76)     840       1659 ( nan)    1659
+   300  14780       1262 (0.76)     927       1926 ( nan)    1926
+   360  14619       1361 (0.77)    1000       2163 ( nan)    2163
+   420  14533       1450 (0.77)    1069       2350 ( nan)    2350
+   480  14374       1549 (0.78)    1134       2477 ( nan)    2477
+   540  14294       1636 (0.78)    1193       2570 ( nan)    2570
+   600  14135       1719 (0.79)    1250       2614 ( nan)    2614
+   660  14042       1800 (0.79)    1306       2624 ( nan)    2624
+   720  13901       1857 (0.79)    1344       2614 ( nan)    2614
+   780  13823       1902 (0.79)    1378       2574 ( nan)    2574
+   840  13659       1931 (0.80)    1393       2529 ( nan)    2529
+   900  13613       1939 (0.80)    1401       2501 ( nan)    2501
+
+wrote notebook/experiments/E024-particle-start-dependence/runs/shp-4-55/s25u/summary.json and params.npz

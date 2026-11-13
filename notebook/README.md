@@ -121,7 +121,9 @@ every experiment.
     is the bigger lever.
 
 The particle model (plan P003) builds hypotheses 1–4 and 6 into one continuous-position
-model fitted by PGAS-SAEM; none of its runs is an experiment here yet.
+model fitted by PGAS-SAEM. Its first experiment (E024, stopped after 2 of 8 starts) found a
+degenerate optimum at σ → 0 (paths threading the pings, unbounded step tails) that wins on
+likelihood but forecasts worse than E019 / E023: its likelihood can't choose its starts as is.
 
 ## Plans
 
@@ -169,4 +171,4 @@ Held-out log-likelihood is per observation (higher is better); CRPS in ft at 60 
 | [E021](experiments/E021-speed-dispersion/README.md) | 11-09 | Should a group's speed distribution have a variance decoupled from its mean, and how? | Per second they aren't tied; over 30 s the queue ties stop frequency and length (global exit). Spread right in size but wrong shape (too wide moving, too little standing still); too narrow at 5–15 min. On 6 routes, per-group queue exit: +0.042 log-lik over the same training, CRPS 60 s −7 ft; stationary σ, `max_advance` 5, two regimes: nothing Test (1,119 trips): group_exit +0.077 log-lik vs E019 (baseline +0.028), CRPS 60 s −10 ft (baseline −3), nothing at 600–900 s | done |
 | [E022](experiments/E022-forward-in-time/README.md) | 11-10 | How well do E019 and E020's time-of-day offsets forecast days entirely after their data (11-08 to 11-10)? | E019 as good as on its test split (CRPS 600 s 958); E020's offsets −7.2% / −9.9% at 600 / 900 s (test split −9.1% / −12.2%), per-segment profiles −2.9% over the global curve (Sunday ~−1%) | done |
 | [E023](experiments/E023-full-network-queue-exit/README.md) | 11-10 | Does E021's per-segment queue exit hold on all 79 shapes? | Yes, at half the six-route size: test (4,894 trips) +0.035 log-lik vs E019 (training longer +0.014), CRPS 60 s −5.4 ft (−2.7); nothing at 600–900 s; spread closer to right | done |
-| [E024](experiments/E024-particle-start-dependence/README.md) | 11-12 | The particle model (P003) on route 4, E019's split: how do its fits depend on the start (8 starts), the sampler seed and the settings (N, SAEM length, trips)? How does it compare with E019 / E023 on the same test trips? | | planned |
+| [E024](experiments/E024-particle-start-dependence/README.md) | 11-12 | The particle model (P003) on route 4, E019's split: how do its fits depend on the start, sampler seed and settings? Against E019 / E023 on the same test trips? | Stopped after 2 of 8 starts (GPUs needed). Both low-σ starts reach a degenerate optimum, σ → 1 ft with unbounded step tails: test log-lik −6.86 (better than E019's −6.98) but CRPS +90 to +190 ft worse than E019 / E023 at 60–900 s. Validation likelihood would choose it | stopped |

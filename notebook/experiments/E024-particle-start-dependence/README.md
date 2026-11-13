@@ -1,8 +1,8 @@
 # E024: The particle model on route 4: how much do fits depend on their start and settings?
 
 - **Date:** 2026-11-12
-- **Status:** planned
-- **Commit:** (filled in at launch)
+- **Status:** stopped (incomplete): GPUs needed by a labmate; 2 of 8 starts done
+- **Commit:** 414c469 (clean; the logs' `code:` line). First launch 57a1b56 (`runs/failed/`).
 - **Data:** as E019 / E023: E019's database snapshot (`data/snapshots/20261108/`),
   `--start 2026-10-25T19:00 --end 2026-11-08T06:20` (local); E019's split (`--seed 0
   --holdout 0.25`, validation days 11-04 and 11-07). `shp-4-55`: 865 trips after trimming,
@@ -125,5 +125,70 @@ with N 1,000 and 150 trips (the two overflows above; then 1.86 s per iteration a
 GPU memory).
 
 ## Results
+**Stopped by the user at ~23:38 on 2026-11-12** (the GPUs were needed; the series was killed
+from the main session). Completed: **s10u** (22:42–23:06) and **s25u** (23:06–23:31), each
+fitted, scored and saved (`runs/shp-4-55/<name>/summary.json`, `params.npz`, `start0.npz`
+with θ traces and per-trip test scores). **s50u** was killed at SAEM iteration ~140 of 400
+(only its log, `runs/shp-4-55/s50u.log`, survives: no npz). Not run: s100u, s150u, s50pert,
+s25obs, s150obs, the Monte Carlo refits, the settings checks (N, SAEM length, all trips) and
+`shp-4-06`. GPU time used ≈ 1.3 h (timing and check runs ≈ 20 min, first launch 3 min,
+series 56 min). `analyse.py` (CPU, numpy only) → `runs/analysis.txt`, `runs/analysis.json`,
+`runs/shp-4-55/traces.png`.
+
+**Both low-σ starts converge to the same degenerate fixed point.** σ falls to the M-step's
+floor of 1 ft (s10u 1.0, s25u 1.09; s25u first rose to 63 ft, then collapsed from about
+iteration 80), ESS/N at pings 0.08–0.11, only 37–39% of path seconds changing per
+iteration at the end, and step laws with 1e-6 quantiles of 6,000–42,000 ft: the paths
+thread the pings exactly and the one-second steps become whatever that takes. The two fits
+agree closely with each other (so this basin is reproducible from different starts):
+
+| | s10u | s25u |
+|---|---|---|
+| σ ft / ε | 1.0 / 0.010 | 1.09 / 0.009 |
+| effective / moving speed, mph (length-weighted) | 21.5 / 34.7 | 21.3 / 34.1 |
+| queue r / a median | 0.046 / 0.037 | 0.046 / 0.036 |
+| P(red) median, τ, s_Q, Q median ft | 0.37, 0.18, 0.10, 102 | 0.28, 0.16, 0.10, 104 |
+| P(stop) median, dwell median s | 0.06, 20 | 0.07, 22 |
+| log-lik train / validation / test (mean ± sd of 3; pooled) | −6.833 ± 0.025 / −6.940 ± 0.021 / −6.890 ± 0.038 (pooled −6.740) | −6.830 ± 0.014 / −6.908 ± 0.020 / −6.855 ± 0.014 (pooled −6.727) |
+
+s50u (uninformed, σ 50; log only) went the other way first, as the timing run did: σ 60 →
+109 → 130 ft by iteration 40, then as the queue mode took over (r 0.50 → 0.04) back down,
+35 ft at iteration 100, 26 ft at 140 and still falling: it looked to be heading for the
+same basin (the timing runs' uninformed fit was at σ 110 ft after 40 iterations only).
+
+**Test set against E019 / E023** (the same 216 trips and the same forecast targets; checked
+per trip and per horizon):
+
+| model | log-lik | CRPS 60 / 300 / 600 / 900 s | bias 600 / 900 s | coverage 60 / 600 / 900 s |
+|---|---|---|---|---|
+| E019 (E023 reference) | −6.978 | 309 / 774 / 1,126 / 1,312 | +407 / +681 | 0.77 / 0.80 / 0.79 |
+| E023 group_exit | −6.926 | 301 / 765 / 1,111 / 1,298 | +20 / +188 | 0.81 / 0.81 / 0.82 |
+| particle s25u | −6.855 | 497 / 927 / 1,250 / 1,401 | −347 / −240 | 0.72 / 0.79 / 0.80 |
+| particle s10u | −6.890 | 496 / 915 / 1,245 / 1,404 | −295 / −178 | 0.71 / 0.79 / 0.80 |
+| constant speed | | 644 / 1,926 / 2,614 / 2,501 | −222 / −204 | |
+
+s25u − E019, 95% bootstrap over trips: log-lik +0.12 [+0.03, +0.20]; CRPS +188 [+108, +289]
+/ +152 / +124 / +89 [+24, +159] ft at 60 / 300 / 600 / 900 s. Against E023 group_exit:
+log-lik +0.07 [−0.03, +0.14], CRPS +196 / +162 / +139 / +103 ft (all intervals above 0).
 
 ## Conclusions
+(Partial: 2 of 8 starts.)
+- **The particle model's likelihood has a degenerate optimum at σ → 0** that low-σ starts
+  (10 and 25 ft) both reach, and the uninformed start seemed to be heading for: the paths
+  pass through every ping and the step laws widen without bound (steps of thousands of feet
+  per second in their tails). It "wins" on likelihood (test −6.86 to −6.89 per observation,
+  better than E019's −6.98) while forecasting **much worse** than E019 / E023 (+90 to +190 ft
+  CRPS, 60 s coverage 0.71). So validation likelihood, as decided for choosing starts, would
+  choose a fit that forecasts badly; the history's "σ 32 ft, better held out" was probably
+  part-way down this slope. Per-observation likelihoods aren't comparable with the grid
+  model's here (its 25 ft cells can't thread pings), and the bootstrap estimator struggles
+  (3-repeat sd 0.01–0.04, mean and pooled estimates 0.13–0.15 apart).
+- This needs a modelling decision before more starts are worth running (with the user):
+  e.g. a floor or prior on σ (the noise really is tens of feet: E019 47 ft), bounded or
+  physically capped steps, a per-trip speed state, or choosing starts on forecast CRPS
+  instead of likelihood. The 300 ft (and 3,000 ft) step caps failing is a symptom of the
+  same thing.
+- **What remains** of the plan: starts s50u (rerun), s100u, s150u, s50pert, s25obs, s150obs;
+  Monte Carlo refits; settings (N 100 / 300, 1,000 iterations, all trips); `shp-4-06`
+  (`run.sh`, ~24 min per run at the 10,000 ft cap, ≈ 6 h). Better to decide on the σ
+  degeneracy first, since it changes what those runs mean.

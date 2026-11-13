@@ -1,7 +1,9 @@
 # P003: The particle model against the grid model
 
-- **Status:** planned (written 2026-11-12). The code is ready (`aaata_gtfs.model.particle`,
-  JAX; `scripts/particle_study.py real`); no notebook experiment has run it yet.
+- **Status:** in progress. First experiment E024 (start dependence on `shp-4-55`) stopped
+  after 2 of 8 starts: both reached a degenerate σ → 1 ft optimum that beats E019 on test
+  likelihood but forecasts worse. Needs a decision (σ floor / prior, bounded steps, or
+  choosing starts on CRPS) before the rest of E024 and the comparison below.
 - **Design, implementation and earlier results:** [tasks/particle-model.md](../../tasks/particle-model.md).
 
 ## Why
