@@ -52,9 +52,10 @@ particle Gibbs with ancestor sampling** (PGAS-SAEM). Background: [bus-position-m
   3. **Deferred until after the next study**: a persistent per-trip speed factor (for the
      under-coverage), a per-stop stop position (dwell pings sit ~40 ft off the stop), and a
      dwell that depends on being early (the hold vs long-dwell confusion).
-  4. **To discuss with the user:** sharing parameters across shapes. The main line now fits
-     every route on one street network (P002; E016–E023), pooling each stretch's trips;
-     the particle model is fitted per shape.
+  4. **Sharing parameters across shapes, P002-style** (speed and queue entry per network
+     group, lights per light node, stops per (stop node, route), the rest global):
+     implemented 2026-11-12 (`particle.network`, `particle_study.py network`; "Parameters
+     shared through the street network" below); first fit E025 (routes 4 and 104).
 - **Open questions:** moving speed against queueing (only the effective speed is
   identified); hold vs long-dwell modes at some stops (separate modes the sampler rarely
   crosses); with 40 trips SAEM only matches the truth's training likelihood (pseudo-counts,
@@ -357,7 +358,43 @@ centre counts as there), with `evaluate.constant_speed_scores` and
 out, since the filters pad to the longest trip. Prepared trips are cached with
 `trip_cache` (key: database, settings and the particle data code).
 
-## Tests (`tests/test_particle.py`, 21 tests)
+### Parameters shared through the street network (P002; added 2026-11-12, E025)
+
+As the grid model's network fit (`fit_network.py`), decided with the user: **speed and queue
+entry per network parameter group** (`network.parameter_groups`), **light parameters per
+light node**, **stop parameters (P(stop), dwell, P(hold)) per (stop node, route)**, and σ, ε,
+queue exit `r`, τ and `s_Q` global. `aaata_gtfs.model.particle.network`:
+
+- **Speed segments.** A shape's element segments can span several groups (a junction, or a
+  stop of another route, ends a group but isn't this shape's element), so
+  `ParticleLayout.boundaries` cuts them where the shape's path changes group, as
+  `network_layouts` cuts the grid layouts. A boundary is a change of speed law with nothing to
+  wait for: the step's law (and queue entry) is the **speed segment** it starts in, the
+  element segment plus the boundaries at or before `x` (`ModelTables.law`, `ParticleModel._law`,
+  the simulator); a step that crosses a boundary isn't affected; `k`, "red served", the light
+  approach and `Q`'s clipping stay per element. Boundaries within 25 ft of an element, an end or
+  the previous boundary are dropped; each speed segment takes the group covering most of it.
+- **Layouts:** each shape keeps its own `ParticleLayout` along its own geometry, with its stops
+  and lights at its path's stop and light node distances (exact; nothing dropped), and
+  `SharedLayout` row maps (`segment_row`, `light_row`, `stop_row`).
+- **Shared parameters** are a `ParticleParams` whose arrays have one entry per row; `gather`
+  gives a shape its own. The M-step is closed form in sums over trips, so sharing is: each
+  shape's conditional filter at its gathered θ, its statistics from its own tables (its `Q`
+  clipping at its own previous element, its trips' schedules for holds), `scatter`ed (added)
+  into the rows, and `m_step` on the sum. The pseudo-counts are per shared row. `network_saem`
+  runs one filter per shape per iteration (each layout is its own compiled program); with one
+  shape and identity rows it is `saem` exactly (tested).
+- **Starts:** `observed_group_speeds` (each group's mean speed between pings over every shape
+  that drives it, as the grid fits start) and `saem.start_values` (`--start-sigmas`).
+- **Step cap:** fitted step laws on some groups widen until a draw crosses more elements than
+  `--max-step-ft`'s passes allow (E024); `network_saem` and the script's scoring double the
+  shape's cap and retry on `CrossingCapExceeded` (the cap only bounds the passes).
+- `particle_study.py network --routes ...` prepares, trims and splits each shape's trips
+  exactly as `fit_network.py` (the same test trips per shape as E019), scores each shape as
+  `real` does, and saves `params.npz` (shared rows, row maps, split) and
+  `shapes/<id>/params.npz` + `layout.json`, which the visualiser offers shape by shape.
+
+## Tests (`tests/test_particle.py`, 21 tests; `tests/test_particle_network.py`, 10)
 
 | test | checks | against |
 |---|---|---|

@@ -1,0 +1,27 @@
+command: scripts/particle_study.py network --device gpu --data-path /scratch4/home/adempst/projects/AAATA-GTFS/data --start 2026-10-25T19:00 --end 2026-11-08T06:20 --seed 0 --holdout 0.25 --val-dates 20261104,20261107 --routes 4,104 --max-trips 150 --particles 500 --iters 400 --burn-in 200 --starts 3 --start-sigmas 25 --init-speeds observed --max-step-ft 3000 --ll-particles 2000 --ll-repeats 3 --forecast-particles 500 --forecast-samples 200 --max-horizon 900 --out notebook/experiments/E025-particle-network-washtenaw/runs/net
+code: 5e104e0; data: 2026-10-25T19:00:00-04:00 to 2026-11-08T06:20:00-05:00
+JAX on 1 gpu device(s), 1 shard(s)
+network and trips: 19621 trajectories reconstructed (703 s)
+network (static 18b3288bc4f1, routes 4,104): 202 parameter groups (median 352 ft), 84 lights, 83 (stop, route) rows
+  static:18b3288bc4f1:shp-4-55: 45391 ft, 88 speed segments (15 boundaries, 86 groups), 34 stops (5 timepoints), 38 lights; shared 87%; 150 training trips (11790 observations; 0 longer than 7200 s left out), 97 validation, 216 held out; 0 with pings in one second dropped
+  static:18b3288bc4f1:shp-4-06: 44833 ft, 88 speed segments (17 boundaries, 87 groups), 33 stops (5 timepoints), 37 lights; shared 78%; 150 training trips (11511 observations; 0 longer than 7200 s left out), 81 validation, 197 held out; 0 with pings in one second dropped
+  static:18b3288bc4f1:shp-104-02: 43827 ft, 72 speed segments (33 boundaries, 72 groups), 6 stops (6 timepoints), 32 lights; shared 78%; 10 training trips (454 observations; 0 longer than 7200 s left out), 0 validation, 3 held out; 0 with pings in one second dropped
+  static:18b3288bc4f1:shp-104-52: 41828 ft, 71 speed segments (31 boundaries, 70 groups), 6 stops (6 timepoints), 33 lights; shared 93%; 101 training trips (9182 observations; 0 longer than 7200 s left out), 12 validation, 38 held out; 0 with pings in one second dropped
+starting speeds observed per group: median 19.9 mph (10–90%: 14.0–26.3)
+  [start 0] iter 1: 57.24 s (filters 55.88 s), ESS/N 0.485, changed 0.752, γ 1.000, σ 30.6 ft, ε 0.4083, r 0.513, widest step (1e-6 quantile) 516 ft
+  [start 0] iter 2: 7.12 s (filters 6.76 s), ESS/N 0.397, changed 0.805, γ 1.000, σ 32.7 ft, ε 0.3328, r 0.520, widest step (1e-6 quantile) 648 ft
+  [start 0] iter 3: 7.13 s (filters 6.78 s), ESS/N 0.361, changed 0.764, γ 1.000, σ 34.7 ft, ε 0.2763, r 0.522, widest step (1e-6 quantile) 865 ft
+  [start 0] iter 20: 7.10 s (filters 6.76 s), ESS/N 0.347, changed 0.729, γ 1.000, σ 56.2 ft, ε 0.1100, r 0.438, widest step (1e-6 quantile) 22549 ft
+static:18b3288bc4f1:shp-4-55: a step crossed more elements than the cap allows; step cap now 6000 ft
+  static:18b3288bc4f1:shp-4-55: step cap raised to 6000 ft
+static:18b3288bc4f1:shp-104-52: a step crossed more elements than the cap allows; step cap now 6000 ft
+  static:18b3288bc4f1:shp-104-52: step cap raised to 6000 ft
+  [start 0] iter 40: 7.81 s (filters 7.42 s), ESS/N 0.335, changed 0.749, γ 1.000, σ 57.3 ft, ε 0.0865, r 0.226, widest step (1e-6 quantile) 98671 ft
+static:18b3288bc4f1:shp-4-06: a step crossed more elements than the cap allows; step cap now 6000 ft
+  static:18b3288bc4f1:shp-4-06: step cap raised to 6000 ft
+  [start 0] iter 60: 7.75 s (filters 7.38 s), ESS/N 0.220, changed 0.815, γ 1.000, σ 28.7 ft, ε 0.0077, r 0.033, widest step (1e-6 quantile) 98014 ft
+  [start 0] iter 80: 7.80 s (filters 7.44 s), ESS/N 0.195, changed 0.777, γ 1.000, σ 18.2 ft, ε 0.0086, r 0.038, widest step (1e-6 quantile) 12949310 ft
+  [start 0] iter 100: 7.78 s (filters 7.39 s), ESS/N 0.169, changed 0.733, γ 1.000, σ 11.1 ft, ε 0.0099, r 0.044, widest step (1e-6 quantile) 651551585 ft
+static:18b3288bc4f1:shp-4-06: a step crossed more elements than the cap allows; step cap now 12000 ft
+  static:18b3288bc4f1:shp-4-06: step cap raised to 12000 ft
+  [start 0] iter 120: 32.80 s (filters 32.18 s), ESS/N 0.152, changed 0.641, γ 1.000, σ 6.6 ft, ε 0.0126, r 0.047, widest step (1e-6 quantile) 3767935993 ft

@@ -60,8 +60,13 @@ E019's data range, seed and validation days, its test trips per shape are E019's
 
 ## Questions for the user before running
 
-- The particle model is per shape; the main line pools stretches across routes (P002).
-  Share its parameters across shapes too (and how), or compare per shape first?
+- ~~The particle model is per shape; the main line pools stretches across routes (P002).
+  Share its parameters across shapes too (and how), or compare per shape first?~~ Decided
+  2026-11-12: share them P002-style (speed / queue entry per network group, lights per light
+  node, stops per (stop node, route), the rest global). Implemented (`particle.network`,
+  `particle_study.py network`); first fit **E025** (routes 4 and 104, the four shapes on the
+  same test trips as E019), which the visualiser shows shape by shape. The per-shape start
+  dependence is E024.
 - Deferred until after this comparison (decided 2026-11-12): a per-trip speed factor, a
   per-stop stop position, a dwell that depends on being early.
 - GPU time for the real fits, or N = 100 on CPU devices first?

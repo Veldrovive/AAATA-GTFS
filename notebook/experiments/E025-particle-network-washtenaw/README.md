@@ -1,8 +1,8 @@
 # E025: The particle model on Washtenaw (routes 4 and 104), parameters shared through the network
 
 - **Date:** 2026-11-12
-- **Status:** planned
-- **Commit:** (the commit that adds this entry; the log's `code:` line)
+- **Status:** stopped (by the user, 2026-11-12 ~23:30, GPUs needed); not finished
+- **Commit:** 5e104e0 (clean; the log's `code:` line)
 - **Data:** as E019 / E023: `--start 2026-10-25T19:00 --end 2026-11-08T06:20` (local), the main
   database (`data/`); E019's split (`--seed 0 --holdout 0.25`, validation days 11-04 and 11-07).
   The per-shape trips, trimming and split are `fit_network.py`'s: checked on this data, the
@@ -97,5 +97,42 @@ from E023's per-trip test scores; CRPS in ft at 60 / 300 / 600 / 900 s, 80% cove
 and at most 150 training trips per shape.)
 
 ## Results
+Launched 2026-11-12 23:08 on GPU 5 (tmux `AAATA:E025`) from 5e104e0; **stopped at ~23:38 by the
+user** (the GPUs were needed by a labmate). Data preparation took 12 min (the database had
+changed since the timing runs, so the trip cache missed). Start 0 reached SAEM iteration
+~120 of 400 (all burn-in); no start finished, so **nothing was saved but `runs/net.log`**
+(no `start*.npz`, no shared fit, no per-shape scores, nothing for the visualiser).
+
+What the log shows (start 0: σ 25 ft, observed group speeds, uninformed queue):
+
+| iter | s / iter | ESS/N | σ ft | ε | r | widest step law, 1e-6 quantile |
+|---|---|---|---|---|---|---|
+| 1 | 57 (compiling) | 0.49 | 30.6 | 0.408 | 0.51 | 516 ft |
+| 40 | 7.8 | 0.34 | 57.3 | 0.087 | 0.23 | 99,000 ft |
+| 60 | 7.8 | 0.22 | 28.7 | 0.008 | 0.033 | 98,000 ft |
+| 80 | 7.8 | 0.20 | 18.2 | 0.009 | 0.038 | 1.3e7 ft |
+| 100 | 7.8 | 0.17 | 11.1 | 0.010 | 0.044 | 6.5e8 ft |
+| 120 | 32.8 | 0.15 | 6.6 | 0.013 | 0.047 | 3.8e9 ft |
+
+- Unlike the 25–30-iteration timing runs (σ rising to 53–58 ft), σ turned around after
+  iteration ~40 and fell towards the low-σ basin and below it (6.6 ft by iteration 120, still
+  falling), with ε ≈ 1% and long, rare queued stops (r ≈ 0.04: ~25 s queues). This is E024's
+  single-shape `s10u` path (σ down to its 1 ft floor) again, now with shared parameters.
+- At the same time some groups' step laws widened without bound (1e-6 quantile of a step
+  from 500 ft to 3.8 × 10⁹ ft): the step cap was doubled on `shp-4-55`, `shp-4-06` and
+  `shp-104-52` (3,000 → 6,000 → 12,000 ft on `shp-4-06`), and each doubling makes the masked
+  GPU step slower (7.8 → 32.8 s per iteration at 12,000 ft). The groups concerned weren't
+  identified before the stop (rarely visited, short groups are the suspects: the step spread's
+  pseudo-count is one observation per row).
 
 ## Conclusions
+Not reached; the fit was stopped before any start finished. What remains:
+
+1. Run E025 to the end (`run.sh`, ~2.5–3 h on one GPU at the measured speeds, more if caps
+   keep doubling), or first decide what to do about the two pathologies above, which will
+   affect any particle fit (E024 sees them too): σ collapsing below the GPS noise, and step
+   laws on a few rows widening without bound (perhaps a floor on σ and a stronger prior or a
+   cap on the step spread; a model decision for the user).
+2. Then the per-shape comparison with E019 / E023 (`compare.py`), the sanity checks it prints,
+   and the visualiser check on this run (`viz_app.py --models-dir .../runs`; tested end to end
+   on a short scratch fit of the same four shapes).
