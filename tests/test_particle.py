@@ -992,3 +992,47 @@ def test_particle_study_runs(tmp_path: Any) -> None:
     assert {"truth", "fit", "constant speed"} <= set(summary["forecasts"])
     saved = np.load(out / "params.npz")
     assert "fitted_seg_mu" in saved and "true_seg_mu" in saved and str(saved["code_version"])
+
+
+def test_trip_scores_sum_to_score_samples() -> None:
+    """Per-trip sums of the forecast scores add up to `score_samples`' means."""
+    from aaata_gtfs.model.particle.forecast import score_samples, trip_scores
+
+    rng = np.random.default_rng(0)
+    rows, h, n = 40, 3, 50
+    samples = rng.normal(0, 100, (rows, h, n))
+    truth = rng.normal(0, 120, (rows, h))
+    scored = rng.random((rows, h)) < 0.8
+    trip = rng.integers(0, 5, rows)
+    by_trip = trip_scores(samples, truth, scored, trip, 6)
+    assert by_trip["n"][5].sum() == 0 and by_trip["n"].sum() == scored.sum()
+    for k, s in enumerate(score_samples(samples, truth, scored, np.arange(h))):
+        cnt = by_trip["n"][:, k].sum()
+        assert cnt == s.n
+        assert by_trip["crps"][:, k].sum() / cnt == pytest.approx(s.crps_ft)
+        assert by_trip["abs_err"][:, k].sum() / cnt == pytest.approx(s.median_abs_ft)
+        assert by_trip["err"][:, k].sum() / cnt == pytest.approx(s.median_bias_ft)
+        assert by_trip["inside"][:, k].sum() / cnt == pytest.approx(s.coverage)
+
+
+def test_observed_speed_start() -> None:
+    """Trips at 20 mph on the first half and 40 mph on the second, with a
+    stationary stretch (left out), give those speeds per segment."""
+    from aaata_gtfs.model.particle.params import FTPS_PER_MPH
+    from aaata_gtfs.model.particle.saem import observed_speed_start, observed_speeds_ftps
+
+    layout = ParticleLayout("two", 2000.0, (ParticleElement("light", 1000.0, "1"),))
+    v1, v2 = 20 * FTPS_PER_MPH, 40 * FTPS_PER_MPH
+    t_mid = 1000.0 / v1  # 34.1 s: one 5 s interval straddles the light
+    steps = np.arange(0, 200, 5)
+    dist = np.where(steps <= t_mid, steps * v1, 1000.0 + (steps - t_mid) * v2)
+    # 60 s standing at 500 ft (left out: slower than 8 mph).
+    steps = np.concatenate([steps[steps < 25], [50], steps[steps >= 25] + 60])
+    dist = np.concatenate([dist[:5], [dist[4] + 0.0], dist[5:]])
+    keep = dist <= 2000.0
+    trip = ParticleTrip(steps[keep], dist[keep], np.zeros(0, dtype=int), np.zeros(0, dtype=bool))
+    v = observed_speeds_ftps(layout, [trip] * 20, prior_s=0.0)
+    np.testing.assert_allclose(v[0], v1, rtol=0.05)  # (the straddling interval mixes the two)
+    np.testing.assert_allclose(v[1], v2, rtol=0.05)
+    p = observed_speed_start(uninformed_params(layout), layout, [trip] * 20)
+    np.testing.assert_allclose(p.moving_speed_mph(), observed_speeds_ftps(layout, [trip] * 20) / FTPS_PER_MPH)

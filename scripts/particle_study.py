@@ -13,9 +13,13 @@ Fits of the particle bus position model by PGAS-SAEM (tasks/particle-model.md).
   and `--trim-terminals` stage; a seeded `--holdout` test split; validation
   days `--val-dates` as `fit_network.py`), so the test trips and the scores
   are comparable with the notebook's grid fits for the same data, seed and
-  shape. With `--starts K`, K fits from different starting values
-  (`saem.start_values`), the one with the best validation log-likelihood
-  kept. The test split is scored as `fit_shape.py` scores it
+  shape. Starting values are uninformed, or `--init`'s fit, changed by the
+  `--init-*` options. With `--starts K`, K fits from different starting
+  values (`saem.start_values`), the one with the best validation
+  log-likelihood kept; every start is scored on everything (training,
+  validation and test log-likelihood, test forecasts, saved in
+  `start<i>.npz` with its θ traces and per-trip test scores), but only
+  validation chooses. The test split is scored as `fit_shape.py` scores it
   (`evaluate.constant_speed_scores`, forecasts against the observed ping
   nearest each horizon, `print_forecast_table`), plus the held-out
   log-likelihood per observation, holds per stop, where buses wait for reds
@@ -41,7 +45,7 @@ import os
 import shlex
 import sys
 import time
-from dataclasses import asdict
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -71,6 +75,19 @@ def configure_jax(args: argparse.Namespace) -> None:
         if not visible or "," in visible:
             sys.exit("--device gpu needs CUDA_VISIBLE_DEVICES set to exactly one (free) GPU")
         os.environ["JAX_PLATFORMS"] = "cuda"
+
+
+#: z of the 1e-6 upper quantile of a normal: one-second steps above `exp(mu + Z * sigma)` happen once in 10⁶.
+TAIL_Z = 4.753
+
+
+def tail_step_ft(theta: ParticleParams) -> float:
+    """The longest one-second step (ft) over segments at its 1e-6 upper quantile (cf. `--max-step-ft`)."""
+    return float(np.exp(theta.seg_mu + TAIL_Z * theta.seg_sigma).max())
+
+
+def tail_segment(theta: ParticleParams) -> int:
+    return int(np.argmax(theta.seg_mu + TAIL_Z * theta.seg_sigma))
 
 
 class Runner:
@@ -110,9 +127,10 @@ class Runner:
         t0 = time.time()
 
         def progress(k: int, theta: ParticleParams, it: IterationInfo) -> None:
-            if k == 1 or k % max(args.iters // 20, 1) == 0:
+            if k <= 20 or k % max(args.iters // 20, 1) == 0:
                 print(f"  [{label}] iter {k}: {it.seconds:.2f} s, ESS/N {it.ess:.3f}, changed {it.changed:.3f}, "
-                      f"γ {it.gamma:.3f}, σ {theta.sigma_ft:.1f} ft, r {theta.queue_exit:.3f}", flush=True)
+                      f"γ {it.gamma:.3f}, σ {theta.sigma_ft:.1f} ft, r {theta.queue_exit:.3f}, "
+                  f"step 1e-6 quantile {tail_step_ft(theta):.0f} ft (segment {tail_segment(theta)})", flush=True)
 
         config = SaemConfig(args.particles, args.iters, args.burn_in, args.alpha)
         res = saem(ParticleFamily(layout), start, batch_of(trips), config, self.seed + seed_offset, progress,
@@ -121,8 +139,9 @@ class Runner:
         return res
 
     def log_lik(self, params: ParticleParams, layout: ParticleLayout, trips: list[ParticleTrip], n: int,
-                repeats: int) -> dict[str, float]:
-        """Held-out log-likelihood per observation (bootstrap filter, `repeats` independent runs)."""
+                repeats: int, per_trip: bool = False) -> Any:
+        """Held-out log-likelihood per observation (bootstrap filter, `repeats`
+        independent runs); with `per_trip`, also each trip's `[repeats, B]` estimates."""
         from aaata_gtfs.model.particle.data import batch_of
         from aaata_gtfs.model.particle.smc import estimate_log_lik, filter_batch
 
@@ -133,8 +152,9 @@ class Runner:
         per_repeat = ll.sum(1) / n_scored
         # On the likelihood scale: the log of the mean estimate per trip.
         pooled = (np.logaddexp.reduce(ll, 0) - math.log(repeats)).sum() / n_scored
-        return {"mean": float(per_repeat.mean()), "sd": float(per_repeat.std(ddof=1)) if repeats > 1 else float("nan"),
-                "pooled": float(pooled), "repeats": repeats, "particles": n}
+        out = {"mean": float(per_repeat.mean()), "sd": float(per_repeat.std(ddof=1)) if repeats > 1 else float("nan"),
+               "pooled": float(pooled), "repeats": repeats, "particles": n}
+        return (out, ll) if per_trip else out
 
     def forecast(self, params: ParticleParams, layout: ParticleLayout, trips: list[ParticleTrip],
                  ahead: Any, args: argparse.Namespace) -> np.ndarray:
@@ -479,17 +499,107 @@ def prepare_real(args: argparse.Namespace, start: float, end: float) -> Any:
     return prepared
 
 
+def initial_params(args: argparse.Namespace, layout: ParticleLayout, train: list[ParticleTrip]
+                   ) -> tuple[ParticleParams, dict[str, Any]]:
+    """The starting values: `--init`'s fit or uninformed values, then the
+    `--init-*` changes, in that order; with what was set."""
+    from aaata_gtfs.model.particle.params import ParticleParams, uninformed_params
+    from aaata_gtfs.model.particle.saem import observed_speed_start
+
+    what: dict[str, Any] = {"base": "uninformed"}
+    p = uninformed_params(layout)
+    if args.init is not None:  # a warm start from another fit of this layout
+        p = ParticleParams.from_dict(dict(np.load(args.init)), "fitted_")
+        what["base"] = str(args.init)
+    if args.init_speeds == "observed":
+        p = observed_speed_start(p, layout, train)
+    elif args.init_speeds == "perturbed":
+        factor = np.random.default_rng([args.seed, 7]).lognormal(0.0, args.init_speed_sd, len(p.seg_mu))
+        p = replace(p, seg_mu=p.seg_mu + np.log(factor))
+    if args.init_speeds != "base":
+        what["speeds"] = args.init_speeds
+    if args.init_queue == "long":
+        p = replace(p, queue_exit=0.1, seg_queue=np.full_like(p.seg_queue, 0.02))
+        what["queue"] = "long"
+    if args.init_sigma_ft is not None:
+        p = replace(p, sigma_ft=args.init_sigma_ft)
+    what.update(sigma_ft=p.sigma_ft, queue_exit=p.queue_exit, queue_entry=float(np.median(p.seg_queue)),
+                effective_mph_lw=float(p.effective_speed_mph() @ (layout.segment_lengths_ft() / layout.length_ft)))
+    return p, what
+
+
+@dataclass
+class RealSetup:
+    """What every start of a real fit is scored on."""
+
+    layout: ParticleLayout
+    train: list[ParticleTrip]
+    val: list[ParticleTrip]
+    test: list[ParticleTrip]
+    train_ll: list[ParticleTrip]  # the training trips whose likelihood is reported
+    test_obs: list[TripObservations]
+    end_ft: float
+    horizons: np.ndarray
+    origin_trip: np.ndarray
+    lags: np.ndarray
+    truth: np.ndarray
+    scored: np.ndarray
+
+
+def fit_and_score(runner: Runner, setup: RealSetup, p0: ParticleParams, what: dict[str, Any], i: int,
+                  args: argparse.Namespace) -> tuple[SaemResult, dict[str, Any], dict[str, np.ndarray]]:
+    """One start: the fit, then (all reported; only validation may choose
+    between starts) the log-likelihood per observation of training, validation
+    and test trips and the test forecasts, with per-trip test scores for
+    paired comparisons."""
+    from aaata_gtfs.model.particle.forecast import score_samples, trip_scores
+
+    layout = setup.layout
+    res = runner.fit(layout, p0, setup.train, args, f"{layout.key} start {i}", seed_offset=1000 * i)
+    fitted = res.params
+    series = trace_series(res.trace, layout)
+    row: dict[str, Any] = {**what, "fitted": fit_summary(layout, fitted),
+                           "iterations": iteration_stats(res.info, args.burn_in),
+                           "traces": {k: trace_stats(v, args.burn_in) for k, v in series.items()}}
+    t0 = time.time()
+    lls: dict[str, dict[str, float]] = {}
+    per_trip: dict[str, np.ndarray] = {}
+    for name, part in (("train", setup.train_ll), ("validation", setup.val), ("test", setup.test)):
+        if part:
+            lls[name], per_trip[f"{name}_ll"] = runner.log_lik(fitted, layout, part, args.ll_particles,
+                                                               args.ll_repeats, per_trip=True)
+    row["log_lik"] = lls
+    print(f"start {i}: log-lik per observation ({time.time() - t0:.0f} s)", flush=True)
+    print_log_lik(lls)
+    t0 = time.time()
+    samples = np.minimum(runner.forecast(fitted, layout, setup.test, np.where(setup.scored, setup.lags, -1), args),
+                         setup.end_ft)
+    truth = np.nan_to_num(setup.truth)
+    row["forecasts"] = scores_dict(score_samples(samples, truth, setup.scored, setup.horizons))
+    by_trip = trip_scores(samples, truth, setup.scored, setup.origin_trip, len(setup.test))
+    print(f"start {i}: test forecasts ({time.time() - t0:.0f} s): CRPS at "
+          + ", ".join(f"{s['horizon_s']} s {s['crps_ft']:.0f}" for s in row["forecasts"]
+                      if s["horizon_s"] in (60, 300, 600, 900)) + " ft", flush=True)
+    arrays = {**{f"fitted_{k}": v for k, v in fitted.as_dict().items()},
+              **{f"start_{k}": v for k, v in p0.as_dict().items()},
+              **{f"trace_{k}": v for k, v in series.items()},
+              **{f"test_trip_{k}": v for k, v in by_trip.items()}, **per_trip,
+              "test_n_obs": np.array([len(t.steps) - 1 for t in setup.test]), "horizons": setup.horizons,
+              "seconds": np.array([it.seconds for it in res.info]), "ess": np.array([it.ess for it in res.info]),
+              "changed": np.array([it.changed for it in res.info])}
+    return res, row, arrays
+
+
 def real(args: argparse.Namespace) -> None:
     from aaata_gtfs import db
     from aaata_gtfs.config import db_path
     from aaata_gtfs.model.chain import FTPS_PER_MPH
     from aaata_gtfs.model.evaluate import constant_speed_scores, print_forecast_table
     from aaata_gtfs.model.particle.data import batch_of, split_trips
-    from aaata_gtfs.model.particle.forecast import forecast_origins, score_samples
-    from aaata_gtfs.model.particle.params import ParticleParams, uninformed_params
+    from aaata_gtfs.model.particle.forecast import forecast_origins
     from aaata_gtfs.model.particle.saem import start_values
     from aaata_gtfs.model.particle.smc import make_filter_batch
-    from aaata_gtfs.model.simulate import ping_targets
+    from aaata_gtfs.model.simulate import HorizonScore, ping_targets
     from aaata_gtfs.queries import data_time_range
 
     out = args.out
@@ -528,39 +638,44 @@ def real(args: argparse.Namespace) -> None:
         "validation_observations": sum(len(t.steps) for t in val),
         "test_observations": sum(len(t.steps) for t in test)})
 
-    base = uninformed_params(layout)
-    if args.init is not None:  # a warm start from another fit of this layout
-        base = ParticleParams.from_dict(dict(np.load(args.init)), "fitted_")
+    # The test targets (as fit_shape.py scores them) and the constant-speed baseline, shared by every start.
+    end_ft = float(prepared.grid_layout.cell_centers_ft()[-1])
+    train_obs = [prepared.observations[i] for i in train_i]
+    speed = float(np.median([(t.dist_ft[-1] - t.dist_ft[0]) / t.steps[-1] for t in train_obs if t.steps[-1] > 0]))
+    horizons = np.arange(0, args.max_horizon + 1, args.horizon_step)
+    trip, origin = forecast_origins(make_filter_batch(batch_of(test)))
+    lags, truth, scored = ping_targets(test_obs, trip, origin, horizons, end_ft)
+    n_ll = len(train) if args.train_ll_trips is None else min(args.train_ll_trips, len(train))
+    setup = RealSetup(layout, train, val, test, train[:n_ll], test_obs, end_ft, horizons, trip, lags, truth, scored)
+    baseline = constant_speed_scores(test_obs, speed, horizons, end_ft)
+    summary["constant_speed"] = {"mph": speed / FTPS_PER_MPH, "forecasts": scores_dict(baseline)}
+
+    base, base_what = initial_params(args, layout, train)
     if args.starts > 1 and not val:
         sys.exit("--starts needs validation trips (--val-dates): the starts are compared on them")
     starts = start_values(base, args.starts, args.seed) if args.starts > 1 else [(base, {"start": 0.0})]
     fits, rows = [], []
     for i, (p0, what) in enumerate(starts):
-        res = runner.fit(layout, p0, train, args, f"{layout.key} start {i}", seed_offset=1000 * i)
-        row: dict[str, Any] = {**what, "fitted": fit_summary(layout, res.params),
-                               "iterations": iteration_stats(res.info, args.burn_in)}
-        if val:
-            row["validation"] = runner.log_lik(res.params, layout, val, args.ll_particles, args.ll_repeats)
-            print(f"start {i}: validation log-lik {row['validation']['mean']:.4f} ± {row['validation']['sd']:.4f}",
-                  flush=True)
-        np.savez(out / f"start{i}.npz", allow_pickle=False, **{f"fitted_{k}": v for k, v in res.params.as_dict().items()},
-                 **{f"start_{k}": v for k, v in p0.as_dict().items()})
+        res, row, arrays = fit_and_score(runner, setup, p0, {**base_what, **what}, i, args)
+        np.savez(out / f"start{i}.npz", allow_pickle=False, **arrays)
         fits.append(res)
         rows.append(row)
-    best = max(range(len(fits)), key=lambda i: rows[i]["validation"]["mean"]) if val else 0
+    best = max(range(len(fits)), key=lambda i: rows[i]["log_lik"]["validation"]["mean"]) if val else 0
     if len(fits) > 1:
-        print("\n| start | initial σ | initial r / a | validation | σ ft | ε | r | a median | τ | s_Q |"
-              "\n|---|---|---|---|---|---|---|---|---|---|")
+        print("\n| start | initial σ | initial r / a | validation | test (reported only) | CRPS 600 s (test) | σ ft | "
+              "ε | r | a median | τ | s_Q |\n|---|---|---|---|---|---|---|---|---|---|---|---|")
         for i, r in enumerate(rows):
-            v, f = r["validation"], r["fitted"]
+            v, t, f = r["log_lik"]["validation"], r["log_lik"]["test"], r["fitted"]
+            c600 = next((s["crps_ft"] for s in r["forecasts"] if s["horizon_s"] == 600), float("nan"))
             print(f"| {i}{' *' if i == best else ''} | {r['sigma_ft']:.0f} | {r['queue_exit']:.2f} / "
-                  f"{r['queue_entry']:.2f} | {v['mean']:.4f} ± {v['sd']:.4f} | {f['sigma_ft']:.1f} | "
-                  f"{f['outlier']:.4f} | {f['queue_exit_r']:.3f} | {f['queue_entry_a_median']:.4f} | "
-                  f"{f['red_tau']:.3f} | {f['red_q_sigma']:.3f} |")
+                  f"{r['queue_entry']:.2f} | {v['mean']:.4f} ± {v['sd']:.4f} | {t['mean']:.4f} | {c600:.0f} | "
+                  f"{f['sigma_ft']:.1f} | {f['outlier']:.4f} | {f['queue_exit_r']:.3f} | "
+                  f"{f['queue_entry_a_median']:.4f} | {f['red_tau']:.3f} | {f['red_q_sigma']:.3f} |")
         print(f"chosen by validation log-likelihood: start {best}")
     res, p0 = fits[best], starts[best][0]
     fitted = res.params
-    summary.update(starts=rows, chosen_start=best, fitted_summary=fit_summary(layout, fitted))
+    chosen = rows[best]
+    summary.update(starts=rows, chosen_start=best, fitted_summary=chosen["fitted"])
     print(f"\nσ {fitted.sigma_ft:.1f} ft, outliers {fitted.outlier:.3f}, τ {fitted.red_tau:.3f}, queue exit r "
           f"{fitted.queue_exit:.3f}, queue entry a: median {np.median(fitted.seg_queue[1:]):.3f}")
     summary["p_hold"] = hold_table(fitted, None, res, timepoint)
@@ -569,41 +684,29 @@ def real(args: argparse.Namespace) -> None:
     print(f"\np_hold (stops after the first): {np.mean(ph < 0.1):.0%} below 0.1, {np.mean(ph > 0.9):.0%} above 0.9; "
           f"timepoints mean {fitted.p_hold[timepoint][1:].mean() if timepoint[1:].any() else float('nan'):.2f}, "
           f"others mean {fitted.p_hold[~timepoint].mean() if (~timepoint).any() else float('nan'):.2f}")
-    series = trace_series(res.trace, layout)
-    summary["traces"] = {k: trace_stats(v, args.burn_in) for k, v in series.items()}
+    summary["traces"] = chosen["traces"]
 
-    # The test split, scored as fit_shape.py scores it.
-    print("\nheld-out log-likelihood per observation (bootstrap filter)", flush=True)
-    lls = {"test": runner.log_lik(fitted, layout, test, args.ll_particles, args.ll_repeats)}
-    print_log_lik(lls)
-    summary["log_lik"] = lls
-    end_ft = float(prepared.grid_layout.cell_centers_ft()[-1])
-    train_obs = [prepared.observations[i] for i in train_i]
-    speed = float(np.median([(t.dist_ft[-1] - t.dist_ft[0]) / t.steps[-1] for t in train_obs if t.steps[-1] > 0]))
-    horizons = np.arange(0, args.max_horizon + 1, args.horizon_step)
-    trip, origin = forecast_origins(make_filter_batch(batch_of(test)))
-    lags, truth, scored = ping_targets(test_obs, trip, origin, horizons, end_ft)
-    t0 = time.time()
-    # Beyond the grid's last cell centre counts as there, as the grid model scores it.
-    samples = np.minimum(runner.forecast(fitted, layout, test, np.where(scored, lags, -1), args), end_ft)
-    results = {"particle": score_samples(samples, np.nan_to_num(truth), scored, horizons),
-               "constant speed": constant_speed_scores(test_obs, speed, horizons, end_ft)}
-    print(f"\nheld-out forecasts ({time.time() - t0:.0f} s); constant-speed baseline {speed / FTPS_PER_MPH:.1f} mph "
+    print("\nlog-likelihood per observation of the chosen start (bootstrap filter)")
+    print_log_lik(chosen["log_lik"])
+    summary["log_lik"] = chosen["log_lik"]
+    results = {"particle": [HorizonScore(**s) for s in chosen["forecasts"]], "constant speed": baseline}
+    print(f"\nheld-out forecasts of the chosen start; constant-speed baseline {speed / FTPS_PER_MPH:.1f} mph "
           f"(median over training trips)")
     print_forecast_table(results)
-    summary["forecasts"] = {k: scores_dict(v) for k, v in results.items()}
+    summary["forecasts"] = {"particle": chosen["forecasts"], "constant speed": scores_dict(baseline)}
 
     arrays: dict[str, Any] = {**{f"fitted_{k}": v for k, v in fitted.as_dict().items()},
                               **{f"start_{k}": v for k, v in p0.as_dict().items()},
-                              **{f"trace_{k}": v for k, v in series.items()},
+                              **{f"trace_{k}": v for k, v in trace_series(res.trace, layout).items()},
                               **provenance_arrays(prov), "layout_key": np.array(layout.key),
                               "chosen_start": np.array(best)}
     for prefix, part in (("train", train), ("val", val), ("test", test)):
         arrays[f"{prefix}_trip_id"] = np.array([t.trip_id or "" for t in part])
         arrays[f"{prefix}_service_date"] = np.array([t.service_date or "" for t in part])
-    np.savez_compressed(out / "path.npz", x=np.asarray(res.path.x), k=np.asarray(res.path.k),
-                        mode=np.asarray(res.path.mode), kind=np.asarray(res.path.kind),
-                        entry=np.asarray(res.path.entry))
+    if args.save_path:
+        np.savez_compressed(out / "path.npz", x=np.asarray(res.path.x), k=np.asarray(res.path.k),
+                            mode=np.asarray(res.path.mode), kind=np.asarray(res.path.kind),
+                            entry=np.asarray(res.path.entry))
     save(out, summary, arrays)
 
 
@@ -663,6 +766,16 @@ def main() -> None:
                     help="Fits from different starting values (saem.start_values), the best by validation "
                          "log-likelihood (default: 1)")
     rl.add_argument("--init", type=Path, help="Start from this fit's params.npz instead of uninformed values")
+    rl.add_argument("--init-sigma-ft", type=float, help="Then set the starting observation noise σ (ft)")
+    rl.add_argument("--init-queue", choices=("base", "long"), default="base",
+                    help="Then 'long': start with long, rare queued stops (r 0.1, a 0.02 on every segment)")
+    rl.add_argument("--init-speeds", choices=("base", "observed", "perturbed"), default="base",
+                    help="Then set each segment's moving speed to its observed one (saem.observed_speed_start), "
+                         "or multiply it by a seeded log-normal factor (--init-speed-sd)")
+    rl.add_argument("--init-speed-sd", type=float, default=0.3, help="sd of log of --init-speeds perturbed's factor")
+    rl.add_argument("--train-ll-trips", type=int,
+                    help="Report the training log-likelihood on the first this many training trips (default: all)")
+    rl.add_argument("--save-path", action="store_true", help="Also save the chosen fit's last sampled paths (path.npz)")
     rl.add_argument("--ll-particles", type=int, default=2000, help="Bootstrap particles for held-out likelihood")
     rl.add_argument("--ll-repeats", type=int, default=3)
     rl.add_argument("--max-horizon", type=int, default=900, help="Longest forecast horizon, s (default: 900)")

@@ -30,10 +30,10 @@ from typing import Any, Generic, Protocol, Self, TypeVar
 import jax
 import numpy as np
 
-from aaata_gtfs.model.particle.data import TripBatch
+from aaata_gtfs.model.particle.data import ParticleTrip, TripBatch
 from aaata_gtfs.model.particle.layout import ParticleLayout
 from aaata_gtfs.model.particle.model import MAX_STEP_FT, ParticleModel, RefAux, State
-from aaata_gtfs.model.particle.params import ParticleParams
+from aaata_gtfs.model.particle.params import FTPS_PER_MPH, ParticleParams
 from aaata_gtfs.model.particle.smc import SmcModel, filter_batch, run_filter, to_host
 from aaata_gtfs.model.particle.stats import Prior, SuffStats, m_step, path_statistics
 from aaata_gtfs.model.particle.tables import NMAX, ModelTables
@@ -199,3 +199,34 @@ def start_values(base: ParticleParams, k: int, seed: int) -> list[tuple[Particle
         what.update(queue_exit=p.queue_exit, queue_entry=float(np.median(p.seg_queue)))
         out.append((p, what))
     return out
+
+
+def observed_speeds_ftps(layout: ParticleLayout, trips: list[ParticleTrip], min_speed_mph: float = 8.0,
+                         prior_s: float = 30.0) -> np.ndarray:
+    """Each segment's mean speed while moving (ft/s) from the pings, for
+    starting values, as the grid model's `data.observed_segment_speeds`:
+    between consecutive pings the bus moves at a constant speed (distances
+    made non-decreasing first); intervals slower than `min_speed_mph` (waits,
+    queues) are left out; each segment gets the distance and time spent on it,
+    shrunk towards the route's speed by `prior_s` seconds' worth of it."""
+    edges = np.concatenate([[0.0], np.cumsum(layout.segment_lengths_ft())])
+    dist, time_s = np.zeros(layout.n_segments), np.zeros(layout.n_segments)
+    for trip in trips:
+        y = np.maximum.accumulate(np.clip(trip.dist_ft, 0.0, layout.length_ft))
+        for t0, t1, y0, y1 in zip(trip.steps[:-1], trip.steps[1:], y[:-1], y[1:]):
+            moved = y1 - y0
+            if moved <= 0 or moved < min_speed_mph * FTPS_PER_MPH * (t1 - t0):
+                continue
+            overlap = np.clip(np.minimum(edges[1:], y1) - np.maximum(edges[:-1], y0), 0.0, None)
+            dist += overlap
+            time_s += overlap * (t1 - t0) / moved
+    route = dist.sum() / time_s.sum() if time_s.sum() > 0 else 15 * FTPS_PER_MPH
+    return (dist + prior_s * route) / (time_s + prior_s)
+
+
+def observed_speed_start(base: ParticleParams, layout: ParticleLayout, trips: list[ParticleTrip],
+                         min_speed_mph: float = 8.0) -> ParticleParams:
+    """`base` with each segment's mean moving step set to its observed speed
+    (`observed_speeds_ftps`), keeping `base`'s step spread."""
+    v = observed_speeds_ftps(layout, trips, min_speed_mph)
+    return replace(base, seg_mu=np.log(v) - base.seg_sigma**2 / 2)

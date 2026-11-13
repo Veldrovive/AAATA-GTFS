@@ -233,9 +233,9 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     ancestor weights), `stats.py` (numpy `path_statistics` with Gibbs draws of what a
     path leaves open, `m_step`, `Prior` pseudo-counts, `queue_wait_correlation`),
     `saem.py` (`saem` over a `Family`, `FitOptions` (shards, GPU settings),
-    `ParticleFamily`, `start_values` for multi-start real fits), `forecast.py`
+    `ParticleFamily`, `start_values` for multi-start real fits, `observed_speed_start`), `forecast.py`
     (`propagate`; `forecast` at per-origin steps ahead, for the main line's
-    `ping_targets`; `forecast_horizons`; `score_samples`), `discrete.py` (the grid
+    `ping_targets`; `forecast_horizons`; `score_samples`; `trip_scores`: per-trip sums for paired comparisons), `discrete.py` (the grid
     model's chain under the protocol, dense, and its complete-data M-step: for exact
     checks), `study.py` (the grid study's route for a seed, particle truths,
     `recovery_errors`). **`model.py` (hazards, ancestor weights) must agree with
@@ -305,7 +305,10 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   recovery, mixing, held-out likelihood and forecasts on simulated trips; `real` fits one
   shape with the trips, split (`--holdout`, `--seed`, `--val-dates`) and scoring of
   `fit_shape.py`, so its test scores compare with the notebook's grid fits, and
-  `--starts K` chosen on the validation days; both print and save their command, commit
+  `--starts K` chosen on the validation days (every start scored on training, validation and
+  test, saved in `start<i>.npz` with θ traces and per-trip test scores; only validation
+  chooses); starting values `--init`, `--init-sigma-ft`, `--init-queue long`,
+  `--init-speeds observed|perturbed`; both print and save their command, commit
   and data range; `--shards D` uses D host CPU devices, `--device gpu` one GPU) and
   `run_particle_study.sh` (its launcher: `sim` / `real` phases in CPU lanes, a GPU only
   with `DEVICE=gpu GPU=<id>`), `particle_bench.py` (`iteration` / `table`: seconds per
@@ -449,7 +452,10 @@ restarted (E019).
   (the statistics' shapes change every iteration; that made SAEM 5× slower).
 - In the JAX filter, a lane whose step needs more crossing passes than `n_cross` raises
   `CrossingCapExceeded`; raise `max_step_ft` / `n_cross` for layouts with tightly packed
-  elements, never ignore it.
+  elements, never ignore it. On real route 4 the fitted log-normal step laws get wide
+  (log sd ~0.95 on some segments), so the default 300 ft overflowed within 20 SAEM
+  iterations; E024 uses `--max-step-ft 3000` (10 passes, ~35% slower per iteration).
+  `particle_study.py` prints the widest segment's 1e-6 step quantile as it fits.
 - CARTO basemap tiles watermark without a key; the visualiser uses Esri World Gray Canvas
   (credit shown).
 

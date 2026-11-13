@@ -175,3 +175,31 @@ def score_samples(samples: np.ndarray, truth: np.ndarray, scored: np.ndarray, ho
         out.append(HorizonScore(int(h), int(m.sum()), float(crps.mean()), float(np.abs(err).mean()),
                                 float(err.mean()), float(inside.mean())))
     return out
+
+
+def trip_scores(samples: np.ndarray, truth: np.ndarray, scored: np.ndarray, trip: np.ndarray, n_trips: int,
+                level: float = 0.8) -> dict[str, np.ndarray]:
+    """Per-trip sums of `score_samples`' per-forecast scores, for paired
+    comparisons by trip (bootstraps over trips): `[n_trips, H]` arrays `n`
+    (forecasts scored), `crps`, `abs_err` (|median − truth|), `err`
+    (median − truth) and `inside` (truth in the central `level` interval).
+    Dividing the column sums by `n`'s gives `score_samples`' numbers."""
+    h = samples.shape[1]
+    out = {k: np.zeros((n_trips, h)) for k in ("n", "crps", "abs_err", "err", "inside")}
+    for k in range(h):
+        m = scored[:, k]
+        if not m.any():
+            continue
+        srt = np.sort(samples[m, k], -1).astype(float)
+        n = srt.shape[-1]
+        median = np.quantile(srt, 0.5, axis=-1)
+        low = np.quantile(srt, (1 - level) / 2, axis=-1)
+        high = np.quantile(srt, (1 + level) / 2, axis=-1)
+        spread = srt @ ((2 * np.arange(1, n + 1) - n - 1) / n**2 * 2)
+        t = truth[m, k]
+        b = trip[m]
+        err = median - t
+        for name, v in (("n", np.ones(len(t))), ("crps", np.abs(srt - t[:, None]).mean(-1) - 0.5 * spread),
+                        ("abs_err", np.abs(err)), ("err", err), ("inside", ((low <= t) & (t <= high)).astype(float))):
+            np.add.at(out[name][:, k], b, v)
+    return out
