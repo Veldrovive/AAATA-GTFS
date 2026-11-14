@@ -70,6 +70,26 @@ def test_sources(run_dir: Path, tmp_path: Path) -> None:
         sources_for("none", tmp_path)
 
 
+def test_network_run_sources(tmp_path: Path) -> None:
+    """A `particle_study.py network` run offers one model per shape, with its layout file and stop list."""
+    root = tmp_path / "E0xx" / "net"
+    shapes = []
+    for sid, route in (("shp-4-55", "4"), ("shp-104-52", "104")):
+        (root / "shapes" / sid).mkdir(parents=True)
+        np.savez(root / "shapes" / sid / "params.npz", fitted_seg_mu=np.zeros(2))
+        (root / "shapes" / sid / "layout.json").write_text("{}")
+        shapes.append({"key": f"static:v:{sid}", "shape_id": sid, "route_id": route, "stop_ids": ["a", "b"],
+                       "shared_fraction": 0.9, "params": f"shapes/{sid}/params.npz",
+                       "layout": f"shapes/{sid}/layout.json"})
+    np.savez(root / "params.npz", fitted_seg_mu=np.zeros(3))
+    (root / "summary.json").write_text(json.dumps({"args": {"command": "network"}, "shapes": shapes}))
+    found = scan(tmp_path / "E0xx")
+    assert [s.name for s in found] == ["E0xx/net · route 4 · shp-4-55", "E0xx/net · route 104 · shp-104-52"]
+    assert all(s.kind == "real" and s.layout_path is not None and s.layout_path.exists() for s in found)
+    assert found[1].shape_key == "static:v:shp-104-52" and found[1].stop_ids == ("a", "b")
+    assert found[0].params_path == root / "shapes" / "shp-4-55" / "params.npz"
+
+
 def test_meta_and_models(client: TestClient) -> None:
     meta = client.get("/api/meta").json()
     assert THERIDE_CREDIT in meta["credits"]

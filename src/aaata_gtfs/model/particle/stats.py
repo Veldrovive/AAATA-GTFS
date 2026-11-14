@@ -147,7 +147,7 @@ def path_statistics(tb: ModelTables, path: State, batch: TripBatch, departure: n
     progress's last step, and whether that lasts to the trip's last step."""
     p = tb.params
     n_el = tb.n_el
-    n_seg = n_el + 1
+    n_seg = tb.layout.n_segments  # speed segments
     n_lights, n_stops = len(p.p_red), len(p.p_stop)
     x, k, mode, kind, entry = (np.asarray(f) for f in (path.x, path.k, path.mode, path.kind, path.entry))
     k = k.astype(np.int64)
@@ -164,7 +164,7 @@ def path_statistics(tb: ModelTables, path: State, batch: TripBatch, departure: n
     free = valid & ((pmode == MOVE) | departed)
     queued = valid & (pmode == QUEUE)
     stay = (cmode == QUEUE) & (cx == px)
-    seg = np.clip(tb.segment(px, pk), 0, n_seg - 1)
+    seg = np.clip(tb.law(px, pk), 0, n_seg - 1)
     # A trip started part-way along a light's approach: that approach's outcome is left out.
     k0, x0 = k[0], x[0]
     partial = (mode[0] == MOVE) & (k0 < n_el) & (x0 != tb.prev_pos[k0])
@@ -316,9 +316,11 @@ def _normal_mle(n: np.ndarray, s: np.ndarray, ss: np.ndarray, mu0: float, sd0: f
     return mu, np.sqrt(np.maximum(var, floor**2))
 
 
-def m_step(st: SuffStats, prior: Prior = Prior()) -> ParticleParams:
+def m_step(st: SuffStats, prior: Prior = Prior(), fixed_sigma_ft: float | None = None) -> ParticleParams:
     """The closed-form complete-data MLE from (averaged) statistics, with
-    `prior.weight` pseudo-observations at the prior's values."""
+    `prior.weight` pseudo-observations at the prior's values. With
+    `fixed_sigma_ft`, the observation noise σ is held there (not estimated);
+    everything else, the outlier share included, is fitted as usual."""
     w = prior.weight
 
     def prop(k: np.ndarray, n: np.ndarray, p0: float) -> np.ndarray:
@@ -334,7 +336,8 @@ def m_step(st: SuffStats, prior: Prior = Prior()) -> ParticleParams:
     dwell_mu, dwell_sigma = _normal_mle(st.stop_dwells, st.stop_sum, st.stop_sumsq, prior.dwell_mu,
                                         prior.dwell_sigma, w, 0.02)
     n_in = st.obs_n - st.obs_outliers
-    sigma = math.sqrt(max(float((st.obs_sumsq + w * prior.sigma_ft**2) / (n_in + w)), 1.0))
+    sigma = (float(fixed_sigma_ft) if fixed_sigma_ft is not None
+             else math.sqrt(max(float((st.obs_sumsq + w * prior.sigma_ft**2) / (n_in + w)), 1.0)))
     return ParticleParams(
         seg_mu=seg_mu,
         seg_sigma=seg_sigma,

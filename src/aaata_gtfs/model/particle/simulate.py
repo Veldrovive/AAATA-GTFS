@@ -5,8 +5,11 @@ One step is one second. A bus's state at the end of step `t` is its position
 is `elements[k]`), and its mode:
 
 - `MOVE`: free to move. In step `t` it enters the queue with probability
-  `seg_queue[k]` (no movement), else it advances `D`, `log D ~
-  Normal(seg_mu[k], seg_sigma[k])` (the segment it starts the step on).
+  `seg_queue[s]` (no movement), else it advances `D`, `log D ~
+  Normal(seg_mu[s], seg_sigma[s])`, where `s` is the speed segment it starts
+  the step on: its element segment (below) plus the layout's `boundaries`
+  at or before `x` (`s = k` on a layout without boundaries). A step that
+  crosses a boundary isn't affected by it.
 - `QUEUE`: stopped in traffic at `x`; each step it resumes (and advances
   `D` in that step) with probability `queue_exit`, else stays.
 - `AT`: at element `k - 1` in an *episode* of kind `kind`, which it entered
@@ -107,7 +110,7 @@ class SimPath:
     episodes: tuple[Episode, ...]
     arrivals: tuple[Arrival, ...]
     log_steps: np.ndarray  # log D of every step drawn
-    step_segments: np.ndarray  # the segment of each
+    step_segments: np.ndarray  # the speed segment of each
 
     @property
     def n_steps(self) -> int:
@@ -143,6 +146,7 @@ def simulate_path(
     p = params
     pos, is_light, kidx = layout.positions(), layout.is_light(), layout.kind_index()
     prev_pos = layout.previous_positions()
+    bounds = layout.boundary_positions()
     n_el, length = layout.n_elements, layout.length_ft
     stop_el = element_of_stop(layout)
     sched = np.asarray(sched_steps, dtype=int)
@@ -195,7 +199,8 @@ def simulate_path(
                 mode, kind, entry = MOVE, NONE, -1
             else:
                 moving = None  # still waiting
-        seg = k - 1 if served(layout, x, k) else k
+        serving = served(layout, x, k)
+        seg = (k - 1 if serving else k) + int(np.searchsorted(bounds, x, side="right"))  # the speed segment
         if mode == DONE:
             done_steps += 1
         elif mode == QUEUE:
@@ -214,7 +219,7 @@ def simulate_path(
             target = x + float(np.exp(log_d))
             stopped = False
             walking = True
-            if seg == k - 1:  # red served: pass the light without a check, if the step gets there
+            if serving:  # red served: pass the light without a check, if the step gets there
                 walking = bool(pos[k - 1] <= target)
             while walking and k < n_el:
                 e = k

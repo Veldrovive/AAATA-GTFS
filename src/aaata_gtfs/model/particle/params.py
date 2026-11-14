@@ -98,7 +98,12 @@ def uninformed_params(layout: ParticleLayout) -> ParticleParams:
     study's: every probability 1/2 (queueing 0.1 / 0.5), 25 mph moving with a
     50% spread, 60 s median red times, waits for a red a median 100 ft short
     of the light (log sd 0.7), 20 s median dwells, 50 ft noise."""
-    s, n_lights, n_stops = layout.n_segments, len(layout.lights), len(layout.stops)
+    return uninformed_sized(layout.n_segments, len(layout.lights), len(layout.stops))
+
+
+def uninformed_sized(s: int, n_lights: int, n_stops: int) -> ParticleParams:
+    """`uninformed_params` for `s` speed segments, `n_lights` lights and
+    `n_stops` stops (e.g. the rows of parameters shared through a network)."""
     sig = 0.5
     return ParticleParams(
         seg_mu=np.full(s, np.log(25 * FTPS_PER_MPH) - sig**2 / 2),

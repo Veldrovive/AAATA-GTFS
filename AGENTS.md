@@ -212,8 +212,12 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     light, clipped at the previous element), log-normal dwells and a hold probability
     `p_hold_j` at every stop, fitted by PGAS-SAEM. **JAX filters, numpy for everything
     else; no torch.** Importing the package turns on `jax_enable_x64`. `layout.py`
-    (`ParticleLayout`: elements at exact distances, none dropped), `params.py`
-    (`ParticleParams` + physical units, `uninformed_params`, `random_params`),
+    (`ParticleLayout`: elements at exact distances, none dropped; optional plain
+    `boundaries` where the speed law changes between elements, which split element
+    segments into **speed segments**: the per-segment parameters are per speed segment
+    (`n_segments`), while `k`, `prev_pos`, Q clipping and "red served" stay per element
+    segment (`n_element_segments`); `to_dict` / `from_dict`), `params.py`
+    (`ParticleParams` + physical units, `uninformed_params` / `uninformed_sized`, `random_params`),
     `simulate.py` (the exact numpy simulator, the model's definition: `simulate_path` →
     `SimPath` with every latent choice; state codes `MOVE/QUEUE/AT/DONE` and episode
     kinds), `data.py` (`ParticleTrip`: a scheduled departure at **every** stop plus
@@ -238,13 +242,23 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     `ping_targets`; `forecast_horizons`; `score_samples`; `trip_scores`: per-trip sums for paired comparisons), `discrete.py` (the grid
     model's chain under the protocol, dense, and its complete-data M-step: for exact
     checks), `study.py` (the grid study's route for a seed, particle truths,
-    `recovery_errors`). **`model.py` (hazards, ancestor weights) must agree with
+    `recovery_errors`), `network.py` (P002 sharing, E025: `particle_network_layouts(net)`
+    → `NetworkRows` + per-shape `SharedLayout`s (elements at the path's stop / light nodes,
+    boundaries where its parameter group changes, `segment_row` / `light_row` /
+    `stop_row`); shared parameters are a `ParticleParams` indexed by those rows (`gather`
+    gives a shape its own, `scatter` adds a shape's statistics into the rows,
+    `shared_from_shapes`); `NetworkFamily` + `network_saem`: one conditional filter per
+    shape per iteration, statistics summed before the M-step, pseudo-counts per shared
+    row; one shape with identity rows is `saem` exactly). **`model.py` (hazards, ancestor weights) must agree with
     `simulate.py`**: `test_particle.py` checks the simulator against the spec, the step
     against the simulator in distribution, departure probabilities and the red
     stopping hazard against Monte Carlo, `log_ancestor` against Monte Carlo one-step
     transitions of `step`, the filters against exact answers on the grid chain, PGAS by
     Geweke's joint test and calibration, and SAEM recovery; the ancestor tests run
-    deliberately broken models too (power checks).
+    deliberately broken models too (power checks). `test_particle_network.py` checks
+    boundaries (step and ancestor weights; they fail if the model ignores them) and the
+    sharing (disjoint rows = per-shape M-steps, one-shape network = `saem`, summed
+    statistics of two simulated shapes recover the shared truth).
   - `datasync.py` — copying the data between machines through an rclone remote (cloud
     drive folder): `push` (consistent snapshot via SQLite's backup API, gzipped, plus a
     `Manifest` and the blobs) and `pull` (replaces the local DB, deleting its stale
@@ -271,7 +285,8 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   - `vizapp/` — the particle model visualiser (FastAPI; needs the `viz` extra, which has jax):
     `app.create_app`, one router per feature in `routers/` (listed in `ROUTERS`),
     `schemas` (pydantic), `limits` (every cap), `state` (caches, ≤ 2 computations at once),
-    `registry` (models from `--models-dir` / `--model`), `binpack` (JSON header + raw arrays
+    `registry` (models from `--models-dir` / `--model`; a `network` run gives one model
+    per shape, built by `adapter.network_model` from its saved layout), `binpack` (JSON header + raw arrays
     for bulky responses). **`adapter.py` is the only module that imports the particle model**;
     when the model changes, change it there (display modes, start states, the replay from
     `smc.run_filter(keep_particles=True)`).
@@ -301,15 +316,20 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   and `prediction_study.py` (forecast error against horizon; `--score-arrived` to
   compare with the baseline fairly), all needing the `model`
   extra, and `run_simulation_study.sh` (the whole study, in parallel;
-  tasks/simulation-study.md); `particle_study.py recovery|real` (the particle model:
+  tasks/simulation-study.md); `particle_study.py recovery|real|network` (the particle model:
   recovery, mixing, held-out likelihood and forecasts on simulated trips; `real` fits one
   shape with the trips, split (`--holdout`, `--seed`, `--val-dates`) and scoring of
   `fit_shape.py`, so its test scores compare with the notebook's grid fits, and
-  `--starts K` chosen on the validation days (every start scored on training, validation and
-  test, saved in `start<i>.npz` with θ traces and per-trip test scores; only validation
-  chooses); starting values `--init`, `--init-sigma-ft`, `--init-queue long`,
-  `--init-speeds observed|perturbed`; both print and save their command, commit
-  and data range; `--shards D` uses D host CPU devices, `--device gpu` one GPU) and
+  `--starts K` chosen on the validation days (`--start-sigmas` sets their initial σ; every
+  start scored on training, validation and test, saved in `start<i>.npz` with θ traces and
+  per-trip test scores; only validation chooses); `real`'s starting values `--init`,
+  `--init-sigma-ft`, `--init-queue long`, `--init-speeds observed|perturbed`; `--fixed-sigma-ft`
+  holds σ there instead of fitting it (E026: SAEM otherwise drives σ to ~1 ft, E024/E025);
+  `network` fits `--routes`' shapes with parameters shared through the network as
+  `fit_network.py` (same per-shape trips, trimming and split, so test trips match E019's
+  per shape), scores each shape as `real` does, and saves the shared `params.npz` plus
+  `shapes/<id>/params.npz` + `layout.json` (the visualiser loads these per shape); all
+  print and save their command, commit and data range; `--shards D` uses D host CPU devices, `--device gpu` one GPU) and
   `run_particle_study.sh` (its launcher: `sim` / `real` phases in CPU lanes, a GPU only
   with `DEVICE=gpu GPU=<id>`), `particle_bench.py` (`iteration` / `table`: seconds per
   SAEM iteration by size and devices),
@@ -371,7 +391,8 @@ PyTorch's CPU-only index, because PyPI's aarch64 wheels pull in CUDA.
 
 `jax` (CPU) and `scipy` are in the `model` extra (the particle model needs them, not torch);
 the `viz` extra (fastapi, uvicorn, jax, scipy) serves the visualiser. Run the tests with
-`JAX_PLATFORMS=cpu` (`tests/conftest.py` defaults to it). After frontend changes, run
+`JAX_PLATFORMS=cpu` (`tests/conftest.py` defaults to it, and then hides the GPUs with
+`CUDA_VISIBLE_DEVICES=""`). After frontend changes, run
 `cd web && npx tsc --noEmit && npm run build`.
 
 **GPUs (shared machine):** the `gpu` extra (`jax[cuda13]`, x86-64 Linux only; reuses

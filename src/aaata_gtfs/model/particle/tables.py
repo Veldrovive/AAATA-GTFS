@@ -116,7 +116,8 @@ class ModelTables:
     is_light: np.ndarray  # [E]
     kidx: np.ndarray  # [E] index among the lights or the stops
     stop_el: np.ndarray  # [n_stops] element of each stop
-    prev_pos: np.ndarray  # [E + 1] where segment k starts (element k - 1, 0 for k = 0)
+    prev_pos: np.ndarray  # [E + 1] where element segment k starts (element k - 1, 0 for k = 0)
+    bounds: np.ndarray  # [n boundaries] speed-law changes between elements
     light_prev: np.ndarray  # [E + 1] element k - 1 is a light
     p_red_e: np.ndarray  # [E] (0 at stops)
     p_stop_e: np.ndarray  # [E] (0 at lights)
@@ -144,7 +145,7 @@ class ModelTables:
         sge = np.concatenate([np.flip(np.cumsum(np.flip(pmf, 1), 1), 1), np.zeros((n_el, 1))], 1)
         return ModelTables(
             layout, params, nmax, initial_hold_ft, layout.positions(), is_light, kidx, element_of_stop(layout),
-            layout.previous_positions(), np.concatenate([[False], is_light]),
+            layout.previous_positions(), layout.boundary_positions(), np.concatenate([[False], is_light]),
             per(p.p_red, is_light), per(p.p_stop, ~is_light), per(p.p_hold, ~is_light), per(p.red_q_log_mean, is_light),
             pmf, sge,
         )
@@ -162,8 +163,12 @@ class ModelTables:
         return self.light_prev[k] & (x < self.prev_pos[k])
 
     def segment(self, x: np.ndarray, k: np.ndarray) -> np.ndarray:
-        """The segment whose speed law applies: `k - 1` while a red is served, else `k`."""
+        """The element segment a bus is on: `k - 1` while a red is served, else `k`."""
         return k - self.served(x, k).astype(k.dtype)
+
+    def law(self, x: np.ndarray, k: np.ndarray) -> np.ndarray:
+        """The speed segment whose parameters apply: the element segment plus the boundaries at or before `x`."""
+        return self.segment(x, k) + np.searchsorted(self.bounds, x, side="right").astype(k.dtype)
 
     def red_cdf(self, e: np.ndarray, y: np.ndarray) -> np.ndarray:
         """`F(y) = P(Q >= x_e - y)` for light `e`: given red, P(the stop point is at or before y)."""

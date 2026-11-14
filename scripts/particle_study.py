@@ -24,6 +24,16 @@ Fits of the particle bus position model by PGAS-SAEM (tasks/particle-model.md).
   nearest each horizon, `print_forecast_table`), plus the held-out
   log-likelihood per observation, holds per stop, where buses wait for reds
   and the Q–W correlation.
+- `network`: the shapes of `--routes` fitted together, with parameters
+  shared through the street network as `scripts/fit_network.py` shares the
+  grid model's (`particle.network`: speed and queue entry per parameter
+  group, lights per light node, stops per (stop node, route), the rest
+  global). Each shape's trips are prepared, trimmed and split exactly as
+  `fit_network.py` does (same data range, seed and validation days: the
+  same held-out trips per shape), and each shape is scored as `real` scores
+  one. Saves the shared fit (`params.npz`) and each shape's own parameters
+  and layout (`shapes/<shape_id>/params.npz`, `layout.json`), which
+  `scripts/viz_app.py --models-dir` offers shape by shape.
 
 Each run prints and saves (`summary.json`, `params.npz`) its command, the git
 commit (`-dirty` with uncommitted changes) and, for real data, the data range,
@@ -58,6 +68,7 @@ if TYPE_CHECKING:
     from aaata_gtfs.model.particle.layout import ParticleLayout
     from aaata_gtfs.model.particle.params import ParticleParams
     from aaata_gtfs.model.particle.saem import FitOptions, IterationInfo, SaemResult
+    from aaata_gtfs.model.particle.stats import SuffStats
     from aaata_gtfs.model.simulate import HorizonScore
 
 
@@ -114,10 +125,24 @@ class Runner:
         self.calls += 1
         return jax.random.fold_in(self.key, self.calls)
 
-    def model(self, layout: ParticleLayout, params: ParticleParams) -> Any:
+    def model(self, layout: ParticleLayout, params: ParticleParams, max_step_ft: float | None = None) -> Any:
         from aaata_gtfs.model.particle.model import ParticleModel
 
-        return ParticleModel.build(layout, params, self.options.max_step_ft, compact=self.options.compact)
+        return ParticleModel.build(layout, params, max_step_ft or self.options.max_step_ft,
+                                   compact=self.options.compact)
+
+    def capped(self, fn: Any) -> Any:
+        """`fn(max_step_ft)`, again with twice the step cap whenever a step crosses more elements than the
+        cap's crossing passes allow (the cap only bounds the passes: the model is the same)."""
+        from aaata_gtfs.model.particle.smc import CrossingCapExceeded
+
+        cap = self.options.max_step_ft
+        while True:
+            try:
+                return fn(cap)
+            except CrossingCapExceeded:
+                cap *= 2
+                print(f"  (step cap raised to {cap:.0f} ft)", flush=True)
 
     def fit(self, layout: ParticleLayout, start: ParticleParams, trips: list[ParticleTrip], args: argparse.Namespace,
             label: str, seed_offset: int = 0) -> SaemResult:
@@ -138,13 +163,15 @@ class Runner:
 
         config = SaemConfig(args.particles, args.iters, args.burn_in, args.alpha)
         try:
-            res = saem(ParticleFamily(layout), start, batch_of(trips), config, self.seed + seed_offset, progress,
+            if args.fixed_sigma_ft is not None:
+                start = replace(start, sigma_ft=args.fixed_sigma_ft)
+            res = saem(ParticleFamily(layout, fixed_sigma_ft=args.fixed_sigma_ft), start, batch_of(trips), config, self.seed + seed_offset, progress,
                        self.options)
         except CrossingCapExceeded:
             # Keep what the fit got to (θ after each iteration), for the record, then fail as before.
             crashed = args.out / f"crashed_{label.split()[-1]}.npz"
             np.savez(crashed, allow_pickle=False, iterations=np.array(len(trace)),
-                     **{f"trace_{k}": v for k, v in trace_series(trace, layout).items()} if trace else {},
+                     **{f"trace_{k}": v for k, v in trace_series(trace, layout.segment_lengths_ft()).items()} if trace else {},
                      **({f"last_{k}": v for k, v in trace[-1].as_dict().items()} if trace else {}))
             print(f"[{label}] CrossingCapExceeded after {len(trace)} iterations; traces in {crashed}", flush=True)
             raise
@@ -159,8 +186,10 @@ class Runner:
         from aaata_gtfs.model.particle.smc import estimate_log_lik, filter_batch
 
         batch = batch_of(trips)
-        ll = estimate_log_lik(self.model(layout, params), filter_batch(batch, self.options.shards), n,
-                              self.next_key(), repeats, skip_idle=self.options.skip_idle)  # [R, B]
+        key = self.next_key()
+        ll = self.capped(lambda cap: estimate_log_lik(  # [R, B]
+            self.model(layout, params, cap), filter_batch(batch, self.options.shards), n, key, repeats,
+            skip_idle=self.options.skip_idle))
         n_scored = batch.n_scored()
         per_repeat = ll.sum(1) / n_scored
         # On the likelihood scale: the log of the mean estimate per trip.
@@ -176,9 +205,10 @@ class Runner:
         from aaata_gtfs.model.particle.forecast import forecast
         from aaata_gtfs.model.particle.smc import make_filter_batch
 
-        return forecast(self.model(layout, params), make_filter_batch(batch_of(trips)), ahead,
-                        args.forecast_particles, args.forecast_samples, self.next_key(), devices=self.devices,
-                        skip_idle=self.options.skip_idle)
+        key = self.next_key()
+        return self.capped(lambda cap: forecast(
+            self.model(layout, params, cap), make_filter_batch(batch_of(trips)), ahead, args.forecast_particles,
+            args.forecast_samples, key, devices=self.devices, skip_idle=self.options.skip_idle))
 
 
 def provenance(summary: dict[str, Any], data_range: tuple[float, float] | None = None) -> dict[str, Any]:
@@ -201,9 +231,8 @@ def provenance(summary: dict[str, Any], data_range: tuple[float, float] | None =
 # ------------------------------------------------------------------ reporting
 
 
-def trace_series(trace: list[ParticleParams], layout: ParticleLayout) -> dict[str, np.ndarray]:
-    """Scalar summaries of θ at each iteration."""
-    lengths = layout.segment_lengths_ft()
+def trace_series(trace: list[ParticleParams], lengths: np.ndarray) -> dict[str, np.ndarray]:
+    """Scalar summaries of θ at each iteration (segments weighted by `lengths`)."""
     w = lengths / lengths.sum()
     return {
         "sigma_ft": np.array([t.sigma_ft for t in trace]),
@@ -258,10 +287,10 @@ def trace_stats(series: np.ndarray, burn_in: int) -> dict[str, float]:
             "window": len(window), "final": float(series[-1])}
 
 
-def hold_table(fitted: ParticleParams, true: ParticleParams | None, res: SaemResult, timepoint: np.ndarray
+def hold_table(fitted: ParticleParams, true: ParticleParams | None, st: SuffStats, timepoint: np.ndarray
                ) -> list[dict[str, float]]:
-    """Per stop: p_hold (fitted, true) against timepoint, with the sampled arrivals and early (informative) ones."""
-    st = res.stats
+    """Per stop: p_hold (fitted, true) against timepoint, with the sampled arrivals and early (informative) ones
+    (from the statistics `st`)."""
     rows = []
     for j in range(len(fitted.p_hold)):
         rows.append({
@@ -277,14 +306,13 @@ def hold_table(fitted: ParticleParams, true: ParticleParams | None, res: SaemRes
     return rows
 
 
-def queue_table(fitted: ParticleParams, true: ParticleParams | None, res: SaemResult, layout: ParticleLayout
+def queue_table(fitted: ParticleParams, true: ParticleParams | None, st: SuffStats, layout: ParticleLayout
                 ) -> dict[str, Any]:
     """Per light: the median queue position Q (true, fitted), the room before
     it (to the previous element), P(red), the mean red wait, and the sampled
     approaches and reds; and the Q–W correlation diagnostic."""
     from aaata_gtfs.model.particle.stats import queue_wait_correlation
 
-    st = res.stats
     pos, prev = layout.positions(), layout.previous_positions()
     lights = [i for i, e in enumerate(layout.elements) if e.kind == "light"]
     rows = []
@@ -402,12 +430,12 @@ def recovery(args: argparse.Namespace) -> None:
         for k, v in errors.items():
             print(f"| {k} | {v['n']} | {v['rmse_start']:.3f} | {v['rmse_fitted']:.3f} | {v['bias_fitted']:+.3f} |")
         summary["errors"] = errors
-        summary["p_hold"] = hold_table(fitted, true, res, study.timepoints)
-        summary["queue"] = queue_table(fitted, true, res, layout)
+        summary["p_hold"] = hold_table(fitted, true, res.stats, study.timepoints)
+        summary["queue"] = queue_table(fitted, true, res.stats, layout)
         summary["iterations"] = iteration_stats(res.info, args.burn_in)
-        series = trace_series(res.trace, layout)
+        series = trace_series(res.trace, layout.segment_lengths_ft())
         summary["traces"] = {k: trace_stats(v, args.burn_in) for k, v in series.items()}
-        true_series = trace_series([true], layout)
+        true_series = trace_series([true], layout.segment_lengths_ft())
         print("\n| θ summary | settles by iter | lag-1 acf | IAT | ESS (burn-in window) | final | truth |\n"
               "|---|---|---|---|---|---|---|")
         for k, v in summary["traces"].items():
@@ -570,7 +598,7 @@ def fit_and_score(runner: Runner, setup: RealSetup, p0: ParticleParams, what: di
     layout = setup.layout
     res = runner.fit(layout, p0, setup.train, args, f"{layout.key} start {i}", seed_offset=1000 * i)
     fitted = res.params
-    series = trace_series(res.trace, layout)
+    series = trace_series(res.trace, layout.segment_lengths_ft())
     row: dict[str, Any] = {**what, "fitted": fit_summary(layout, fitted),
                            "iterations": iteration_stats(res.info, args.burn_in),
                            "traces": {k: trace_stats(v, args.burn_in) for k, v in series.items()}}
@@ -610,7 +638,7 @@ def real(args: argparse.Namespace) -> None:
     from aaata_gtfs.model.evaluate import constant_speed_scores, print_forecast_table
     from aaata_gtfs.model.particle.data import batch_of, split_trips
     from aaata_gtfs.model.particle.forecast import forecast_origins
-    from aaata_gtfs.model.particle.saem import start_values
+    from aaata_gtfs.model.particle.saem import START_SIGMAS_FT, start_values
     from aaata_gtfs.model.particle.smc import make_filter_batch
     from aaata_gtfs.model.simulate import HorizonScore, ping_targets
     from aaata_gtfs.queries import data_time_range
@@ -666,7 +694,9 @@ def real(args: argparse.Namespace) -> None:
     base, base_what = initial_params(args, layout, train)
     if args.starts > 1 and not val:
         sys.exit("--starts needs validation trips (--val-dates): the starts are compared on them")
-    starts = start_values(base, args.starts, args.seed) if args.starts > 1 else [(base, {"start": 0.0})]
+    sigmas = tuple(float(v) for v in args.start_sigmas.split(",")) if args.start_sigmas else START_SIGMAS_FT
+    starts = (start_values(base, args.starts, args.seed, sigmas) if args.starts > 1 or args.start_sigmas
+              else [(base, {"start": 0.0, "sigma_ft": base.sigma_ft})])
     fits, rows = [], []
     for i, (p0, what) in enumerate(starts):
         res, row, arrays = fit_and_score(runner, setup, p0, {**base_what, **what}, i, args)
@@ -691,8 +721,8 @@ def real(args: argparse.Namespace) -> None:
     summary.update(starts=rows, chosen_start=best, fitted_summary=chosen["fitted"])
     print(f"\nσ {fitted.sigma_ft:.1f} ft, outliers {fitted.outlier:.3f}, τ {fitted.red_tau:.3f}, queue exit r "
           f"{fitted.queue_exit:.3f}, queue entry a: median {np.median(fitted.seg_queue[1:]):.3f}")
-    summary["p_hold"] = hold_table(fitted, None, res, timepoint)
-    summary["queue"] = queue_table(fitted, None, res, layout)
+    summary["p_hold"] = hold_table(fitted, None, res.stats, timepoint)
+    summary["queue"] = queue_table(fitted, None, res.stats, layout)
     ph = fitted.p_hold[1:]
     print(f"\np_hold (stops after the first): {np.mean(ph < 0.1):.0%} below 0.1, {np.mean(ph > 0.9):.0%} above 0.9; "
           f"timepoints mean {fitted.p_hold[timepoint][1:].mean() if timepoint[1:].any() else float('nan'):.2f}, "
@@ -710,7 +740,7 @@ def real(args: argparse.Namespace) -> None:
 
     arrays: dict[str, Any] = {**{f"fitted_{k}": v for k, v in fitted.as_dict().items()},
                               **{f"start_{k}": v for k, v in p0.as_dict().items()},
-                              **{f"trace_{k}": v for k, v in trace_series(res.trace, layout).items()},
+                              **{f"trace_{k}": v for k, v in trace_series(res.trace, layout.segment_lengths_ft()).items()},
                               **provenance_arrays(prov), "layout_key": np.array(layout.key),
                               "chosen_start": np.array(best)}
     for prefix, part in (("train", train), ("val", val), ("test", test)):
@@ -720,6 +750,356 @@ def real(args: argparse.Namespace) -> None:
         np.savez_compressed(out / "path.npz", x=np.asarray(res.path.x), k=np.asarray(res.path.k),
                             mode=np.asarray(res.path.mode), kind=np.asarray(res.path.kind),
                             entry=np.asarray(res.path.entry))
+    save(out, summary, arrays)
+
+
+# ------------------------------------------------------------------ network (shared parameters)
+
+
+def prepare_network(args: argparse.Namespace, start: float, end: float) -> dict[str, Any]:
+    """`--routes`' network, each shape's particle layout on it
+    (`particle.network.particle_network_layouts`) and its trips, chosen and
+    trimmed exactly as `fit_network.py` does (the trajectories on the shape's
+    static geometry with its usual stop list; `trim_terminal_waits` with the
+    end of the grid layout `network_layouts` builds), each with its grid
+    `TripObservations` for scoring. Cached in `<data>/cache/trips/`."""
+    import hashlib
+
+    from aaata_gtfs import db
+    from aaata_gtfs.config import db_path
+    from aaata_gtfs.model.data import trim_terminal_waits, trip_observations
+    from aaata_gtfs.model.network import NetworkSettings, build_network, network_layouts, static_shapes
+    from aaata_gtfs.model.particle.data import particle_trip, trimmed_like
+    from aaata_gtfs.model.particle.network import particle_network_layouts
+    from aaata_gtfs.model.trip_cache import PACKAGE, cache_key, cache_path, load_cached, save_cached
+    from aaata_gtfs.osm import latest_signals_blob, load_signals
+    from aaata_gtfs.shapes import GeometryResolver
+    from aaata_gtfs.static_gtfs import StaticGtfs
+    from aaata_gtfs.trips import reconstruct_from_db
+
+    blob = latest_signals_blob(args.data_path)
+    if blob is None:
+        sys.exit("no OSM signals; run scripts/fetch_osm_signals.py first")
+    particle_code = hashlib.sha256(b"".join((PACKAGE / "model" / "particle" / f).read_bytes()
+                                            for f in ("data.py", "layout.py", "network.py"))).hexdigest()
+    session = db.connect(db_path(args.data_path), read_only=True)
+    static = StaticGtfs(session)
+    version = args.static_version or static.latest_version()
+    if version is None:
+        sys.exit("no static GTFS loaded")
+    cache_file = cache_path(args.data_path, cache_key(db_path(args.data_path), {
+        "kind": "particle-network", "start": start, "end": end, "routes": args.routes, "static_version": version,
+        "signals": blob.name, "node_ft": args.node_ft, "match_ft": args.match_ft,
+        "match_angle_deg": args.match_angle_deg, "group_ft": args.group_ft,
+        "min_boundary_gap_ft": args.min_boundary_gap_ft, "trim": not args.keep_layovers,
+        "particle_code": particle_code,
+    }))
+    prepared = None if args.no_trip_cache else load_cached(cache_file)
+    if prepared is not None:
+        print(f"network and trips: loaded from {cache_file}", flush=True)
+        return prepared
+    t0 = time.time()
+    resolver = GeometryResolver(session, static, args.data_path)
+    shapes = static_shapes(static, resolver, version, None if args.routes == "all" else args.routes.split(","))
+    settings = NetworkSettings(args.node_ft, args.match_ft, args.match_angle_deg)
+    net = build_network(shapes, load_signals(blob), settings)
+    _, grid = network_layouts(net, max_group_ft=args.group_ft)
+    rows, layouts = particle_network_layouts(net, max_group_ft=args.group_ft, min_gap_ft=args.min_boundary_gap_ft)
+    usual = {s.key: tuple(st.stop_id for st in s.geometry.stops) for s in shapes}
+    trajectories = reconstruct_from_db(session, resolver, start, end).trajectories
+    per_shape: dict[str, list[tuple[ParticleTrip, TripObservations]]] = {k: [] for k in layouts}
+    for t in trajectories:
+        key = t.geometry.key
+        if key in per_shape and tuple(s.stop_id for s in t.geometry.stops) == usual[key]:
+            per_shape[key].append((particle_trip(t, layouts[key].layout, static),
+                                   trip_observations(t, grid[key].layout, static)))
+    shape_info: dict[str, dict[str, Any]] = {}
+    for key, pairs in per_shape.items():
+        g = grid[key].layout
+        trips, observations = [p for p, _ in pairs], [o for _, o in pairs]
+        if not args.keep_layovers:  # as fit_network.py --trim-terminals, trip by trip
+            kept_t, kept_o = [], []
+            for trip, obs in zip(trips, observations):
+                kept = trim_terminal_waits([obs], end_ft=g.n_cells * g.cell_ft)
+                if kept:
+                    kept_t.append(trimmed_like(trip, kept[0], obs))
+                    kept_o.append(kept[0])
+            trips, observations = kept_t, kept_o
+        path = net.paths[key]
+        shape_info[key] = {"trips": trips, "observations": observations, "end_ft": float(g.cell_centers_ft()[-1]),
+                           "route_id": path.route_id, "shape_id": path.shape_id, "stop_ids": usual[key],
+                           "shared_fraction": net.shared_fraction(path)}
+    prepared = {"static_version": version, "settings": [args.node_ft, args.match_ft, args.match_angle_deg],
+                "rows": rows, "layouts": layouts, "shapes": shape_info, "network_stats": net.stats()}
+    print(f"network and trips: {len(trajectories)} trajectories reconstructed ({time.time() - t0:.0f} s)", flush=True)
+    if not args.no_trip_cache:
+        save_cached(cache_file, prepared)
+    return prepared
+
+
+def expected_time_s(layout: ParticleLayout, p: ParticleParams) -> float:
+    """Expected seconds end to end without holds: each speed segment at its
+    effective speed, plus every light's and stop's mean delay."""
+    from aaata_gtfs.model.chain import FTPS_PER_MPH
+
+    lengths = layout.segment_lengths_ft()
+    return float((lengths / (p.effective_speed_mph() * FTPS_PER_MPH)).sum() + p.light_delay_s().sum()
+                 + p.stop_delay_s().sum())
+
+
+def network(args: argparse.Namespace) -> None:
+    """Several shapes with parameters shared through the street network (P002)."""
+    from aaata_gtfs import db
+    from aaata_gtfs.config import db_path
+    from aaata_gtfs.model.chain import FTPS_PER_MPH
+    from aaata_gtfs.model.evaluate import constant_speed_scores, print_forecast_table
+    from aaata_gtfs.model.particle.data import batch_of, split_trips
+    from aaata_gtfs.model.particle.forecast import forecast_origins, score_samples
+    from aaata_gtfs.model.particle.network import (
+        NetworkFamily, gather, network_saem, observed_group_speeds, observed_start, uninformed_shared,
+    )
+    from aaata_gtfs.model.particle.params import ParticleParams
+    from aaata_gtfs.model.particle.saem import START_SIGMAS_FT, SaemConfig, start_values
+    from aaata_gtfs.model.particle.smc import make_filter_batch
+    from aaata_gtfs.model.simulate import combine_scores, ping_targets
+    from aaata_gtfs.queries import data_time_range
+
+    out = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    path = db_path(args.data_path)
+    if not path.exists():
+        sys.exit(f"no database at {path}")
+    data_range = data_time_range(db.connect(path, read_only=True))
+    if data_range is None:
+        sys.exit("no positions in the database")
+    start = args.start if args.start is not None else data_range[0]
+    end = args.end if args.end is not None else data_range[1]
+    summary: dict[str, Any] = {"args": {k: str(v) for k, v in vars(args).items()}}
+    prov = provenance(summary, (start, end))
+    runner = Runner(args)
+    prepared = prepare_network(args, start, end)
+    rows, layouts = prepared["rows"], prepared["layouts"]
+    print(f"network (static {prepared['static_version']}, routes {args.routes}): {rows.n_groups} parameter groups "
+          f"(median {np.median(rows.group_length_ft):.0f} ft), {len(rows.lights)} lights, {len(rows.stops)} "
+          f"(stop, route) rows", flush=True)
+
+    # Each shape's split, as fit_network.py's (`split_trips`), then the trips the particle filter can't use.
+    wanted = set(args.shapes.split(",")) if args.shapes else None
+    shapes: list[dict[str, Any]] = []
+    for key, info in prepared["shapes"].items():
+        if wanted is not None and info["shape_id"] not in wanted:
+            continue
+        trips, observations = info["trips"], info["observations"]
+        if len(trips) < args.min_trips:
+            print(f"  {key}: {len(trips)} trips, left out")
+            continue
+        idx = list(range(len(trips)))
+        train_i, val_i, test_i = split_trips(idx, [t.service_date for t in trips], args.holdout, args.seed,
+                                             args.val_dates, args.max_trips)
+        dropped = {i for i in idx if len(trips[i].steps) < 2}  # pings in one second only (the grid keeps them)
+        long = {i for i in train_i if trips[i].steps[-1] > args.max_steps}
+        train_i = [i for i in train_i if i not in dropped and i not in long]
+        val_i = [i for i in val_i if i not in dropped]
+        test_i = [i for i in test_i if i not in dropped]
+        if not train_i or not test_i:
+            print(f"  {key}: too few trips to split, left out")
+            continue
+        sl = layouts[key]
+        lay = sl.layout
+        train = [trips[i] for i in train_i]
+        timepoint = np.mean([t.timepoint for t in train], 0) >= 0.5 if len(lay.stops) else np.zeros(0, dtype=bool)
+        print(f"  {key}: {lay.length_ft:.0f} ft, {lay.n_segments} speed segments ({len(lay.boundaries)} boundaries, "
+              f"{len(set(sl.segment_row.tolist()))} groups), {len(lay.stops)} stops ({int(timepoint.sum())} "
+              f"timepoints), {len(lay.lights)} lights; shared {info['shared_fraction']:.0%}; {len(train)} training "
+              f"trips ({sum(len(t.steps) for t in train)} observations; {len(long)} longer than {args.max_steps} s "
+              f"left out), {len(val_i)} validation, {len(test_i)} held out; {len(dropped)} with pings in one second "
+              f"dropped", flush=True)
+        shapes.append({"key": key, "info": info, "sl": sl, "train": train, "val": [trips[i] for i in val_i],
+                       "test": [trips[i] for i in test_i], "test_obs": [observations[i] for i in test_i],
+                       "train_obs": [observations[i] for i in train_i], "timepoint": timepoint,
+                       "long": len(long), "dropped": len(dropped)})
+    if not shapes:
+        sys.exit("no shapes with enough trips")
+    family = NetworkFamily(tuple(s["sl"] for s in shapes), rows, fixed_sigma_ft=args.fixed_sigma_ft)
+    batches = [batch_of(s["train"]) for s in shapes]
+    summary["network"] = {"static_version": prepared["static_version"], "settings": prepared["settings"],
+                          "group_ft": args.group_ft, "groups": rows.n_groups, "lights": len(rows.lights),
+                          "stop_rows": len(rows.stops), "stats": prepared["network_stats"]}
+
+    def val_log_lik(theta: ParticleParams) -> dict[str, float]:
+        """Validation log-likelihood per observation, pooled over the shapes."""
+        total = n = var = 0.0
+        for s in shapes:
+            if not s["val"]:
+                continue
+            sl = s["sl"]
+            r = runner.log_lik(gather(theta, sl), sl.layout, s["val"], args.ll_particles, args.ll_repeats)
+            k = batch_of(s["val"]).n_scored()
+            total += r["mean"] * k
+            n += k
+            var += (r["sd"] * k) ** 2
+        return {"mean": total / n if n else float("nan"), "sd": math.sqrt(var) / n if n else float("nan"),
+                "observations": n}
+
+    base = uninformed_shared(rows)
+    if args.init_speeds == "observed":  # each group's moving speed from the pings, as fit_network.py starts
+        speeds = observed_group_speeds([(s["sl"], s["train"]) for s in shapes], rows.n_groups,
+                                       min_speed_ftps=args.start_min_mph * FTPS_PER_MPH)
+        base = observed_start(base, speeds)
+        print(f"starting speeds observed per group: median {np.median(speeds) / FTPS_PER_MPH:.1f} mph "
+              f"(10–90%: {np.percentile(speeds, 10) / FTPS_PER_MPH:.1f}–{np.percentile(speeds, 90) / FTPS_PER_MPH:.1f})")
+    if args.init is not None:  # a warm start from another network fit on the same rows
+        base = ParticleParams.from_dict(dict(np.load(args.init)), "fitted_")
+    has_val = any(s["val"] for s in shapes)
+    if args.starts > 1 and not has_val:
+        sys.exit("--starts needs validation trips (--val-dates): the starts are compared on them")
+    sigmas = tuple(float(v) for v in args.start_sigmas.split(",")) if args.start_sigmas else START_SIGMAS_FT
+    starts = (start_values(base, args.starts, args.seed, sigmas) if args.starts > 1 or args.start_sigmas
+              else [(base, {"start": 0.0, "sigma_ft": base.sigma_ft})])
+    if args.fixed_sigma_ft is not None:  # σ is held, so every start begins there too
+        starts = [(replace(p, sigma_ft=args.fixed_sigma_ft), {**w, "sigma_ft": args.fixed_sigma_ft})
+                  for p, w in starts]
+    config = SaemConfig(args.particles, args.iters, args.burn_in, args.alpha)
+    fits, fit_rows = [], []
+    for i, (p0, what) in enumerate(starts):
+        t0 = time.time()
+
+        def progress(k: int, theta: ParticleParams, it: IterationInfo, i: int = i) -> None:
+            if k <= 3 or k % max(args.iters // 20, 1) == 0:
+                print(f"  [start {i}] iter {k}: {it.seconds:.2f} s (filters {it.filter_seconds:.2f} s), ESS/N "
+                      f"{it.ess:.3f}, changed {it.changed:.3f}, γ {it.gamma:.3f}, σ {theta.sigma_ft:.1f} ft, "
+                      f"ε {theta.outlier:.4f}, r {theta.queue_exit:.3f}, widest step (1e-6 quantile) "
+                      f"{float(np.exp(theta.seg_mu + 4.75 * theta.seg_sigma).max()):.0f} ft", flush=True)
+
+        res = network_saem(family, p0, batches, config, runner.seed + 1000 * i, progress, runner.options)
+        print(f"[start {i}] SAEM: {args.iters} iterations in {time.time() - t0:.0f} s", flush=True)
+        row: dict[str, Any] = {**what, "iterations": iteration_stats(res.info, args.burn_in),
+                               "fitted": {"sigma_ft": res.params.sigma_ft, "outlier": res.params.outlier,
+                                          "queue_exit_r": res.params.queue_exit, "red_tau": res.params.red_tau,
+                                          "red_q_sigma": res.params.red_q_sigma,
+                                          "queue_entry_a_median": float(np.median(res.params.seg_queue))}}
+        if has_val:
+            row["validation"] = val_log_lik(res.params)
+            print(f"start {i}: validation log-lik {row['validation']['mean']:.4f} ± {row['validation']['sd']:.4f}",
+                  flush=True)
+        np.savez(out / f"start{i}.npz", allow_pickle=False, **{f"fitted_{k}": v for k, v in res.params.as_dict().items()},
+                 **{f"start_{k}": v for k, v in p0.as_dict().items()})
+        fits.append(res)
+        fit_rows.append(row)
+    best = max(range(len(fits)), key=lambda i: fit_rows[i]["validation"]["mean"]) if has_val else 0
+    if len(fits) > 1:
+        print("\n| start | initial σ | initial r / a | validation | σ ft | ε | r | a median | τ | s_Q |"
+              "\n|---|---|---|---|---|---|---|---|---|---|")
+        for i, r in enumerate(fit_rows):
+            v, f = r["validation"], r["fitted"]
+            print(f"| {i}{' *' if i == best else ''} | {r['sigma_ft']:.0f} | {r['queue_exit']:.2f} / "
+                  f"{r['queue_entry']:.2f} | {v['mean']:.4f} ± {v['sd']:.4f} | {f['sigma_ft']:.1f} | "
+                  f"{f['outlier']:.4f} | {f['queue_exit_r']:.3f} | {f['queue_entry_a_median']:.4f} | "
+                  f"{f['red_tau']:.3f} | {f['red_q_sigma']:.3f} |")
+        print(f"chosen by validation log-likelihood: start {best}")
+    res, p0 = fits[best], starts[best][0]
+    fitted = res.params
+    summary.update(starts=fit_rows, chosen_start=best)
+    print(f"\nshared: σ {fitted.sigma_ft:.1f} ft, outliers {fitted.outlier:.4f}, τ {fitted.red_tau:.3f}, s_Q "
+          f"{fitted.red_q_sigma:.3f}, queue exit r {fitted.queue_exit:.3f} (mean queue {1 / fitted.queue_exit:.0f} s)")
+    series = trace_series(res.trace, np.asarray(rows.group_length_ft, dtype=float))
+    summary["traces"] = {k: trace_stats(v, args.burn_in) for k, v in series.items()}
+
+    # Per shape: its parameters, held-out likelihood and forecasts (scored as fit_network.py scores them).
+    horizons = np.arange(0, args.max_horizon + 1, args.horizon_step)
+    shape_dir = out / "shapes"
+    shape_dir.mkdir(exist_ok=True)
+    fitted_scores, baseline_scores = [], []
+    ll_total = n_total = 0.0
+    summary["shapes"] = []
+    for i, s in enumerate(shapes):
+        sl, info = s["sl"], s["info"]
+        lay = sl.layout
+        name = info["shape_id"]
+        theta = gather(fitted, sl)
+        tp = s["timepoint"]
+        print(f"\n===== {name} (route {info['route_id']}) =====", flush=True)
+        holds = hold_table(theta, None, res.shape_stats[i], tp)
+        queue = queue_table(theta, None, res.shape_stats[i], lay)
+        ph, tp1 = theta.p_hold[1:], tp[1:]
+        print(f"p_hold (stops after the first): {np.mean(ph < 0.1):.0%} below 0.1, {np.mean(ph > 0.9):.0%} above 0.9;"
+              f" timepoints mean {ph[tp1].mean() if tp1.any() else float('nan'):.2f}, others mean "
+              f"{ph[~tp1].mean() if (~tp1).any() else float('nan'):.2f}")
+        own = res.shape_stats[i]
+        out_share = float(own.obs_outliers) / max(float(own.obs_n), 1.0)
+        rms = math.sqrt(float(own.obs_sumsq) / max(float(own.obs_n - own.obs_outliers), 1.0))
+        print(f"last sampled paths: {out_share:.1%} of training pings labelled outliers, rms residual of the rest "
+              f"{rms:.1f} ft")
+        full = [t for t in s["train_obs"] if t.dist_ft[-1] - t.dist_ft[0] > 0.5 * lay.length_ft]
+        observed_s = float(np.median([t.steps[-1] * lay.length_ft / (t.dist_ft[-1] - t.dist_ft[0]) for t in full]))
+        model_s = expected_time_s(lay, theta)
+        fs = fit_summary(lay, theta)
+        print(f"end to end: model {model_s / 60:.1f} min without holds (effective speed {fs['effective_mph_lw']:.1f} "
+              f"mph length-weighted); training trips {observed_s / 60:.1f} min (median, scaled to the full length)")
+        ll = runner.log_lik(theta, lay, s["test"], args.ll_particles, args.ll_repeats)
+        k_obs = batch_of(s["test"]).n_scored()
+        ll_total += ll["mean"] * k_obs
+        n_total += k_obs
+        print(f"held-out log-likelihood per observation: {ll['mean']:.4f} ± {ll['sd']:.4f} ({len(s['test'])} trips)",
+              flush=True)
+        end_ft = info["end_ft"]
+        speed = float(np.median([(t.dist_ft[-1] - t.dist_ft[0]) / t.steps[-1] for t in s["train_obs"]
+                                 if t.steps[-1] > 0]))
+        trip, origin = forecast_origins(make_filter_batch(batch_of(s["test"])))
+        lags, truth, scored = ping_targets(s["test_obs"], trip, origin, horizons, end_ft)
+        t0 = time.time()
+        # Beyond the grid's last cell centre counts as there, as the grid model scores it.
+        samples = np.minimum(runner.forecast(theta, lay, s["test"], np.where(scored, lags, -1), args), end_ft)
+        results = {"particle": score_samples(samples, np.nan_to_num(truth), scored, horizons),
+                   "constant speed": constant_speed_scores(s["test_obs"], speed, horizons, end_ft)}
+        print(f"{name}: held-out forecasts ({time.time() - t0:.0f} s); constant-speed baseline "
+              f"{speed / FTPS_PER_MPH:.1f} mph")
+        print_forecast_table(results)
+        fitted_scores.append(results["particle"])
+        baseline_scores.append(results["constant speed"])
+        summary["shapes"].append({
+            "key": s["key"], "shape_id": name, "route_id": info["route_id"], "stop_ids": list(info["stop_ids"]),
+            "shared_fraction": info["shared_fraction"], "speed_segments": lay.n_segments,
+            "boundaries": len(lay.boundaries), "stops": len(lay.stops), "lights": len(lay.lights),
+            "split": {"train": len(s["train"]), "validation": len(s["val"]), "test": len(s["test"]),
+                      "train_left_out_long": s["long"], "one_second_dropped": s["dropped"],
+                      "test_observations": sum(len(t.steps) for t in s["test"])},
+            "fitted_summary": fs, "expected_time_s": model_s, "observed_time_s": observed_s,
+            "train_outlier_share": out_share, "train_rms_residual_ft": rms,
+            "p_hold": holds, "queue": queue, "log_lik": {"test": ll},
+            "forecasts": {k: scores_dict(v) for k, v in results.items()},
+            "params": f"shapes/{name}/params.npz", "layout": f"shapes/{name}/layout.json",
+        })
+        d = shape_dir / name
+        d.mkdir(exist_ok=True)
+        np.savez(d / "params.npz", allow_pickle=False, **{f"fitted_{k}": v for k, v in theta.as_dict().items()},
+                 **{f"start_{k}": v for k, v in gather(p0, sl).as_dict().items()}, layout_key=np.array(s["key"]),
+                 timepoint=tp)
+        (d / "layout.json").write_text(json.dumps(lay.to_dict(), indent=1))
+    overall = {"particle": combine_scores(fitted_scores), "constant speed": combine_scores(baseline_scores)}
+    print(f"\n===== all shapes =====\nheld-out log-likelihood per observation: {ll_total / n_total:.4f}")
+    print("held-out forecasts, all shapes (weighted by forecasts)")
+    print_forecast_table(overall)
+    summary["log_lik_all"] = ll_total / n_total
+    summary["forecasts_all"] = {k: scores_dict(v) for k, v in overall.items()}
+
+    arrays: dict[str, Any] = {**{f"fitted_{k}": v for k, v in fitted.as_dict().items()},
+                              **{f"start_{k}": v for k, v in p0.as_dict().items()},
+                              **{f"trace_{k}": v for k, v in series.items()},
+                              **provenance_arrays(prov), "chosen_start": np.array(best),
+                              "group_length_ft": rows.group_length_ft, "light_nodes": np.array(rows.lights, dtype=int),
+                              "stop_nodes": np.array([n for n, _ in rows.stops], dtype=int),
+                              "stop_routes": np.array([r for _, r in rows.stops]),
+                              "shape_keys": np.array([s["key"] for s in shapes]),
+                              "static_version": np.array(prepared["static_version"])}
+    for s in shapes:
+        name = s["info"]["shape_id"]
+        arrays[f"{name}_segment_row"] = s["sl"].segment_row
+        arrays[f"{name}_light_row"] = s["sl"].light_row
+        arrays[f"{name}_stop_row"] = s["sl"].stop_row
+        for prefix, part in (("train", s["train"]), ("val", s["val"]), ("test", s["test"])):
+            arrays[f"{name}_{prefix}_trip_id"] = np.array([t.trip_id or "" for t in part])
+            arrays[f"{name}_{prefix}_service_date"] = np.array([t.service_date or "" for t in part])
     save(out, summary, arrays)
 
 
@@ -746,6 +1126,9 @@ def main() -> None:
                         help="The longest one-second step the crossing passes allow for (default: 300)")
     common.add_argument("--forecast-particles", type=int, default=500, help="Bootstrap particles for forecasts")
     common.add_argument("--forecast-samples", type=int, default=200, help="Simulated futures per forecast origin")
+    common.add_argument("--fixed-sigma-ft", type=float,
+                        help="Hold the observation noise σ at this value (ft) instead of fitting it; the outlier "
+                             "share ε is still fitted (default: fit σ)")
     common.add_argument("--out", type=Path, required=True, help="Output directory")
 
     rec = sub.add_parser("recovery", parents=[common], help="Parameter recovery and forecasts on simulated trips")
@@ -761,24 +1144,35 @@ def main() -> None:
     rec.add_argument("--max-horizon", type=int, default=600, help="Longest forecast horizon, s (default: 600)")
     rec.add_argument("--horizon-step", type=int, default=60, help="Between forecast horizons, s (default: 60)")
 
-    rl = sub.add_parser("real", parents=[common], help="One real shape, prepared and split as fit_shape.py")
-    rl.add_argument("--data-path", type=Path, default=DATA_PATH, help=f"Data directory (default: {DATA_PATH})")
-    rl.add_argument("--start", type=parse_time, help="ISO-8601 (local if naive; default: the earliest data)")
-    rl.add_argument("--end", type=parse_time, help="ISO-8601 (local if naive; default: the latest data)")
+    data = argparse.ArgumentParser(add_help=False)  # real data: the trips, their split, starts and scoring
+    data.add_argument("--data-path", type=Path, default=DATA_PATH, help=f"Data directory (default: {DATA_PATH})")
+    data.add_argument("--start", type=parse_time, help="ISO-8601 (local if naive; default: the earliest data)")
+    data.add_argument("--end", type=parse_time, help="ISO-8601 (local if naive; default: the latest data)")
+    data.add_argument("--holdout", type=float, default=0.25, help="Share of trips held out for test (default: 0.25)")
+    data.add_argument("--val-dates", type=lambda v: set(v.split(",")), default=set(),
+                      help="Comma-separated service dates (YYYYMMDD) of the non-test trips held apart for validation")
+    data.add_argument("--max-trips", type=int, help="Use at most this many training trips (per shape; default: all)")
+    data.add_argument("--max-steps", type=int, default=7200,
+                      help="Leave training trips observed longer than this out (s; the filters pad to the longest)")
+    data.add_argument("--keep-layovers", action="store_true",
+                      help="Don't trim terminal waits (by default the trips are trimmed as fit_shape.py "
+                           "--trim-terminals)")
+    data.add_argument("--no-trip-cache", action="store_true",
+                      help="Rebuild the trips instead of using <data>/cache/trips")
+    data.add_argument("--starts", type=int, default=1,
+                      help="Fits from different starting values (saem.start_values), the best by validation "
+                           "log-likelihood (default: 1)")
+    data.add_argument("--start-sigmas",
+                      help="Comma-separated initial σ (ft) the starts cycle through (default: 15,30,60,120; with one "
+                           "start and no value, the uninformed 50 ft or --init's)")
+    data.add_argument("--init", type=Path, help="Start from this fit's params.npz instead of uninformed values")
+    data.add_argument("--ll-particles", type=int, default=2000, help="Bootstrap particles for held-out likelihood")
+    data.add_argument("--ll-repeats", type=int, default=3)
+    data.add_argument("--max-horizon", type=int, default=900, help="Longest forecast horizon, s (default: 900)")
+    data.add_argument("--horizon-step", type=int, default=60, help="Between forecast horizons, s (default: 60)")
+
+    rl = sub.add_parser("real", parents=[common, data], help="One real shape, prepared and split as fit_shape.py")
     rl.add_argument("--shape-id", help="GTFS shape id (default: the one with the most trajectories)")
-    rl.add_argument("--holdout", type=float, default=0.25, help="Share of trips held out for test (default: 0.25)")
-    rl.add_argument("--val-dates", type=lambda v: set(v.split(",")), default=set(),
-                    help="Comma-separated service dates (YYYYMMDD) of the non-test trips held apart for validation")
-    rl.add_argument("--max-trips", type=int, help="Use at most this many training trips (default: all)")
-    rl.add_argument("--max-steps", type=int, default=7200,
-                    help="Leave training trips observed longer than this out (s; the filters pad to the longest)")
-    rl.add_argument("--keep-layovers", action="store_true",
-                    help="Don't trim terminal waits (by default the trips are trimmed as fit_shape.py --trim-terminals)")
-    rl.add_argument("--no-trip-cache", action="store_true", help="Rebuild the trips instead of using <data>/cache/trips")
-    rl.add_argument("--starts", type=int, default=1,
-                    help="Fits from different starting values (saem.start_values), the best by validation "
-                         "log-likelihood (default: 1)")
-    rl.add_argument("--init", type=Path, help="Start from this fit's params.npz instead of uninformed values")
     rl.add_argument("--init-sigma-ft", type=float, help="Then set the starting observation noise σ (ft)")
     rl.add_argument("--init-queue", choices=("base", "long"), default="base",
                     help="Then 'long': start with long, rare queued stops (r 0.1, a 0.02 on every segment)")
@@ -789,17 +1183,36 @@ def main() -> None:
     rl.add_argument("--train-ll-trips", type=int,
                     help="Report the training log-likelihood on the first this many training trips (default: all)")
     rl.add_argument("--save-path", action="store_true", help="Also save the chosen fit's last sampled paths (path.npz)")
-    rl.add_argument("--ll-particles", type=int, default=2000, help="Bootstrap particles for held-out likelihood")
-    rl.add_argument("--ll-repeats", type=int, default=3)
-    rl.add_argument("--max-horizon", type=int, default=900, help="Longest forecast horizon, s (default: 900)")
-    rl.add_argument("--horizon-step", type=int, default=60, help="Between forecast horizons, s (default: 60)")
+
+    nw = sub.add_parser("network", parents=[common, data],
+                        help="Several shapes sharing parameters through the street network, as fit_network.py")
+    nw.add_argument("--routes", default="4,104", help="Comma-separated route ids, or \"all\" (default: 4,104)")
+    nw.add_argument("--shapes", help="Comma-separated shape ids to fit (default: every shape of --routes with "
+                                     "--min-trips trips); the network is still --routes'")
+    nw.add_argument("--static-version", help="Static GTFS version id (default: the latest fetched)")
+    nw.add_argument("--min-trips", type=int, default=8,
+                    help="Leave out shapes with fewer (trimmed) trajectories than this (default: 8, as fit_network.py)")
+    nw.add_argument("--node-ft", type=float, default=25.0, help="Network node spacing, ft (default: 25)")
+    nw.add_argument("--match-ft", type=float, default=30.0, help="Shape matching distance, ft (default: 30)")
+    nw.add_argument("--match-angle-deg", type=float, default=45.0, help="Shape matching angle (default: 45)")
+    nw.add_argument("--group-ft", type=float,
+                    help="Cut parameter groups longer than this into equal pieces (default: no limit)")
+    nw.add_argument("--min-boundary-gap-ft", type=float, default=25.0,
+                    help="Drop group boundaries closer than this to an element, an end or each other (default: 25)")
+    nw.add_argument("--init-speeds", choices=("uninformed", "observed"), default="uninformed",
+                    help="Starting moving speeds: 25 mph everywhere, or each group's mean speed between pings "
+                         "(as fit_network.py's starting values; default: uninformed)")
+    nw.add_argument("--start-min-mph", type=float, default=8.0,
+                    help="With --init-speeds observed, only ping intervals at least this fast (default: 8, as E019)")
 
     args = parser.parse_args()
     configure_jax(args)
     if args.command == "recovery":
         recovery(args)
-    else:
+    elif args.command == "real":
         real(args)
+    else:
+        network(args)
 
 
 if __name__ == "__main__":

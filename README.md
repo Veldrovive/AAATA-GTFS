@@ -243,6 +243,17 @@ JAX_PLATFORMS=cpu uv run scripts/viz_app.py --data-path data --models-dir path/t
     --model shp-4-55=path/to/runs/real_shp-4-55
 ```
 
+A **network fit** (`scripts/particle_study.py network`, several shapes sharing parameters
+through the street network) is offered shape by shape: point `--models-dir` at the
+folder holding the run (or `--model NAME=<run dir>`), and the model list shows one entry
+per shape, named `<run> · route <r> · <shape id>`, each with the layout it was fitted on
+and its own parameters. For example, experiment E025 (routes 4 and 104):
+
+```bash
+JAX_PLATFORMS=cpu uv run scripts/viz_app.py --data-path data \
+    --models-dir notebook/experiments/E025-particle-network-washtenaw/runs
+```
+
 It serves on `http://127.0.0.1:8050` (`--host` / `--port` to change that). The database is
 opened read-only. From another machine, forward the port over SSH and open
 `http://localhost:8050`:

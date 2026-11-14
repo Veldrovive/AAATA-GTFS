@@ -96,6 +96,8 @@ class ModelData:
     shape_id: str | None
     layout: Any = field(repr=False)
     params: Any = field(repr=False)
+    #: The shape's whole stop list (the last stop too), to match real trips by, if not the layout's stops.
+    stop_ids: tuple[str, ...] = ()
 
     @property
     def stops(self) -> list[RouteElement]:
@@ -145,7 +147,7 @@ def _check_dims(layout: Any, params: Any, what: str) -> None:
 def _summary(layout: Any, params: Any) -> dict[str, Any]:
     p = params
     lengths = layout.segment_lengths_ft()
-    starts = np.concatenate([[0.0], np.clip(layout.positions(), 0, layout.length_ft)])
+    starts = layout.segment_starts_ft()
     out: dict[str, Any] = {
         "segments": {
             "start_ft": starts.tolist(),
@@ -257,6 +259,42 @@ def real_model(data_path: Path, shape_key: str, params_path: Path) -> ModelData:
             shape.version, shape.shape_id, layout, params,
         )
     raise ModelError("; ".join(errors) or f"no static trips with shape {shape_key}")
+
+
+def network_model(data_path: Path, shape_key: str, params_path: Path, layout_path: Path,
+                  stop_ids: Sequence[str] = ()) -> ModelData:
+    """A shape of a network fit (`particle_study.py network`): the layout it
+    was fitted on (from `layout.json`: elements at its network nodes,
+    boundaries where its parameter group changes) with its own parameters
+    (gathered from the shared rows), drawn on the static shape with that stop
+    list."""
+    import json
+
+    from aaata_gtfs.model.particle.layout import ParticleLayout
+
+    try:
+        layout = ParticleLayout.from_dict(json.loads(layout_path.read_text()))
+    except (OSError, ValueError, KeyError) as e:
+        raise ModelError(f"{layout_path}: {e}") from e
+    params = read_params(params_path, "fitted")
+    _check_dims(layout, params, str(params_path))
+    shapes = real_shapes(data_path, shape_key)
+    if not shapes:
+        raise ModelError(f"no static trips with shape {shape_key}")
+    shape = next((s for s in shapes if stop_ids and s.stop_ids == tuple(stop_ids)), shapes[0])
+    g = shape.geometry
+    geometry = RouteGeometry(np.asarray(g.latitudes, dtype=float), np.asarray(g.longitudes, dtype=float),
+                             np.asarray(g.cum_dist_ft, dtype=float))
+    with np.load(params_path) as z:
+        timepoints = (np.asarray(z["timepoint"], dtype=bool) if "timepoint" in z.files
+                      else np.zeros(len(layout.stops), dtype=bool))
+    if len(timepoints) != len(layout.stops):
+        timepoints = np.zeros(len(layout.stops), dtype=bool)
+    return ModelData(
+        layout.key, float(layout.length_ft), _elements(layout, g), geometry, _summary(layout, params),
+        float(params.sigma_ft), float(params.outlier), _nominal(layout, params), timepoints, shape.route_id,
+        shape.version, shape.shape_id, layout, params, tuple(stop_ids),
+    )
 
 
 def real_shapes(data_path: Path, shape_key: str) -> list[RealShape]:
@@ -380,7 +418,8 @@ def real_trips(model: ModelData, data_path: Path, start_ts: float, end_ts: float
             if g.shape_id != model.shape_id or not g.key.startswith("static:"):
                 continue
             counts["trajectories"] += 1
-            if tuple(s.stop_id for s in g.stops[:-1]) != stop_ids:
+            if (tuple(s.stop_id for s in g.stops) != model.stop_ids if model.stop_ids
+                    else tuple(s.stop_id for s in g.stops[:-1]) != stop_ids):
                 counts["other_stop_list"] += 1
                 continue
             trip = particle_trip(traj, model.layout, static)

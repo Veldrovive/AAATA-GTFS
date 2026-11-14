@@ -4,7 +4,10 @@ import os
 
 # JAX with the `gpu` extra installed grabs 75% of the memory of every visible GPU on
 # import. The tests run on the CPU unless a run sets JAX_PLATFORMS itself (e.g. cuda).
-os.environ.setdefault("JAX_PLATFORMS", "cpu")
+if "JAX_PLATFORMS" not in os.environ:
+    os.environ["JAX_PLATFORMS"] = "cpu"
+    # Hide the GPUs too: with the plugin installed, initialising it can still touch them.
+    os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
 
 from collections.abc import Iterator, Sequence
