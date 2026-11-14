@@ -94,6 +94,17 @@ Hypotheses for these two: `accel16`'s factors reach ~1 by a ≈ 12–16, and its
 narrow as `accel`'s. `accel0` ends between neutral and `accel` (a weak pull, as in the simulated
 check).
 
+**Second amendment (01:50, after `run.sh`'s four results).** Two of the results came out against
+the hypotheses:
+
+- `early`: worse test log-likelihood (−0.08) but better CRPS (−17 to −29 ft).
+- `both`: −0.28 per observation and +26 to +37 ft CRPS, with ε at 0.076. That looks like a bad SAEM
+  fixed point rather than a property of the model.
+
+Each variant ran a single SAEM chain, so `amend2.sh` repeats base, accel, early and both with
+`--sampler-seed 1` (`*_s1`), to show how much of the differences is SAEM's Monte Carlo. This was
+added after seeing the results, so these are replications, not new hypotheses.
+
 Timing from the smoke run (scratch): 2.3 s per SAEM iteration on 8 devices, so about 4–5 s on 4. With
 likelihoods and forecasts that is ~40–50 min per run, ~1.5–2 h in all.
 

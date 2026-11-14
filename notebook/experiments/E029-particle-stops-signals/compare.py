@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 
 RUNS = Path(__file__).parent / "runs"
-NAMES = ("base", "accel", "early", "both", "accel16", "accel0")
+NAMES = ("base", "accel", "early", "both", "accel16", "accel0", "base_s1", "accel_s1", "early_s1", "both_s1")
 HORIZONS = (60, 300, 600, 900)
 E019 = {"log_lik": -6.978, "crps": (309, 774, 1126, 1312)}
 
@@ -98,12 +98,14 @@ def main() -> None:
             by_h = {x["horizon_s"]: x for x in sc}
             print(f"  {n:6s} {cls:12s} " + " / ".join(f"{by_h[h]['crps_ft']:.0f}" for h in HORIZONS)
                   + f"  (n {by_h[60]['n']})")
-    if "base" in runs:
+    for ref, suffix in (("base", ""), ("base_s1", "_s1")):
+        if ref not in runs:
+            continue
         rng = np.random.default_rng(0)
-        b = per_trip(runs["base"][1])
-        print("\npaired over test trips, variant − base (95% bootstrap):")
+        b = per_trip(runs[ref][1])
+        print(f"\npaired over test trips, variant − {ref} (95% bootstrap):")
         for n, (_, arr) in runs.items():
-            if n == "base":
+            if n == ref or n.endswith("_s1") != bool(suffix):
                 continue
             a = per_trip(arr)
             parts = [f"log-lik {boot(a, b, 'll', 'n_obs', rng)[0]:+.4f} "
