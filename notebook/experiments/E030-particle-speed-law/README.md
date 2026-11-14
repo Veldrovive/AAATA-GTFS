@@ -1,8 +1,8 @@
 # E030: The particle model's speed law: regimes, time of day and shrinkage
 
 - **Date:** 2026-11-14
-- **Status:** planned
-- **Commit:** (the commit that adds this entry; each log's `code:` line)
+- **Status:** running (five variants done; sampler-seed repeats running)
+- **Commit:** 733f08f (clean; each log's `code:` line) for the five variants; the seed repeats run from the commit that adds the amendment below
 - **Data:** E019's database snapshot (`data/snapshots/20261108/`), `--start 2026-10-25T19:00
   --end 2026-11-08T06:20` (local); E019's split (`--seed 0 --holdout 0.25`, validation days
   11-04 and 11-07); `shp-4-55` only, the first 60 training trips (`--max-trips 60`), E019's
@@ -82,6 +82,18 @@ tmux new-window -t AAATA: -n E030 'bash notebook/experiments/E030-particle-speed
 `runs/<variant>`.) Timing from a 4-iteration smoke run of the same command (scratch, not kept;
 it also built the trip cache, 13 min): 3.8 s per SAEM iteration, 9.5 min of log-likelihoods
 (training, validation and test), 6 min of test forecasts: ~23 min per variant.
+
+**Run detached, not in tmux:** this agent's sandbox refused to start tmux windows, so `run.sh` ran
+under `setsid nohup` (it finished; nothing was lost).
+
+**Amendment (after the five variants, before looking further):** every variant is one SAEM chain
+with sampler seed 0, and the paired differences against baseline at 60–300 s are within ±25 ft
+with wide intervals. To see how much of that is the chain itself, baseline and tod are refitted
+with sampler seed 1 (same data, split and settings):
+
+```bash
+SAMPLER_SEED=1 bash notebook/experiments/E030-particle-speed-law/run.sh /scratch4/home/adempst/projects/AAATA-GTFS/data/snapshots/20261108 baseline tod
+```
 
 ## Results
 

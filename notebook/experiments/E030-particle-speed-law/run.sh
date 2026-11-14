@@ -2,6 +2,7 @@
 # E030: the particle model's speed law on shp-4-55 (CPU only, 8 cores, 8 host devices).
 # Usage, from the repository root: bash run.sh DATA_PATH [VARIANT ...]
 # Variants: baseline shrink regimes tod regimes_tod (default: all five, in that order).
+# SAMPLER_SEED=1 refits with another sampler seed (outputs <variant>_s1).
 set -u
 E=notebook/experiments/E030-particle-speed-law
 R=$E/runs
@@ -21,5 +22,7 @@ for v in $variants; do
     regimes_tod) extra="--regimes --tod-offsets" ;;
     *) echo "unknown variant $v"; exit 2 ;;
   esac
-  taskset -c 48-55 uv run scripts/particle_study.py real $data $fit $score $extra --out $R/$v > $R/$v.log 2>&1
+  name=$v
+  if [ -n "${SAMPLER_SEED:-}" ]; then extra="$extra --sampler-seed $SAMPLER_SEED"; name=${v}_s$SAMPLER_SEED; fi
+  taskset -c 48-55 uv run scripts/particle_study.py real $data $fit $score $extra --out $R/$name > $R/$name.log 2>&1
 done
