@@ -259,6 +259,15 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     boundaries (step and ancestor weights; they fail if the model ignores them) and the
     sharing (disjoint rows = per-shape M-steps, one-shape network = `saem`, summed
     statistics of two simulated shapes recover the shared truth).
+    **Persistent speed (E027, optional, off at 0):** `ParticleParams.speed_trip_tau` (a
+    per-trip log speed factor `u`) and `speed_ar_rho` / `speed_ar_tau` (an AR(1) log speed
+    deviation `z`, moved first every second); steps are log-normal around `mu_s + u + z_t`.
+    `State.u` / `State.z` (None when off); `MODEL_META` lists `ParticleModel`'s static
+    fields (broken test subclasses register with `@pytree(*MODEL_META)`). In the
+    conditional filter `u` is fixed per trip (`condition_initial`, a protocol method) and
+    redrawn by `Family.gibbs` (`stats.draw_trip_speed`) between sweeps; `z` is sampled by the
+    filter (the AR(1) density is in the ancestor weights). `stats.ar1_mle` is the (ρ, τ_z)
+    M-step. `test_particle_speed.py` checks it all, with power checks.
   - `datasync.py` — copying the data between machines through an rclone remote (cloud
     drive folder): `push` (consistent snapshot via SQLite's backup API, gzipped, plus a
     `Manifest` and the blobs) and `pull` (replaces the local DB, deleting its stale
@@ -325,6 +334,8 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   per-trip test scores; only validation chooses); `real`'s starting values `--init`,
   `--init-sigma-ft`, `--init-queue long`, `--init-speeds observed|perturbed`; `--fixed-sigma-ft`
   holds σ there instead of fitting it (E026: SAEM otherwise drives σ to ~1 ft, E024/E025);
+  `--speed-trip-tau T` / `--speed-ar-tau T --speed-ar-rho R` turn on the persistent speed
+  parts at those starting values (E027); `--test-trips N` scores the first N test trips;
   `network` fits `--routes`' shapes with parameters shared through the network as
   `fit_network.py` (same per-shape trips, trimming and split, so test trips match E019's
   per shape), scores each shape as `real` does, and saves the shared `params.npz` plus
@@ -618,3 +629,9 @@ restarted (E019).
   particle model's per-light queue position `Q`; its several local optima (the same
   lesson) are why real fits run `--starts` chosen on validation days. Real trips get the
   main line's `trim_terminal_waits` (by default; `--keep-layovers` not to).
+  **Persistent speed (E027):** real 30-s speeds vary far more than iid one-second steps
+  allow, which is what widened the step laws in E024–E026. The AR(1) deviation's EM moves
+  slowly (per-second complete-data information, per-ping observed): start ρ near 0.99.
+  Geweke's test of `u`'s Gibbs step needs a summary pairing `u` with the path's own speed
+  (`u` times the mean residual log step), and of `z` its innovations' size; a test of a
+  continuous state's ancestor weights bins the reference in that state too.
