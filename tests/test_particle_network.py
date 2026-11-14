@@ -160,6 +160,9 @@ def test_gather_scatter_round_trip() -> None:
         rhs = float(getattr(st, name) @ getattr(pa, param))
         assert lhs == pytest.approx(rhs), name
     assert float(sc.obs_sumsq) == float(st.obs_sumsq)
+    # Acceleration statistics ([segments, K]) go to their segments' rows, column by column.
+    assert sc.acc_sum.shape == (shared_sizes(rows)[0], 2)
+    assert np.allclose(sc.acc_sum.T @ truth.seg_mu, st.acc_sum.T @ pa.seg_mu)
 
 
 def m_stats_zero(sl: SharedLayout) -> SuffStats:
@@ -170,6 +173,8 @@ def m_stats_zero(sl: SharedLayout) -> SuffStats:
     for f in fields(SuffStats):
         prefix = f.name.split("_")[0]
         out[f.name] = np.zeros(size[prefix]) if prefix in size else np.zeros(())
+        if prefix == "acc":  # acceleration from standstill: [segments, K] (K = 2 here)
+            out[f.name] = np.zeros((s, 2))
     return SuffStats(**out)
 
 

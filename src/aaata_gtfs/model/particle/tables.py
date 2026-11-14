@@ -125,6 +125,11 @@ class ModelTables:
     q_mu_e: np.ndarray  # [E] mean log Q per light (0 at stops)
     pmf: np.ndarray  # [E, nmax + 1] P(N = n) of the element's wait (red) or dwell
     sge: np.ndarray  # [E, nmax + 2] P(N >= n), n = 0 … nmax + 1 (the last is 0)
+    # Early-aware stops (`ParticleParams.early_dwell`): the same for arrivals before the scheduled
+    # departure (equal to the above when off, and at lights).
+    p_stop_early_e: np.ndarray  # [E]
+    pmf_early: np.ndarray  # [E, nmax + 1]
+    sge_early: np.ndarray  # [E, nmax + 2]
 
     @staticmethod
     def build(layout: ParticleLayout, params: ParticleParams, nmax: int = NMAX,
@@ -137,17 +142,27 @@ class ModelTables:
             v = np.asarray(values, dtype=float)
             return np.where(mask, v[np.where(mask, kidx, 0)] if len(v) else 0.0, 0.0)
 
+        def survival(pmf: np.ndarray) -> np.ndarray:
+            return np.concatenate([np.flip(np.cumsum(np.flip(pmf, 1), 1), 1), np.zeros((n_el, 1))], 1)
+
         pmf = np.zeros((n_el, nmax + 1))
         if len(p.p_red):
             pmf[is_light] = light_pmf(p.red_log_mean, float(p.red_tau), nmax)[kidx[is_light]]
+        pmf_early = pmf
         if len(p.p_stop):
             pmf[~is_light] = dwell_pmf(p.dwell_mu, p.dwell_sigma, nmax)[kidx[~is_light]]
-        sge = np.concatenate([np.flip(np.cumsum(np.flip(pmf, 1), 1), 1), np.zeros((n_el, 1))], 1)
+            if p.early_dwell:
+                pmf_early = pmf.copy()
+                pmf_early[~is_light] = dwell_pmf(p.dwell_mu_early, p.dwell_sigma_early, nmax)[kidx[~is_light]]
+        sge = survival(pmf)
+        p_stop_e = per(p.p_stop, ~is_light)
+        early = p.early_dwell and len(p.p_stop) > 0
         return ModelTables(
             layout, params, nmax, initial_hold_ft, layout.positions(), is_light, kidx, element_of_stop(layout),
             layout.previous_positions(), layout.boundary_positions(), np.concatenate([[False], is_light]),
-            per(p.p_red, is_light), per(p.p_stop, ~is_light), per(p.p_hold, ~is_light), per(p.red_q_log_mean, is_light),
-            pmf, sge,
+            per(p.p_red, is_light), p_stop_e, per(p.p_hold, ~is_light), per(p.red_q_log_mean, is_light),
+            pmf, sge, per(p.p_stop_early, ~is_light) if early else p_stop_e, pmf_early if early else pmf,
+            survival(pmf_early) if early else sge,
         )
 
     @property

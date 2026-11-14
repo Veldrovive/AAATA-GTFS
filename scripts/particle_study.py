@@ -94,7 +94,15 @@ TAIL_Z = 4.753
 
 def tail_step_ft(theta: ParticleParams) -> float:
     """The longest one-second step (ft) over segments at its 1e-6 upper quantile (cf. `--max-step-ft`)."""
-    return float(np.exp(theta.seg_mu + TAIL_Z * theta.seg_sigma).max())
+    boost = max(float(theta.accel_log_factor.max()), 0.0) if theta.n_accel else 0.0
+    return float(np.exp(theta.seg_mu + boost + TAIL_Z * theta.seg_sigma).max())
+
+
+def spread_summary(theta: ParticleParams) -> dict[str, float]:
+    """The one-second step spreads (log sd) over segments: median, 90th percentile and the widest-step tail."""
+    sig = np.asarray(theta.seg_sigma, dtype=float)
+    return {"step_sigma_median": float(np.median(sig)), "step_sigma_p90": float(np.percentile(sig, 90)),
+            "step_sigma_max": float(sig.max()), "tail_step_ft": tail_step_ft(theta)}
 
 
 def tail_segment(theta: ParticleParams) -> int:
@@ -157,16 +165,21 @@ class Runner:
         def progress(k: int, theta: ParticleParams, it: IterationInfo) -> None:
             trace.append(theta)
             if k <= 20 or k % max(args.iters // 20, 1) == 0:
+                sp = spread_summary(theta)
+                extra = (f", accel factor {np.array2string(theta.accel_factor(), precision=2, separator=' ')}"
+                         if theta.n_accel else "")
                 print(f"  [{label}] iter {k}: {it.seconds:.2f} s, ESS/N {it.ess:.3f}, changed {it.changed:.3f}, "
-                      f"γ {it.gamma:.3f}, σ {theta.sigma_ft:.1f} ft, r {theta.queue_exit:.3f}, "
-                  f"step 1e-6 quantile {tail_step_ft(theta):.0f} ft (segment {tail_segment(theta)})", flush=True)
+                      f"γ {it.gamma:.3f}, σ {theta.sigma_ft:.1f} ft, r {theta.queue_exit:.3f}, step sd median "
+                      f"{sp['step_sigma_median']:.2f} p90 {sp['step_sigma_p90']:.2f}, "
+                      f"step 1e-6 quantile {tail_step_ft(theta):.0f} ft (segment {tail_segment(theta)}){extra}",
+                      flush=True)
 
         config = SaemConfig(args.particles, args.iters, args.burn_in, args.alpha)
         try:
             if args.fixed_sigma_ft is not None:
                 start = replace(start, sigma_ft=args.fixed_sigma_ft)
-            res = saem(ParticleFamily(layout, fixed_sigma_ft=args.fixed_sigma_ft), start, batch_of(trips), config, self.seed + seed_offset, progress,
-                       self.options)
+            family = ParticleFamily(layout, fixed_sigma_ft=args.fixed_sigma_ft, early_dwell=start.early_dwell)
+            res = saem(family, start, batch_of(trips), config, self.seed + seed_offset, progress, self.options)
         except CrossingCapExceeded:
             # Keep what the fit got to (θ after each iteration), for the record, then fail as before.
             crashed = args.out / f"crashed_{label.split()[-1]}.npz"
@@ -248,6 +261,14 @@ def trace_series(trace: list[ParticleParams], lengths: np.ndarray) -> dict[str, 
         "p_stop": np.array([t.p_stop[1:].mean() for t in trace]),
         "dwell_s": np.array([t.mean_dwell_s()[1:].mean() for t in trace]),
         "p_hold": np.array([t.p_hold[1:].mean() for t in trace]),
+        "step_sigma_median": np.array([np.median(t.seg_sigma) for t in trace]),
+        "step_sigma_p90": np.array([np.percentile(t.seg_sigma, 90) for t in trace]),
+        "tail_step_ft": np.array([tail_step_ft(t) for t in trace]),
+        **({f"accel_factor_{a}": np.array([t.accel_factor()[a] for t in trace]) for a in range(trace[-1].n_accel)}
+           if trace and trace[-1].n_accel else {}),
+        **({"p_stop_early": np.array([t.p_stop_early[1:].mean() for t in trace]),
+            "dwell_s_early": np.array([t.mean_dwell_s(True)[1:].mean() for t in trace])}
+           if trace and trace[-1].early_dwell else {}),
     }
 
 
@@ -298,6 +319,9 @@ def hold_table(fitted: ParticleParams, true: ParticleParams | None, st: SuffStat
             "p_hold_true": float(true.p_hold[j]) if true is not None else float("nan"),
             "arrivals": float(st.stop_arrivals[j]), "early_arrivals": float(st.stop_early[j]),
             "p_stop_fitted": float(fitted.p_stop[j]), "dwell_s_fitted": float(fitted.mean_dwell_s()[j]),
+            "early_dwells": float(st.stop_dwells_early[j]),
+            **({"p_stop_early_fitted": float(fitted.p_stop_early[j]),
+                "dwell_s_early_fitted": float(fitted.mean_dwell_s(True)[j])} if fitted.early_dwell else {}),
         })
     print("\n| stop | timepoint | p_hold true | p_hold fitted | arrivals | early (informative) |\n|---|---|---|---|---|---|")
     for r in rows:
@@ -366,7 +390,12 @@ def fit_summary(layout: ParticleLayout, fitted: ParticleParams) -> dict[str, flo
             "moving_mph_lw": float(fitted.moving_speed_mph() @ w), "effective_mph_lw": float(fitted.effective_speed_mph() @ w),
             "p_red_median": float(np.median(fitted.p_red)) if len(fitted.p_red) else float("nan"),
             "p_stop_median": float(np.median(fitted.p_stop[1:])) if len(fitted.p_stop) > 1 else float("nan"),
-            "dwell_s_median": float(np.median(fitted.mean_dwell_s()[1:])) if len(fitted.p_stop) > 1 else float("nan")}
+            "dwell_s_median": float(np.median(fitted.mean_dwell_s()[1:])) if len(fitted.p_stop) > 1 else float("nan"),
+            **spread_summary(fitted),
+            **({"accel_factor": fitted.accel_factor().tolist()} if fitted.n_accel else {}),
+            **({"p_stop_early_median": float(np.median(fitted.p_stop_early[1:])),
+                "dwell_s_early_median": float(np.median(fitted.mean_dwell_s(True)[1:]))}
+               if fitted.early_dwell and len(fitted.p_stop) > 1 else {})}
 
 
 def print_log_lik(lls: dict[str, dict[str, float]]) -> None:
@@ -564,6 +593,14 @@ def initial_params(args: argparse.Namespace, layout: ParticleLayout, train: list
         what["queue"] = "long"
     if args.init_sigma_ft is not None:
         p = replace(p, sigma_ft=args.init_sigma_ft)
+    if getattr(args, "accel_steps", 0) and not p.n_accel:  # E029's optional parts (early dwell: as the plain model)
+        rate = args.accel_start_ftps2 if args.accel_start_ftps2 > 0 else None  # None: every factor 1
+        p = p.with_accel(args.accel_steps, rate)
+        what["accel_steps"] = args.accel_steps
+        what["accel_start_ftps2"] = rate if rate is not None else 0.0
+    if getattr(args, "early_dwell", False) and not p.early_dwell:
+        p = p.with_early_dwell()
+        what["early_dwell"] = True
     what.update(sigma_ft=p.sigma_ft, queue_exit=p.queue_exit, queue_entry=float(np.median(p.seg_queue)),
                 effective_mph_lw=float(p.effective_speed_mph() @ (layout.segment_lengths_ft() / layout.length_ft)))
     return p, what
@@ -585,6 +622,34 @@ class RealSetup:
     lags: np.ndarray
     truth: np.ndarray
     scored: np.ndarray
+    origin_class: np.ndarray | None = None  # [R] ORIGIN_CLASSES index of each forecast origin
+
+
+#: Forecast origins by where the bus is at the origin ping (`classify_origins`).
+ORIGIN_CLASSES = ("at_stop", "light_queue", "moving")
+
+
+def classify_origins(layout: ParticleLayout, trips: list[ParticleTrip], trip: np.ndarray, step: np.ndarray,
+                     stop_ft: float = 60.0, light_ft: float = 400.0, still_ft: float = 15.0) -> np.ndarray:
+    """Each forecast origin's class (index into `ORIGIN_CLASSES`), from its ping and the one before: standing
+    (moved less than `still_ft` since the previous ping) within `stop_ft` of a stop, standing within `light_ft`
+    before a light, else moving (or the trip's first ping)."""
+    pos, is_light = layout.positions(), layout.is_light()
+    stops, lights = pos[~is_light], pos[is_light]
+    out = np.full(len(trip), 2, dtype=int)
+    for r, (b, t) in enumerate(zip(trip, step)):
+        tr = trips[int(b)]
+        i = int(np.searchsorted(tr.steps, t))
+        if i == 0 or i >= len(tr.steps) or tr.steps[i] != t:
+            continue
+        y = float(tr.dist_ft[i])
+        if abs(y - float(tr.dist_ft[i - 1])) >= still_ft:
+            continue
+        if len(stops) and np.abs(stops - y).min() <= stop_ft:
+            out[r] = 0
+        elif len(lights) and ((lights - y >= 0) & (lights - y <= light_ft)).any():
+            out[r] = 1
+    return out
 
 
 def fit_and_score(runner: Runner, setup: RealSetup, p0: ParticleParams, what: dict[str, Any], i: int,
@@ -617,6 +682,14 @@ def fit_and_score(runner: Runner, setup: RealSetup, p0: ParticleParams, what: di
                          setup.end_ft)
     truth = np.nan_to_num(setup.truth)
     row["forecasts"] = scores_dict(score_samples(samples, truth, setup.scored, setup.horizons))
+    if setup.origin_class is not None:
+        row["forecasts_by_origin"] = {
+            name: scores_dict(score_samples(samples, truth, setup.scored & (setup.origin_class == c)[:, None],
+                                            setup.horizons))
+            for c, name in enumerate(ORIGIN_CLASSES)}
+        for name, sc in row["forecasts_by_origin"].items():
+            print(f"  origins {name}: " + ", ".join(f"{s['horizon_s']} s {s['crps_ft']:.0f} ({s['n']})"
+                                                  for s in sc if s["horizon_s"] in (60, 300, 600, 900)), flush=True)
     by_trip = trip_scores(samples, truth, setup.scored, setup.origin_trip, len(setup.test))
     print(f"start {i}: test forecasts ({time.time() - t0:.0f} s): CRPS at "
           + ", ".join(f"{s['horizon_s']} s {s['crps_ft']:.0f}" for s in row["forecasts"]
@@ -663,6 +736,8 @@ def real(args: argparse.Namespace) -> None:
                                          args.val_dates, args.max_trips)
     long = [i for i in train_i if prepared.trips[i].steps[-1] > args.max_steps]
     train_i = [i for i in train_i if i not in long]
+    if args.test_trips is not None:
+        test_i = test_i[: args.test_trips]
     train, val, test = ([prepared.trips[i] for i in part] for part in (train_i, val_i, test_i))
     test_obs: list[TripObservations] = [prepared.observations[i] for i in test_i]
     if not train or not test:
@@ -686,8 +761,11 @@ def real(args: argparse.Namespace) -> None:
     horizons = np.arange(0, args.max_horizon + 1, args.horizon_step)
     trip, origin = forecast_origins(make_filter_batch(batch_of(test)))
     lags, truth, scored = ping_targets(test_obs, trip, origin, horizons, end_ft)
+    origin_class = classify_origins(layout, test, trip, origin)
     n_ll = len(train) if args.train_ll_trips is None else min(args.train_ll_trips, len(train))
-    setup = RealSetup(layout, train, val, test, train[:n_ll], test_obs, end_ft, horizons, trip, lags, truth, scored)
+    setup = RealSetup(layout, train, val, test, train[:n_ll], test_obs, end_ft, horizons, trip, lags, truth, scored,
+                      origin_class)
+    summary["origin_classes"] = {name: int((origin_class == c).sum()) for c, name in enumerate(ORIGIN_CLASSES)}
     baseline = constant_speed_scores(test_obs, speed, horizons, end_ft)
     summary["constant_speed"] = {"mph": speed / FTPS_PER_MPH, "forecasts": scores_dict(baseline)}
 
@@ -1183,6 +1261,16 @@ def main() -> None:
     rl.add_argument("--train-ll-trips", type=int,
                     help="Report the training log-likelihood on the first this many training trips (default: all)")
     rl.add_argument("--save-path", action="store_true", help="Also save the chosen fit's last sampled paths (path.npz)")
+    rl.add_argument("--accel-steps", type=int, default=0,
+                    help="Acceleration from standstill: the first K steps after a standstill get their own speed "
+                         "factor, starting at 1 (E029; default 0: off)")
+    rl.add_argument("--accel-start-ftps2", type=float, default=4.0,
+                    help="Start the acceleration factors at a constant acceleration from rest to 30 ft/s, in ft/s² "
+                         "(default 4; 0 or less: every factor 1, the plain model's law)")
+    rl.add_argument("--early-dwell", action="store_true",
+                    help="Early-aware stops: arrivals before the scheduled departure get their own P(dwell) and "
+                         "dwell law, starting equal to the late ones (E029)")
+    rl.add_argument("--test-trips", type=int, help="Score only the first N test trips (default: all)")
 
     nw = sub.add_parser("network", parents=[common, data],
                         help="Several shapes sharing parameters through the street network, as fit_network.py")

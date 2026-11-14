@@ -259,6 +259,16 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     boundaries (step and ancestor weights; they fail if the model ignores them) and the
     sharing (disjoint rows = per-shape M-steps, one-shape network = `saem`, summed
     statistics of two simulated shapes recover the shared truth).
+    **Optional parts (E029; off by default, the plain model exactly):** acceleration from
+    standstill (`ParticleParams.accel_log_factor`, K global log speed factors for the first
+    K steps after a dwell, hold, red or queue; a moving bus in that zone carries the step it
+    started moving in as `entry`, else -1; M-step `stats.segment_laws`; weakly identified
+    from 30 s pings, so real fits start at `params.accel_start_factors`' constant
+    acceleration) and early-aware stops (`p_stop_early`, `dwell_mu_early`,
+    `dwell_sigma_early` for arrivals before the scheduled departure; `ParticleFamily(...,
+    early_dwell=True)`). A new static field of `ParticleModel` goes in `model.STATIC_FIELDS`
+    (subclasses in tests use it). `test_particle_stops.py` checks them as
+    `test_particle.py` checks the plain model (power checks included).
   - `datasync.py` — copying the data between machines through an rclone remote (cloud
     drive folder): `push` (consistent snapshot via SQLite's backup API, gzipped, plus a
     `Manifest` and the blobs) and `pull` (replaces the local DB, deleting its stale
@@ -325,7 +335,9 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   per-trip test scores; only validation chooses); `real`'s starting values `--init`,
   `--init-sigma-ft`, `--init-queue long`, `--init-speeds observed|perturbed`; `--fixed-sigma-ft`
   holds σ there instead of fitting it (E026: SAEM otherwise drives σ to ~1 ft, E024/E025);
-  `network` fits `--routes`' shapes with parameters shared through the network as
+  `real --accel-steps K` / `--accel-start-ftps2` / `--early-dwell` turn on E029's optional
+  parts, `--test-trips N` scores only the first N test trips, and forecasts are also scored by
+  origin (`at_stop`, `light_queue`, `moving`); `network` fits `--routes`' shapes with parameters shared through the network as
   `fit_network.py` (same per-shape trips, trimming and split, so test trips match E019's
   per shape), scores each shape as `real` does, and saves the shared `params.npz` plus
   `shapes/<id>/params.npz` + `layout.json` (the visualiser loads these per shape); all

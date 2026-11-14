@@ -403,6 +403,168 @@ queue exit `r`, τ and `s_Q` global. `aaata_gtfs.model.particle.network`:
   `real` does, and saves `params.npz` (shared rows, row maps, split) and
   `shapes/<id>/params.npz` + `layout.json`, which the visualiser offers shape by shape.
 
+## Stops, dwells, holds and signals (E029; added 2026-11-14)
+
+Literature-driven variants of how the model treats stops and signals, each an optional part that is
+off by default and nests the plain model exactly. Experiment E029 compares them on real trips.
+
+### Literature
+
+The references were checked against OpenAlex (title, authors, venue, DOI). Perplexity was unavailable,
+so this summary rests on the abstracts and on standard textbook results; the full texts were not
+re-read.
+
+- **What determines dwell time.** The main factors are passenger activity (boardings and
+  alightings, with a fixed door-open/close part), lifts, low-floor buses, time of day and route type.
+  This comes from TriMet's stop-level AVL/APC records (Dueker, Kimpel, Strathman & Callas 2004,
+  *J. Public Transportation* 7(1), doi:10.5038/2375-0901.7.1.2) and from APC data with standees and
+  service type (Rajbhandari, Chien & Daniel 2003, *TRR* 1841, doi:10.3141/1841-13). Articulated or
+  low-floor buses and fare payment also matter (El-Geneidy & Vijayakumar 2011, *JPT* 14(3),
+  doi:10.5038/2375-0901.14.3.4; Tirachini 2013, *TR-C*, doi:10.1016/j.trc.2011.11.007).
+- **Stop-level dwell records are biased near intersections and at timepoints.** There a stop's
+  "dwell" mixes in signal delay and holding. GPS trajectories around the stop separate them, and
+  boarding effects are nonlinear (Glick & Figliozzi 2017, *TRR* 2647, doi:10.3141/2647-13). This is
+  the "hold vs long dwell" confusion: at a timepoint, a long wait can be a hold or a long dwell.
+- **Dwell distributions.** Distributions are right-skewed. Log-normal fits stop-level dwells well,
+  though heavier-tailed forms (Wakeby) sometimes fit better (Rashidi & Ranjitkar 2013, *J. EASTS* 10,
+  doi:10.11175/easts.10.1281). Our log-normal dwell is the usual choice.
+- **Holding and schedule adherence.**
+  - Operators hold at timepoints when early, and running times depend on schedule adherence and
+    operator. Strathman et al. 2002 (*Transportation* 29, doi:10.1023/a:1015633408953) use Tri-Met's
+    dispatch data for this, and Bertini & El-Geneidy 2004 (*J. Transp. Eng.* 130(1),
+    doi:10.1061/(asce)0733-947x(2004)130:1(56)) model trip time from archived dispatch data, with
+    timepoint holding.
+  - Simulation studies of holding rules treat a hold as "depart no earlier than the scheduled time
+    (or a threshold)" (Cats et al. 2011, *TRR* 2216, doi:10.3141/2216-06). That is our `p_hold` rule.
+  - What the literature models is an earliness-dependent decision: holding happens only when early.
+    It does not support a dwell law that changes with earliness beyond the hold itself, and nothing
+    found quantifies "early buses dwell longer, apart from holding".
+- **Acceleration and deceleration losses.**
+  - A stop or a red costs more than the standing time. Control delay at signals is split into
+    deceleration, stopped and acceleration delay, measured from GPS speed profiles (Quiroga & Bullock
+    1999, *J. Transp. Eng.* 125(4), doi:10.1061/(asce)0733-947x(1999)125:4(271); Ko, Hunter &
+    Guensler 2008, doi:10.1061/(asce)0733-947x(2008)134:8(338)).
+  - For buses, the stopping delay (deceleration plus acceleration) is several seconds and depends on
+    grade: −4 to +11 s of marginal effect (Furth & SanClemente 2006, *TRR* 1971,
+    doi:10.3141/1971-10).
+  - TCQSM (3rd ed., TCRP Report 165, 2013, doi:10.17226/24766) budgets this lost time separately
+    from dwell. The textbook figure is ~(v/2)(1/a + 1/d): about 11 s at 30 mph with 4 ft/s², from
+    typical bus acceleration of 3–5 ft/s².
+- **Signals.**
+  - Webster's (1958) delay formula, and the HCM's uniform-delay and progression terms, treat the
+    delay of a random arrival at a fixed-time signal as roughly uniform over the red. Our `W | R ~
+    U(0, R)` is that, with a per-cycle `R` for actuated signals.
+  - Coordination (green waves) makes arrivals at consecutive signals correlated. TRANSYT models
+    platoons moving between them (Robertson 1969); Hillier & Rothery (1967, *Transp. Sci.* 1(2),
+    doi:10.1287/trsc.1.2.81) measured how platoons couple neighbouring signals.
+  - Delay at a light depends on stop placement (near or far side) and traffic: Gu, Gayah, Cassidy &
+    Saade 2014, *TR-B*, doi:10.1016/j.trb.2014.06.001; Feng, Figliozzi & Bertini 2015, *Public
+    Transport* 7(3), doi:10.1007/s12469-015-0105-8.
+  - Queue length can be estimated from vehicle travel times (Ban, Hao & Sun 2011, *TR-C*,
+    doi:10.1016/j.trc.2011.01.002). A bus's arrival at the stop line splits into travel to the back
+    of the queue, the wait, and discharge (Bie, Wang & Qi 2011, *J. Transp. Eng.*,
+    doi:10.1061/(asce)te.1943-5436.0000310). That is our `Q` short of the light.
+- **Trajectory and arrival prediction models.**
+  - Kalman filters on AVL data: Cathey & Dailey 2003, *TR-C*, doi:10.1016/s0968-090x(03)00023-8.
+  - A particle filter with a mesoscopic traffic model: Hans, Chiabaut, Leclercq & Bertini 2015,
+    *TR-C*, doi:10.1016/j.trc.2015.10.017.
+  - Autoregressive running times with driver and bus heterogeneity: Mishalani, McCord & Forman
+    2008, doi:10.1007/978-3-540-73312-6_15. This is E027's per-trip speed.
+  - As far as we found, none of them models acceleration explicitly at the 1 s scale. They work on
+    link travel times plus dwell.
+
+What this suggests for our model:
+
+1. **An acceleration loss after a standstill** is physically real and of the order of a dwell. Our
+   model gives the bus the segment's cruise speed law from its first moving second after a dwell, a
+   red or a queue. So the lost time has to hide in longer dwells, waits and queues, and the slow
+   seconds widen the segment's step spread.
+2. **The hold** is already the literature's rule. The open question is whether early arrivals
+   differ in more than the hold (the user's "dwell that depends on being early").
+3. **Signal coordination** (a per-light phase, correlated reds) would need the cycle position in the
+   state, carried between lights. That breaks the lazy stopping hazard and the semi-Markov ancestor
+   weights (a reference's red at light `i + 1` would then depend on its phase at light `i`). Not
+   attempted: it is not tractable exactly within this design.
+
+### Data checks before choosing (scratch, `shp-4-55`, E019's 552 training trips)
+
+- **Where buses wait at stops.** Consecutive pings less than 8 ft apart within 150 ft of a stop
+  (1,167 pairs) sit a median **0.0 ft** from the stop (quartiles −0.1 to +1.9 ft): the AVL snaps a
+  stopped bus to the stop. At a few stops there is a second fixed point 20–90 ft away (stop 2:
+  −54 ft, stop 14: −93 ft, stop 26: +66 ft), a mixture, not a shift.
+  - So a **per-stop stop position δ_j is not supported**: most stops' median offset is 0. The "~40 ft
+    off" of the deferred list was the mean of |offset| over that mixture.
+  - **Not implemented.** If it matters, it would be a per-stop two-point mixture in the observation
+    model.
+- **Where buses wait at lights.** Stationary pairs within 400 ft before a light sit a median 212 ft
+  short (quartiles 89–308 ft), as before (E5). `Q` covers this.
+- **Holds.** 245 departures from timepoint stops where the bus had been near the stop:
+  - in only 4% did the bus leave entirely before the scheduled time;
+  - in 19% the ping interval spanning the departure contains the scheduled time;
+  - the mid-interval time is a median 60 s after it, with a mode 0–30 s after it.
+  - So deterministic holds to the scheduled second are close enough. A fuzzy hold would gain little.
+
+### Variants implemented (`ParticleParams`; off by default)
+
+- **A. Acceleration from standstill** (`accel_log_factor`, `K` values; `--accel-steps K`).
+  - The `a`-th moving step after the bus last stood still, `a = 0 … K − 1`, draws `log D ~
+    Normal(mu_s + acc_a, sigma_s)`. A standstill is leaving any episode (dwell, hold, red, start) or
+    resuming from the queue. Later steps use the segment's own law. All `acc_a = 0` is the plain
+    model draw for draw.
+  - *Choices:* the factors are global (shared by every segment); they multiply the segment's speed
+    (so they nest the plain model); the same factors apply after every kind of standstill.
+    Deceleration is not modelled separately: the step that reaches the element is censored anyway.
+  - *State:* a `MOVE` bus in the zone carries the step it started moving in as `entry` (else −1).
+    It keeps it only while its next step is still in the zone, so the state stays Markov and needs no
+    new field.
+  - *Exactness:*
+    - The simulator defines it.
+    - The JAX step adds `acc[t − entry]` to the step's log mean.
+    - Ancestor weights use the particle's step law (after a departure or a queue exit, `a = 0`), and a
+      reference that ends the step moving is compatible only with particles that would carry the
+      same `entry`.
+    - Statistics keep zone steps per (segment, a), with censored and unresolved ones drawn around
+      `mu_s + acc_a`.
+    - The M-step fits `mu_s`, `sigma_s` and `acc` jointly by alternating closed forms (coordinate
+      ascent to convergence; one pseudo-observation of each factor at 0).
+    - Forecasts use the same step.
+  - *Starting values:* `accel_start_factors(K, 4 ft/s², 30 ft/s)` is a constant-acceleration
+    profile, `log min(1, 4(a + ½)/30)`.
+  - **The factors are only weakly identified.** On simulated trips with pings every 5–10 s and
+    σ 10 ft, SAEM from neutral factors stops well short of the truth: the missing delay goes into
+    longer dwells (factors 0.5–0.75 against a truth of 0.08–0.85). From a constant-acceleration start
+    the factors barely move. From the truth they stay near it, wandering along a flat ridge. The
+    sampler is exact (Geweke), and so are the statistics (M-step on true paths). The likelihood
+    barely separates "accelerate slowly" from "dwell a few seconds longer". Real 30 s pings will
+    identify the factors even less, so real fits start at the physical profile and the factors are
+    largely an assumption.
+- **C. Early-aware stops** (`p_stop_early`, `dwell_mu_early`, `dwell_sigma_early`; `--early-dwell`).
+  - A bus that reaches a stop before its scheduled departure dwells with `p_stop_early` and the early
+    log-normal. A late one uses the plain parameters. The hold is unchanged. Early equal to late is
+    the plain model draw for draw.
+  - *Exactness:*
+    - The simulator and the crossing pass use the early P(dwell) when `t < scheduled`.
+    - `_log_departure` uses the early dwell tables for an episode whose entry step is before the
+      scheduled departure (plain and with a hold).
+    - Ancestor weights' pass probabilities use `1 − p_stop_early` for early passes.
+    - Gibbs draws of a dwell's whole seconds use the early table.
+    - The M-step is closed form per (stop, early/late), with one pseudo-observation each.
+- **Not implemented:** B, the per-stop stop position (the data don't support it, above), and D,
+  signal coordination (not tractable exactly, above).
+
+### Tests (`tests/test_particle_stops.py`, 8 tests, ~55 s)
+
+| test | checks | against |
+|---|---|---|
+| `test_neutral_variants_are_the_plain_model` | neutral parts give identical simulator paths and filter steps; old files load the parts off | the plain model |
+| `test_simulator_matches_spec_variants` | log-steps per (segment, a) and after the zone; the zone in the state; P(dwell) and dwell law early / late | the spec |
+| `test_step_matches_simulator_variants` | positions, modes, kinds, red served (two starts); the zone's share by `a` | the simulator; **power:** a step without the factors, or with late dwells for everyone, fails |
+| `test_departure_probabilities_early` | `_log_departure` for early / late dwells, with and without a hold | Monte Carlo episodes |
+| `test_ancestor_weights_match_step_variants` | `log_ancestor` ratios: departing, resuming, in-zone, leaving-the-zone and cruising particles; references just started, in the zone, cruising, dwelling early, red | Monte Carlo transitions of `step`; **power:** weights blind to the zone, or with the late P(dwell) for early passes, fail |
+| `test_pgas_geweke_variants` | Geweke's joint test with both parts (9 summaries incl. distance in the first 3 s after a standstill, zone steps, early dwells) | the prior |
+| `test_m_step_on_true_paths` | factors, segment laws, early / late dwells from 1,500 true paths | the truth |
+| `test_saem_on_variants` | SAEM from neutral values: early dwells recovered, factors fall below 1; from the truth: stays | the truth (see "weakly identified") |
+
 ## Tests (`tests/test_particle.py`, 21 tests; `tests/test_particle_network.py`, 10)
 
 | test | checks | against |

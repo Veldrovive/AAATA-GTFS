@@ -44,7 +44,9 @@ from aaata_gtfs.model.particle.discrete import (  # noqa: E402
 )
 from aaata_gtfs.model.particle.forecast import forecast, forecast_horizons, propagate  # noqa: E402
 from aaata_gtfs.model.particle.layout import ParticleElement, ParticleLayout  # noqa: E402
-from aaata_gtfs.model.particle.model import ParticleModel, RefAux, State, Walk, crossing_cap  # noqa: E402
+from aaata_gtfs.model.particle.model import (  # noqa: E402
+    STATIC_FIELDS, ParticleModel, RefAux, State, Walk, crossing_cap,
+)
 from aaata_gtfs.model.particle.params import ParticleParams, uninformed_params  # noqa: E402
 from aaata_gtfs.model.particle.saem import ParticleFamily, SaemConfig, saem  # noqa: E402
 from aaata_gtfs.model.particle.simulate import (  # noqa: E402
@@ -374,7 +376,7 @@ def test_light_stopping_hazard() -> None:
                         (x0, hi, q, a, b)
 
 
-@pytree("n_el", "nmax", "n_cross", "compact", "compact_frac")
+@pytree(*STATIC_FIELDS)
 @dataclass(frozen=True)
 class EqualWeightsParticle(ParticleModel):
     """Deliberately broken (power checks): every ancestor weight equal."""
@@ -383,7 +385,7 @@ class EqualWeightsParticle(ParticleModel):
         return jnp.zeros(s.x.shape)
 
 
-@pytree("n_el", "nmax", "n_cross", "compact", "compact_frac")
+@pytree(*STATIC_FIELDS)
 @dataclass(frozen=True)
 class NoSurvivalParticle(ParticleModel):
     """Deliberately broken (power check): ancestor weights without the `1 / S(x)` factor of a
