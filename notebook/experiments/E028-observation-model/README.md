@@ -102,6 +102,19 @@ tmux new-window -t AAATA: -n E028 'bash notebook/experiments/E028-observation-mo
 uv run notebook/experiments/E028-observation-model/compare.py > notebook/experiments/E028-observation-model/runs/compare.txt
 ```
 
+**Amendment (2026-11-14 ~02:10, after the first four runs, before the rest).** From σ 45 ft
+neither σ-free fit collapsed in 100 iterations: both *rose* (plain 45 → 138 ft, held 45 → 106
+ft), E024's high-σ basin (its σ-50 start rose to 130 ft and only began falling after ~140
+iterations), so the first hypothesis about the baselines was wrong for this protocol and these
+runs can't show whether held fixes stop the collapse. Added (`run2.sh`, after `run.sh`): the
+plain and held-fix σ-free fits from **σ 10 ft** (E024's s10u start value; the rest as above),
+where E024 collapsed to 1 ft. Hypothesis for them: plain falls below 5 ft; held stays above
+15 ft.
+
+```bash
+bash notebook/experiments/E028-observation-model/run2.sh /scratch4/home/adempst/projects/AAATA-GTFS/data/snapshots/20261108 > notebook/experiments/E028-observation-model/runs/run2.log 2>&1
+```
+
 Timing (smoke run, 4 devices, 10 trips × N 50): trip preparation ~10 min the first time (then
 cached); E027 measured ~30 min per real run at these settings.
 

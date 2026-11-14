@@ -550,6 +550,18 @@ Results: E028 (below once run).
 | `test_real_trip_preparation_follows_the_grid_model` | `trimmed_like`, `split_trips` | `trim_terminal_waits`, `fit_shape.py`'s split |
 | `test_particle_study_runs` | `particle_study.py recovery` end to end on 2 host devices, with provenance | – |
 
+`tests/test_particle_obs.py` (E028's observation parts, 7 tests, ~2.5 min):
+
+| test | checks | against |
+|---|---|---|
+| `test_observe_matches_spec` | off: `observe` draw for draw the plain model's; repeat rates when still / moved; t errors' quantiles | the spec, scipy |
+| `test_log_obs_and_initial_draw` | `log_obs` for normal / t × held / not × still / moved × repeat / fresh; `after_ping`; the t's initial draw | numpy / scipy densities; a numerical CDF of `p(x_0 \| y_0)` |
+| `test_bootstrap_likelihood_matches_direct_estimate` | the filter's likelihood with held fixes and t errors (3 trips with repeats) | lanes simulated without resampling, weighed by numpy observation densities with "still" from the path; **power:** never resetting `still` fails |
+| `test_pgas_geweke_with_held_fixes` | Geweke's joint test with summaries of the path and of repeats on still / moving stretches | the prior joint |
+| `test_held_fix_ancestor_factor` | the held-fix factor where it isn't common to the compatible particles (a reference at the trip's end) | the definition; **power:** weights without the factor fail (Geweke's test doesn't: the factor is common elsewhere) |
+| `test_saem_recovers_observation_parts` | σ, π_s, π_m with held fixes; σ under t errors (ν 3) | the truth |
+| `test_sigma_prior_m_step` | the σ prior's pseudo-observations; held fixes on only with their statistics; ν carried | closed forms |
+
 The torch-era comparisons (JAX step, hazards and ancestor weights against torch to float
 precision, the two SAEM backends against each other) were replaced by these independent
 references. **Power checks, re-run 2026-11-12 after the cleanup:** equal ancestor weights
