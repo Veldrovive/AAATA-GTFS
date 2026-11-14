@@ -106,6 +106,12 @@ uv run scripts/plan_ride.py -d 2026-11-16 -t 09:00 -s 1672 -l 3h
 uv run scripts/plan_ride.py -d 2026-11-16 -t 13:00 -s "pontiac taylor" -l 4h -p 4,104 --map ride.html
 ```
 
+`--kml ride.kml` also writes the plans as KML (each leg along its route, a marker with the time at
+every boarding and alighting stop, walks between stops; plan 1 shown, the others hidden). To see it in
+Google Maps on a phone: open [Google My Maps](https://mymaps.google.com) → Create a new map → Import →
+choose the file; the map then appears in the Google Maps app under **Saved → Maps**. Any KML viewer
+(Google Earth, Organic Maps, OsmAnd) opens it directly.
+
 - `-s/--stop` takes a GTFS stop_id, the stop code on the sign (BusTime's stop id), or a
   name fragment (`"nixon plymouth"`). If several stops match it lists them with ids, codes
   and routes; pick one with `id:N` or `code:N`.

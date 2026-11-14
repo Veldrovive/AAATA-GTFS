@@ -96,6 +96,9 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--beam-width", type=int, default=600, help="Search breadth (600)")
     parser.add_argument("--json", action="store_true", help="Print JSON instead of text")
     parser.add_argument("--map", type=Path, default=None, help="Write a folium map of the plans to this HTML file")
+    parser.add_argument("--kml", type=Path, default=None,
+                        help="Write the plans as KML (one folder per plan) to open on a phone: import it in Google "
+                             "My Maps (it then shows in Google Maps under Saved > Maps) or any KML viewer")
     parser.add_argument("--no-detours", action="store_true", help="Don't look up detours in the stored RT data")
 
 
@@ -171,6 +174,63 @@ def draw_map(plans: list[Plan], static: StaticGtfs, path: Path) -> None:
     fmap.save(str(path))
 
 
+def write_kml(plans: list[Plan], static: StaticGtfs, path: Path) -> None:
+    """The plans as KML: each leg's stretch of its shape, a marker at every boarding and alighting stop
+    with its time, and the walks between stops; plan 1 visible, the others hidden."""
+    from xml.sax.saxutils import escape
+
+    from aaata_gtfs.visualization.route_paths import ROUTE_COLORS
+
+    def kml_color(hex_rgb: str) -> str:  # KML is aabbggrr
+        r, g, b = hex_rgb[1:3], hex_rgb[3:5], hex_rgb[5:7]
+        return f"ff{b}{g}{r}"
+
+    def coords(points: list[tuple[float, float]]) -> str:
+        return " ".join(f"{lon:.6f},{lat:.6f},0" for lat, lon in points)
+
+    def placemark(name: str, desc: str, style: str, geometry: str, visible: bool) -> str:
+        return (f"<Placemark><name>{escape(name)}</name><description>{escape(desc)}</description>"
+                f"<visibility>{int(visible)}</visibility><styleUrl>#{style}</styleUrl>{geometry}</Placemark>")
+
+    styles = [f'<Style id="leg{i}"><LineStyle><color>{kml_color(c)}</color><width>5</width></LineStyle>'
+              f"<IconStyle><color>{kml_color(c)}</color></IconStyle></Style>" for i, c in enumerate(ROUTE_COLORS)]
+    styles.append('<Style id="walk"><LineStyle><color>ff808080</color><width>3</width></LineStyle></Style>')
+    folders = []
+    for n, plan in enumerate(plans, 1):
+        visible = n == 1
+        marks = []
+        for i, leg in enumerate(plan.legs):
+            style = f"leg{i % len(ROUTE_COLORS)}"
+            what = f"{i + 1}. Route {leg.route_name} to {leg.headsign or '?'}"
+            line = leg_line(static, leg.version, leg.shape_id, leg.trip_id, leg.board_index, leg.alight_index)
+            marks.append(placemark(
+                what, f"{fmt_time(leg.depart)} {leg.board_stop.label()} → {fmt_time(leg.arrive)} "
+                f"{leg.alight_stop.label()} (trip {leg.trip_id})", style,
+                f"<LineString><tessellate>1</tessellate><coordinates>{coords(line)}</coordinates></LineString>",
+                visible))
+            for stop, verb, t in ((leg.board_stop, "board", leg.depart), (leg.alight_stop, "alight", leg.arrive)):
+                marks.append(placemark(f"{i + 1} {verb} {fmt_time(t)}: {stop.label()}",
+                                       f"{verb} route {leg.route_name} at {fmt_time(t)}", style,
+                                       f"<Point><coordinates>{stop.lon:.6f},{stop.lat:.6f},0</coordinates></Point>",
+                                       visible))
+            if i + 1 < len(plan.legs):
+                nxt = plan.legs[i + 1].board_stop
+                if nxt.stop_id != leg.alight_stop.stop_id:
+                    marks.append(placemark(
+                        f"walk to {nxt.label()}", f"after leg {i + 1}", "walk",
+                        f"<LineString><coordinates>"
+                        f"{coords([(leg.alight_stop.lat, leg.alight_stop.lon), (nxt.lat, nxt.lon)])}"
+                        f"</coordinates></LineString>", visible))
+        first, last = plan.legs[0], plan.legs[-1]
+        folders.append(f"<Folder><name>Plan {n}: {fmt_time(first.depart)}–{fmt_time(last.arrive)}</name>"
+                       f"<visibility>{int(visible)}</visibility>{''.join(marks)}</Folder>")
+    doc = ('<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document>'
+           f"<name>Bus ride {fmt_time(plans[0].legs[0].depart)}</name>"
+           f"<description>{escape(THERIDE_CREDIT)}</description>{''.join(styles)}{''.join(folders)}"
+           "</Document></kml>\n")
+    path.write_text(doc, encoding="utf-8")
+
+
 def leg_line(static: StaticGtfs, version: str, shape_id: str | None, trip_id: str, board_index: int,
              alight_index: int) -> list[tuple[float, float]]:
     """The leg's stretch of its shape (by the agency's shape distances), else straight lines between stops."""
@@ -228,6 +288,9 @@ def run_plan(args: argparse.Namespace) -> None:
     if args.map is not None and result.plans:
         draw_map(result.plans, static, args.map)
         print(f"map: {args.map}", file=sys.stderr)
+    if args.kml is not None and result.plans:
+        write_kml(result.plans, static, args.kml)
+        print(f"kml: {args.kml}", file=sys.stderr)
     if not result.plans:
         sys.exit(1)
 
@@ -311,6 +374,9 @@ def run_replan(args: argparse.Namespace) -> None:
     if args.map is not None and result.plans:
         draw_map(result.plans, static, args.map)
         print(f"map: {args.map}", file=sys.stderr)
+    if args.kml is not None and result.plans:
+        write_kml(result.plans, static, args.kml)
+        print(f"kml: {args.kml}", file=sys.stderr)
     if not result.plans:
         sys.exit(1)
 

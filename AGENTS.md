@@ -400,7 +400,7 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   `viz_app.py` (the visualiser; README "Visualiser"; binds 127.0.0.1),
   `plan_ride.py [plan] | replan` (ride_planner; README "Planning a ride to collect ground
   truth"; `plan` writes `<data>/ride_plan.json` for `replan`, `replan --live` fetches the
-  trips feed once); run with
+  trips feed once; `--map` folium HTML, `--kml` for Google My Maps / phones); run with
   `uv run scripts/<name>.py`, and `sync_data.py push|pull` (datasync; README "Moving
   data between machines"). All take `--data-path`. Everything except `collect.py`,
   `fetch_osm_signals.py` (which only writes the blob) and `sync_data.py pull` (which
