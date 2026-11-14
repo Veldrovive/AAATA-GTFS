@@ -70,5 +70,9 @@ E019's data range, seed and validation days, its test trips per shape are E019's
   same test trips as E019), which the visualiser shows shape by shape. The per-shape start
   dependence is E024.
 - Deferred until after this comparison (decided 2026-11-12): a per-trip speed factor, a
-  per-stop stop position, a dwell that depends on being early.
+  per-stop stop position, a dwell that depends on being early. **E027** (2026-11-14) implemented and tested the
+  per-trip speed factor and an AR(1) speed deviation (`--speed-trip-tau`, `--speed-ar-*`): the
+  trip factor helps the likelihood a little but forecasts slow at long horizons; the AR(1)
+  needs a better sampler / parameterisation before it can be fitted (see E027's conclusions:
+  a decision for the user).
 - GPU time for the real fits, or N = 100 on CPU devices first?

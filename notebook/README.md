@@ -123,7 +123,14 @@ every experiment.
 The particle model (plan P003) builds hypotheses 1–4 and 6 into one continuous-position
 model fitted by PGAS-SAEM. Its first experiment (E024, stopped after 2 of 8 starts) found a
 degenerate optimum at σ → 0 (paths threading the pings, unbounded step tails) that wins on
-likelihood but forecasts worse than E019 / E023: its likelihood can't choose its starts as is.
+likelihood but forecasts worse than E019 / E023: its likelihood can't choose its starts as is. E027 (CPU,
+`shp-4-55`, 60 trips): the step-spread widening comes partly from speed that persists over time
+(simulated persistent-speed trips make the plain model drift, a matching variant doesn't), but on
+real trips a per-trip speed factor gains only +0.04 per observation and forecasts slow at
+10–15 min, and an AR(1) speed deviation can't be fitted by SAEM as is (the sampler mixes too
+slowly at ρ ≈ 0.998, so EM stops short of the likelihood's maximum). σ free settles at ~100–140
+ft from a 45 ft start, where the plain model forecasts as well as E019 at 5–15 min. Bootstrap
+held-out likelihoods at N 1,000 are ~0.1 per observation low.
 
 ## Plans
 
@@ -174,4 +181,4 @@ Held-out log-likelihood is per observation (higher is better); CRPS in ft at 60 
 | [E024](experiments/E024-particle-start-dependence/README.md) | 11-12 | The particle model (P003) on route 4, E019's split: how do its fits depend on the start, sampler seed and settings? Against E019 / E023 on the same test trips? | Stopped after 2 of 8 starts (GPUs needed). Both low-σ starts reach a degenerate optimum, σ → 1 ft with unbounded step tails: test log-lik −6.86 (better than E019's −6.98) but CRPS +90 to +190 ft worse than E019 / E023 at 60–900 s. Validation likelihood would choose it | stopped |
 | [E025](experiments/E025-particle-network-washtenaw/README.md) | 11-12 | Does the particle model fit routes 4 and 104 with parameters shared through the street network (P002), and how do its per-shape test scores compare with E019 / E023? | Stopped by the user after ~120 of 400 burn-in iterations of the first start (GPUs needed); nothing saved but the log. σ fell 58 → 6.6 ft from iteration 40 (low-σ collapse, as E024) while a few groups' step laws widened without bound (step cap doubled to 12,000 ft, 4× slower) | stopped |
 | [E026](experiments/E026-particle-network-fixed-sigma/README.md) | 11-13 | E025 (routes 4 and 104 sharing the network) with σ held at 45 ft: does it stop the collapse, and how do per-shape forecasts compare with E019 / E023? | | planned |
-| [E027](experiments/E027-persistent-speed/README.md) | 11-13 | A persistent speed state in the particle model (per-trip factor, AR(1) deviation, both): does it stop the step-spread drift (simulated and `shp-4-55`, CPU) and improve likelihood, CRPS and coverage against plain and E019? | | planned |
+| [E027](experiments/E027-persistent-speed/README.md) | 11-13 | A persistent speed state in the particle model (per-trip factor, AR(1) deviation, both): does it stop the step-spread drift (simulated and `shp-4-55`, CPU) and improve likelihood, CRPS and coverage against plain and E019? | Simulated: yes (plain's σ_s 90% 0.75, variants 0.58–0.64, parameters recovered). Real: σ_s bulk lower but tails stay; trip factor +0.04 held-out ll but worse 600–900 s CRPS (slow bias); AR(1) fits worse (SAEM not at a likelihood maximum: the sampler mixes too slowly at ρ ≈ 0.998); coverage not improved. Bootstrap ll at N 1,000 ~0.1 low | done |

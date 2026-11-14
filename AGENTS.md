@@ -266,7 +266,9 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     fields (broken test subclasses register with `@pytree(*MODEL_META)`). In the
     conditional filter `u` is fixed per trip (`condition_initial`, a protocol method) and
     redrawn by `Family.gibbs` (`stats.draw_trip_speed`) between sweeps; `z` is sampled by the
-    filter (the AR(1) density is in the ancestor weights). `stats.ar1_mle` is the (ρ, τ_z)
+    filter (the AR(1) density is in the ancestor weights) and its path also redrawn by FFBS
+    in `Family.gibbs` (`stats.draw_ar_speed`; `ParticleFamily.ar_gibbs`). `saem` doubles the
+    step cap on `CrossingCapExceeded`, as `network_saem` does. `stats.ar1_mle` is the (ρ, τ_z)
     M-step. `test_particle_speed.py` checks it all, with power checks.
   - `datasync.py` — copying the data between machines through an rclone remote (cloud
     drive folder): `push` (consistent snapshot via SQLite's backup API, gzipped, plus a
@@ -634,4 +636,8 @@ restarted (E019).
   slowly (per-second complete-data information, per-ping observed): start ρ near 0.99.
   Geweke's test of `u`'s Gibbs step needs a summary pairing `u` with the path's own speed
   (`u` times the mean residual log step), and of `z` its innovations' size; a test of a
-  continuous state's ancestor weights bins the reference in that state too.
+  continuous state's ancestor weights bins the reference in that state too. On real trips SAEM
+  doesn't reach the AR(1)'s likelihood maximum (sampler too slow at ρ ≈ 0.998; E027): check a
+  persistent-state fit by profiling the bootstrap likelihood around it. Bootstrap held-out
+  likelihoods at N 1,000 are ~0.1 per observation low on real `shp-4-55` trips: compare at
+  N ≥ 4,000 (`notebook/experiments/E027-persistent-speed/diag_ll.py`).

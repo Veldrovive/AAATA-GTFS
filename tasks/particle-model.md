@@ -70,6 +70,17 @@ particle Gibbs with ancestor sampling** (PGAS-SAEM). Background: [bus-position-m
   iteration 140 when stopped. **To decide with the user** before more real fits: how to
   stop the σ → 0 degeneracy (σ floor or prior, bounded steps), and whether to choose starts
   on forecast CRPS rather than likelihood.
+- **E027 (2026-11-13/14, CPU): persistent speed** ("Persistent speed" below). A per-trip log
+  speed factor and an AR(1) log speed deviation, optional and exact (simulator, step, ancestor
+  weights, Gibbs blocks, M-step; tested with power checks). Simulated persistent-speed data make
+  the plain model's step spread drift and a matching variant holds it and recovers τ_u, ρ, τ_z.
+  On `shp-4-55` the trip factor gains +0.04 per observation held out but forecasts slow at
+  10–15 min (CRPS +80 / +150 ft); the AR(1) fits are *not* likelihood maxima (profile check:
+  lower ρ and larger τ_z are better at the fitted θ): PGAS (and an added FFBS block for `z`)
+  mixes too slowly at ρ ≈ 0.998, so SAEM stops short. **To decide with the user:** hold ρ, or
+  choose (ρ, τ_z) by bootstrap likelihood, or a non-centred parameterisation. Also: bootstrap
+  held-out likelihoods at N 1,000 are ~0.1 per observation low on real trips (−7.147 → −7.038
+  at N 16,000 for the plain fit).
 - **Next (before E024):** P003's first experiment: the particle model against E019 / E023 on the same
   test trips (`particle_study.py real` with E019's data range, seed and validation days,
   from a clean commit).
@@ -313,6 +324,15 @@ Both are optional parts of the model, off at 0 (`ParticleParams.speed_trip_tau`,
   drawn around the shifted mean); `τ_u² = (Σu² + w τ_0²) / (B + w)`; (ρ, τ_z) of the stationary
   AR(1) from `Σz_0²`, `Σz_{t-1}²`, `Σz_t²`, `Σz_{t-1}z_t`: τ_z² closed form given ρ, ρ by a
   bounded scalar search of the profile likelihood on [0, 0.9999] (`stats.ar1_mle`).
+- **`z`'s path is also redrawn whole between sweeps** (`stats.draw_ar_speed`: forward
+  filtering, backward sampling of the linear Gaussian model `log D_t − seg_mu − u = z_t +
+  seg_sigma ε` at the steps that drew one, the censored ones imputed first;
+  `ParticleFamily.ar_gibbs`, on by default), an extra exact Gibbs block. It didn't change the
+  real fits (E027): given the path, `z` is pinned by its ~10³ one-second log steps.
+- **Real data: SAEM doesn't reach the AR(1)'s MLE** (E027): at the fitted θ (ρ 0.9985, τ_z
+  0.65) the bootstrap likelihood rises for larger τ_z and for ρ 0.99 (by 0.08 per observation),
+  so the fixed point isn't stationary: the sampler doesn't move the slow part of `z` (and the
+  positions with it) enough per sweep at such ρ, and EM's ρ drifts up.
 - **EM is slow for (ρ, τ_z):** the complete data have per-second information, the pings one
   ping's worth per 30 s, so the fraction of missing information is near 1. On a simulated
   mile (truth ρ 0.98, τ_z 0.25) SAEM from ρ 0.95 / τ 0.15 reached the truth's neighbourhood
@@ -529,6 +549,15 @@ queue exit `r`, τ and `s_Q` global. `aaata_gtfs.model.particle.network`:
 | `test_forecasts_are_calibrated_at_the_truth` | randomised PIT at horizons 0–60 s; ragged per-origin steps ahead | uniform; fixed horizons |
 | `test_real_trip_preparation_follows_the_grid_model` | `trimmed_like`, `split_trips` | `trim_terminal_waits`, `fit_shape.py`'s split |
 | `test_particle_study_runs` | `particle_study.py recovery` end to end on 2 host devices, with provenance | – |
+
+**Persistent speed (`tests/test_particle_speed.py`, 12 tests, E027):** the simulator against
+the spec (u, z's AR(1), shifted log steps); the step against the simulator for each variant, and
+the plain step against a variant's simulator (power); `log_ancestor` against Monte Carlo
+transitions binned in `x` and `z` (power: no AR(1) density, the move weighed with the old `z`,
+equal weights; a particle with another `u` must get weight 0); Geweke's joint test with the
+Gibbs blocks for `u` and `z` (power: no AR(1) density without FFBS, `u` from its prior, FFBS at
+twice the sd); the AR(1) M-step against a grid; SAEM recovery of τ_u and of ρ, τ_z on a mile;
+forecasts calibrated at the truth.
 
 The torch-era comparisons (JAX step, hazards and ancestor weights against torch to float
 precision, the two SAEM backends against each other) were replaced by these independent

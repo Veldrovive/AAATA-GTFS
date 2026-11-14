@@ -49,9 +49,10 @@ def real_tables(e023: Path) -> dict:
     out: dict = {}
     rows = {}
     trips = {}
-    for sig in ("s45", "free"):
-        for v in VARIANTS:
-            d = RUNS / "real" / f"{v}-{sig}"
+    names = [f"{v}-{sig}{x}" for x in ("", "-ffbs") for sig in ("s45", "free") for v in VARIANTS]
+    for name in names:
+            v = name
+            d = RUNS / "real" / name
             if not (d / "summary.json").exists():
                 continue
             s = json.loads((d / "summary.json").read_text())
@@ -62,7 +63,7 @@ def real_tables(e023: Path) -> dict:
             tr = {k[6:]: z[k] for k in z if k.startswith("trace_")}
             n = len(tr["sigma_ft"])
             last = slice(max(n - 30, 0), n)
-            rows[f"{v}-{sig}"] = {
+            rows[name] = {
                 "sigma_ft": f["sigma_ft"], "outlier": f["outlier"], "sd_median": f["step_sd_median"],
                 "sd_q90": f["step_sd_q90"], "tail_ft": f["step_tail_ft"], "tau_u": f["speed_trip_tau"],
                 "rho": f["speed_ar_rho"], "tau_z": f["speed_ar_tau"], "queue_r": f["queue_exit_r"],
@@ -77,10 +78,10 @@ def real_tables(e023: Path) -> dict:
                 "slope30_tau_z": float(np.polyfit(np.arange(len(tr["speed_ar_tau"][last])), tr["speed_ar_tau"][last], 1)[0] * 30),
                 "sec_per_iter": float(np.median(z["seconds"])), "ess": float(np.mean(z["ess"])),
             }
-            out.setdefault("traces", {})[f"{v}-{sig}"] = {k: tr[k].tolist() for k in
+            out.setdefault("traces", {})[name] = {k: tr[k].tolist() for k in
                                                          ("sigma_ft", "step_sd_median", "step_sd_q90", "step_tail_ft",
                                                           "speed_trip_tau", "speed_ar_rho", "speed_ar_tau", "queue_r")}
-            trips[f"{v}-{sig}"] = e024.particle_trip_scores(z)
+            trips[name] = e024.particle_trip_scores(z)
     out["rows"] = rows
     print("\n## Real, shp-4-55 (60 training trips, N 200, 100 iterations), fitted\n")
     keys = ["sigma_ft", "outlier", "sd_median", "sd_q90", "tail_ft", "tau_u", "rho", "tau_z", "queue_r", "queue_a",
@@ -111,7 +112,8 @@ def real_tables(e023: Path) -> dict:
     rng = np.random.default_rng(0)
     out["paired"] = {}
     print("\n## Paired differences over test trips (a − b, 95% bootstrap interval)\n")
-    pairs = [(f"{v}-{sig}", "plain-" + sig) for sig in ("s45", "free") for v in ("trip", "ar", "both")]
+    pairs = [(f"{v}-{sig}{x}", "plain-" + sig) for x in ("", "-ffbs") for sig in ("s45", "free")
+             for v in ("trip", "ar", "both")]
     pairs += [(name, ref) for name in trips for ref in refs]
     for a, b in pairs:
         if a not in allt or b not in allt:
