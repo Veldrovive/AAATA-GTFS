@@ -403,6 +403,129 @@ queue exit `r`, τ and `s_Q` global. `aaata_gtfs.model.particle.network`:
   `real` does, and saves `params.npz` (shared rows, row maps, split) and
   `shapes/<id>/params.npz` + `layout.json`, which the visualiser offers shape by shape.
 
+## Observation model (E028; added 2026-11-14)
+
+Why σ falls to its floor with σ free (E024, E025), what the GPS / AVL and statistics literature
+says about it, and three optional observation parts (each off by default; the model above
+exactly when off). Notebook experiment E028.
+
+### What the pings show
+
+On `shp-4-55`'s 60 E027 / E028 training trips (raw distances along the shape;
+`notebook/experiments/E028-observation-model/pings.py`):
+
+- **12.2% of consecutive pings report exactly the same position** (559 of 4,581 pairs; 21% of
+  the test trips' pings), in runs of median 1 and 90th percentile 4 repeats, and almost none
+  differ by a little (0 < |Δy| ≤ 10 ft: 1.2%). A standing bus's AVL reports its fix again
+  exactly; it isn't fresh noise around the bus. (Positions are keyed by the GPS fix time, so
+  these are new fix times; repeats of a stale fix time are deduplicated at collection, and
+  runs of repeats followed by an implausible jump are removed by `trips`' stale-repeat stage.)
+- 0.6% of pairs jump back 30–730 ft (median 79 ft) and mostly recover: heavy tails, which only
+  the uniform outlier covers now (`trips` removes single jumps over 100 ft behind both
+  neighbours).
+- The time between pings is a median 30 s (5–95%: 11–50 s). The feed's 3–34 s latency
+  doesn't matter here: the model is fed the fix's own time stamp.
+
+Under iid normal errors, two pings that agree to the last digit are two independent draws that
+happen to coincide: each such pair is worth ~3 nats more at σ 1 ft than at 45 ft, and the
+continuous latent position can stand exactly at the reported point (queued, or waiting for a
+red at `x_i − Q`, both continuous). The grid model can't (25 ft cells, stops at fixed
+positions), nor can the particle model at a stop (a dwell is at the stop's exact position), so
+on the tiny test layout, where most standing is at stops, the plain fit's σ isn't pulled down
+(`test_saem_recovers_observation_parts` found that out). That, and step laws that widen to let
+paths reach each next ping exactly (E027's diagnosis), is the σ → 0 basin.
+
+### Literature (references checked against OpenAlex)
+
+- **Map matching** models a GPS fix as the true position plus zero-mean normal noise:
+  Newson & Krumm (2009, *Hidden Markov map matching through noise and sparseness*, ACM
+  SIGSPATIAL, doi:10.1145/1653771.1653818) estimate its σ robustly (median absolute
+  deviation, 4.07 m on their drive) and drop fixes within 2σ of the previous one, because a
+  slow or standing vehicle's fixes otherwise look like movement; Lou et al. (2009,
+  *Map-matching for low-sampling-rate GPS trajectories*, doi:10.1145/1653771.1653820) also
+  use a normal observation probability. On a road map, the error reduces to its component
+  along the road (Ulmke & Koch 2006, *Road-map assisted ground moving target tracking*,
+  IEEE TAES, doi:10.1109/taes.2006.314571), as here (positions arrive snapped).
+- **GPS error size:** assisted GPS has median horizontal errors of ~8 m outdoors, more in
+  urban canyons (Zandbergen 2009, *Accuracy of iPhone locations*, Transactions in GIS,
+  doi:10.1111/j.1467-9671.2009.01152.x). Random error inflates distances and speeds
+  computed from second-by-second fixes, so it must be smoothed (Jun, Guensler & Ogle 2006,
+  TRR, doi:10.1177/0361198106197200117). So σ of 10–30 m (30–100 ft) along the route is
+  plausible for a transit AVL fix after snapping; 1 ft is not.
+- **Errors are correlated in time.** GNSS positions taken seconds to minutes apart share
+  most of their error (multipath and atmosphere change slowly): Howind, Kutterer & Heck
+  (1999, J. Geodesy, doi:10.1007/s001900050241), Miller, O'Keefe & Gao (2011, J. Surveying
+  Engineering, doi:10.1061/(asce)su.1943-5428.0000057); in long series, ignoring the
+  correlation understates uncertainties (Santamaría-Gómez et al. 2011, JGR,
+  doi:10.1029/2010jb007701). Receivers also freeze the reported position when the speed is
+  low (e.g. u-blox's "static hold" setting; receiver documentation, not peer reviewed): the
+  extreme case, an error that doesn't change at all while the bus stands, which is what the
+  repeats look like.
+- **Heavy tails:** robust filters replace the normal with a Student-t (Roth, Özkan &
+  Gustafsson 2013, *A Student's t filter for heavy tailed process and measurement noise*,
+  ICASSP, doi:10.1109/icassp.2013.6638770; Agamennoni, Nieto & Nebot 2012, IEEE TSP,
+  doi:10.1109/tsp.2012.2208106). As a scale mixture of normals the t keeps EM closed form
+  (Lange, Little & Taylor 1989, *Robust statistical modeling using the t distribution*,
+  JASA, doi:10.1080/01621459.1989.10478852, who found a fixed ν ≈ 4 worked well in their examples).
+- **Bus arrival prediction** filters: Kalman (Cathey & Dailey 2003, TR-C,
+  doi:10.1016/s0968-090x(03)00023-8), particle filters on a mesoscopic model (Hans,
+  Chiabaut, Leclercq & Bertini 2015, TR-C, doi:10.1016/j.trc.2015.10.017) and on a GTFS road
+  network from GPS vehicle positions (Elliott & Lumley 2020, ANZJS, doi:10.1111/anzs.12294).
+  We found none that models repeated fixes; the filters we looked at use a fixed-variance
+  normal error.
+- **Degenerate variance estimates.** Likelihoods can be unbounded or maximised at a zero
+  variance when a latent quantity can sit on an observation: mixtures (Kiefer & Wolfowitz
+  1956, doi:10.1214/aoms/1177728066; Hathaway 1985, doi:10.1214/aos/1176349557, who
+  constrains variance ratios), and in state-space models the split between process and
+  observation noise is weakly identified, with ML piling up at the boundary (Shephard &
+  Harvey 1990, J. Time Series Analysis, doi:10.1111/j.1467-9892.1990.tb00062.x). Remedies:
+  a prior or penalty that keeps the variance off zero — conjugate (inverse-gamma) priors and
+  MAP EM for mixtures (Fraley & Raftery 2007, J. Classification,
+  doi:10.1007/s00357-007-0004-5; Chen, Tan & Zhang 2008, Statistica Sinica), a gamma-type
+  penalty for variance components (Chung, Rabe-Hesketh, Dorie, Gelman & Liu 2013,
+  Psychometrika, doi:10.1007/s11336-013-9328-2; Gelman 2006, Bayesian Analysis,
+  doi:10.1214/06-ba117a), or a constraint (a floor from the sensor's spec). These work
+  with SAEM (Delyon, Lavielle & Moulines 1999, Ann. Statist., doi:10.1214/aos/1018031103;
+  with conditional particle filters: Lindsten 2013, ICASSP, doi:10.1109/icassp.2013.6638872)
+  by adding the prior's pseudo-statistics in the M-step. But a prior only hides a
+  misspecified model; the better fix is the observation model the data have.
+- **Choosing fits by forecasts:** proper scoring rules such as the CRPS reward calibration
+  and sharpness of the forecast distribution itself (Gneiting & Raftery 2007, JASA,
+  doi:10.1198/016214506000001437; Gneiting, Balabdaoui & Raftery 2007, JRSS B,
+  doi:10.1111/j.1467-9868.2007.00587.x). The log score is proper too, but a one-step
+  log score is dominated by the observation density at the next ping, which is exactly what
+  a misspecified observation model gets wrong; for forecasts minutes ahead, validation CRPS
+  at the horizons we care about is the better criterion (as E019 stopped on).
+
+### The optional parts
+
+- **Held fixes** (`ParticleParams.held_still`, `held_moved`; `--held-fixes`): each ping after
+  a trip's first repeats the previous ping's reported position exactly with probability
+  `π_s` if the bus hasn't moved since that ping, `π_m` if it has; otherwise it is a fresh draw
+  from the error model. Exact everywhere: the simulator (`observe`); the filter carries
+  `State.still` (`x` unchanged since the last ping: positions never decrease, so equality
+  suffices), reset by `after_ping` once a particle is weighed, and continued for the
+  reference from its new ancestor; a repeat weighs `π` (a probability mass, not a density),
+  a fresh ping `(1 − π)` times the density. The ancestor weights get the reference's next
+  ping's factor, `P(repeat or not | x_ref at that ping == x_i)` (`RefAux.next_x`,
+  `next_obs`); it is common to every particle compatible with the reference's next state
+  except at the trip's end (a reference at the end descends from particles there already
+  and ones arriving), so it rarely matters, but it is exact. Statistics: each ping after the
+  first counts towards `π_s` or `π_m` by whether the path moved; repeats carry no residual
+  or outlier label. Likelihoods with repeats mix masses and densities, so the filters also
+  return the part over **fresh** pings (`log_lik_fresh`), densities in feet under every
+  model: the comparable held-out score.
+- **Student-t errors** (`obs_nu`, fixed; `--obs-nu`): the non-outlier error is
+  `σ · t_ν`, with the uniform outlier kept. Filter: the t density; the initial draw from
+  `p(x_0 | y_0)` by the t's inverse CDF on `[0, L]` (bisection on `betainc`, by tails).
+  Statistics: an exact Gibbs draw of each fresh ping's scale `λ ~ Gamma((ν + 1)/2,
+  (ν + r²/σ²)/2)` given its residual, so σ² = Σ λ r² / n.
+- **A prior on σ** (`Prior.sigma_weight`; `--sigma-prior-ft`, `--sigma-prior-weight`):
+  `w` pseudo-pings with residual `σ₀` (an inverse-gamma prior on σ², a MAP-SAEM); the default
+  is the old single pseudo-ping at 20 ft.
+
+Results: E028 (below once run).
+
 ## Tests (`tests/test_particle.py`, 21 tests; `tests/test_particle_network.py`, 10)
 
 | test | checks | against |

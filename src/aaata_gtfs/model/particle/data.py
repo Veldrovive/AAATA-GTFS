@@ -177,6 +177,20 @@ class TripBatch:
         """Observations scored by the likelihood (all but each trip's first)."""
         return int(self.mask.sum()) - self.size
 
+    def repeats(self) -> np.ndarray:
+        """`[B, n_steps + 1]`: pings that repeat their trip's previous ping exactly (`repeat_flags`)."""
+        return repeat_flags(self.y, self.mask)
+
+
+def repeat_flags(y: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """`[B, T + 1]` bool: observed, not the trip's first ping, and exactly
+    equal to the trip's previous observed distance (a held fix)."""
+    out = np.zeros(mask.shape, dtype=bool)
+    for b in range(mask.shape[0]):
+        t = np.flatnonzero(mask[b])
+        out[b, t[1:]] = y[b, t[1:]] == y[b, t[:-1]]
+    return out
+
 
 def make_trip_batch(steps: Sequence[np.ndarray], dist_ft: Sequence[np.ndarray], sched: Sequence[np.ndarray],
                     n_steps: int | None = None) -> TripBatch:

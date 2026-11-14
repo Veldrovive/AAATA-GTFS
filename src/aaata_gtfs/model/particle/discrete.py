@@ -83,12 +83,16 @@ class DiscreteModel:
         idx = jnp.minimum((rows < u).sum(-1), rows.shape[-1] - 1).astype(jnp.int32)
         return DState(idx), jnp.zeros((b, n), dtype=bool)
 
-    def log_obs(self, s: DState, y: Array) -> Array:
+    def after_ping(self, s: DState) -> DState:
+        return s
+
+    def log_obs(self, s: DState, y: Array, repeat: Array) -> Array:
         z = (y[:, None] - self.centres[s.idx]) / self.sigma
         normal = jnp.exp(-0.5 * z * z) / (self.sigma * jnp.sqrt(2 * jnp.pi))
         return jnp.log((1 - self.outlier) * normal + self.outlier / self.total_ft)
 
-    def reference_aux(self, path: DState, last: Array) -> None:
+    def reference_aux(self, path: DState, last: Array, mask: Array | None = None,
+                      repeat: Array | None = None) -> None:
         return None
 
     def log_ancestor(self, s: DState, ref_next: DState, t: Array, trip: DTrip, aux_next: None) -> Array:

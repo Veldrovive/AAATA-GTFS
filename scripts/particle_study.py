@@ -35,6 +35,17 @@ Fits of the particle bus position model by PGAS-SAEM (tasks/particle-model.md).
   and layout (`shapes/<shape_id>/params.npz`, `layout.json`), which
   `scripts/viz_app.py --models-dir` offers shape by shape.
 
+The observation model (E028; each part off by default): `--held-fixes` adds
+held fixes (a ping repeating the previous one exactly, `ParticleParams.held`;
+starting at P(repeat | still) 0.5, P(repeat | moved) 0.01, both fitted),
+`--obs-nu NU` Student-t errors with NU degrees of freedom (fixed), and
+`--sigma-prior-ft S --sigma-prior-weight W` W pseudo-observations of σ at S ft
+(an inverse-gamma prior on σ², MAP; default one at 20 ft). The held-out
+log-likelihood is also reported over the pings that aren't repeats
+(`log_lik_fresh`, per such ping: densities in feet under every observation
+model, so fits with and without held fixes compare on it). `--test-trips N`
+scores only the first N test trips (a paired subset of the grid fits' test set).
+
 Each run prints and saves (`summary.json`, `params.npz`) its command, the git
 commit (`-dirty` with uncommitted changes) and, for real data, the data range,
 so a run from a clean commit can be a notebook experiment.
@@ -101,6 +112,38 @@ def tail_segment(theta: ParticleParams) -> int:
     return int(np.argmax(theta.seg_mu + TAIL_Z * theta.seg_sigma))
 
 
+def obs_text(theta: ParticleParams) -> str:
+    """The step spread and the optional observation parts, for progress lines."""
+    out = (f", ε {theta.outlier:.4f}, step sd median / 90% {np.median(theta.seg_sigma):.2f} / "
+           f"{np.quantile(theta.seg_sigma, 0.9):.2f}")
+    if theta.held:
+        out += f", held still / moved {theta.held_still:.3f} / {theta.held_moved:.4f}"
+    if theta.obs_nu > 0:
+        out += f", ν {theta.obs_nu:g}"
+    return out
+
+
+def with_obs_start(p: ParticleParams, args: argparse.Namespace) -> ParticleParams:
+    """`p` with the observation parts of `--held-fixes` / `--obs-nu` (starting values; unchanged if not given)."""
+    if getattr(args, "held_fixes", False) and not p.held:
+        p = replace(p, held_still=0.5, held_moved=0.01)
+    if getattr(args, "obs_nu", None) is not None:
+        p = replace(p, obs_nu=args.obs_nu)
+    return p
+
+
+def obs_prior(args: argparse.Namespace) -> Any:
+    """The pseudo-counts, with `--sigma-prior-ft` / `--sigma-prior-weight`."""
+    from aaata_gtfs.model.particle.stats import Prior
+
+    prior = Prior()
+    if getattr(args, "sigma_prior_ft", None) is not None:
+        prior = replace(prior, sigma_ft=args.sigma_prior_ft)
+    if getattr(args, "sigma_prior_weight", None) is not None:
+        prior = replace(prior, sigma_weight=args.sigma_prior_weight)
+    return prior
+
+
 class Runner:
     """The filters' options and keys: one key per call, from one seed."""
 
@@ -159,14 +202,16 @@ class Runner:
             if k <= 20 or k % max(args.iters // 20, 1) == 0:
                 print(f"  [{label}] iter {k}: {it.seconds:.2f} s, ESS/N {it.ess:.3f}, changed {it.changed:.3f}, "
                       f"γ {it.gamma:.3f}, σ {theta.sigma_ft:.1f} ft, r {theta.queue_exit:.3f}, "
-                  f"step 1e-6 quantile {tail_step_ft(theta):.0f} ft (segment {tail_segment(theta)})", flush=True)
+                      f"step 1e-6 quantile {tail_step_ft(theta):.0f} ft (segment {tail_segment(theta)})"
+                      f"{obs_text(theta)}", flush=True)
 
         config = SaemConfig(args.particles, args.iters, args.burn_in, args.alpha)
         try:
             if args.fixed_sigma_ft is not None:
                 start = replace(start, sigma_ft=args.fixed_sigma_ft)
-            res = saem(ParticleFamily(layout, fixed_sigma_ft=args.fixed_sigma_ft), start, batch_of(trips), config, self.seed + seed_offset, progress,
-                       self.options)
+            start = with_obs_start(start, args)
+            family = ParticleFamily(layout, obs_prior(args), fixed_sigma_ft=args.fixed_sigma_ft, obs_nu=start.obs_nu)
+            res = saem(family, start, batch_of(trips), config, self.seed + seed_offset, progress, self.options)
         except CrossingCapExceeded:
             # Keep what the fit got to (θ after each iteration), for the record, then fail as before.
             crashed = args.out / f"crashed_{label.split()[-1]}.npz"
@@ -181,21 +226,27 @@ class Runner:
     def log_lik(self, params: ParticleParams, layout: ParticleLayout, trips: list[ParticleTrip], n: int,
                 repeats: int, per_trip: bool = False) -> Any:
         """Held-out log-likelihood per observation (bootstrap filter, `repeats`
-        independent runs); with `per_trip`, also each trip's `[repeats, B]` estimates."""
+        independent runs), and its part over the pings that aren't repeats per
+        such ping (`fresh_*`); with `per_trip`, also each trip's `[repeats, B]` estimates."""
         from aaata_gtfs.model.particle.data import batch_of
-        from aaata_gtfs.model.particle.smc import estimate_log_lik, filter_batch
+        from aaata_gtfs.model.particle.smc import estimate_log_lik_parts, filter_batch
 
         batch = batch_of(trips)
         key = self.next_key()
-        ll = self.capped(lambda cap: estimate_log_lik(  # [R, B]
+        ll, fresh = self.capped(lambda cap: estimate_log_lik_parts(  # [R, B] each
             self.model(layout, params, cap), filter_batch(batch, self.options.shards), n, key, repeats,
             skip_idle=self.options.skip_idle))
         n_scored = batch.n_scored()
+        n_fresh = n_scored - int(batch.repeats().sum())
         per_repeat = ll.sum(1) / n_scored
+        fresh_per_repeat = fresh.sum(1) / n_fresh
         # On the likelihood scale: the log of the mean estimate per trip.
         pooled = (np.logaddexp.reduce(ll, 0) - math.log(repeats)).sum() / n_scored
         out = {"mean": float(per_repeat.mean()), "sd": float(per_repeat.std(ddof=1)) if repeats > 1 else float("nan"),
-               "pooled": float(pooled), "repeats": repeats, "particles": n}
+               "pooled": float(pooled), "repeats": repeats, "particles": n,
+               "fresh_mean": float(fresh_per_repeat.mean()),
+               "fresh_sd": float(fresh_per_repeat.std(ddof=1)) if repeats > 1 else float("nan"),
+               "n_scored": n_scored, "n_fresh": n_fresh}
         return (out, ll) if per_trip else out
 
     def forecast(self, params: ParticleParams, layout: ParticleLayout, trips: list[ParticleTrip],
@@ -248,6 +299,12 @@ def trace_series(trace: list[ParticleParams], lengths: np.ndarray) -> dict[str, 
         "p_stop": np.array([t.p_stop[1:].mean() for t in trace]),
         "dwell_s": np.array([t.mean_dwell_s()[1:].mean() for t in trace]),
         "p_hold": np.array([t.p_hold[1:].mean() for t in trace]),
+        "outlier": np.array([t.outlier for t in trace]),
+        "step_sd_median": np.array([np.median(t.seg_sigma) for t in trace]),
+        "step_sd_q90": np.array([np.quantile(t.seg_sigma, 0.9) for t in trace]),
+        "step_tail_ft": np.array([tail_step_ft(t) for t in trace]),
+        "held_still": np.array([t.held_still for t in trace]),
+        "held_moved": np.array([t.held_moved for t in trace]),
     }
 
 
@@ -366,12 +423,17 @@ def fit_summary(layout: ParticleLayout, fitted: ParticleParams) -> dict[str, flo
             "moving_mph_lw": float(fitted.moving_speed_mph() @ w), "effective_mph_lw": float(fitted.effective_speed_mph() @ w),
             "p_red_median": float(np.median(fitted.p_red)) if len(fitted.p_red) else float("nan"),
             "p_stop_median": float(np.median(fitted.p_stop[1:])) if len(fitted.p_stop) > 1 else float("nan"),
-            "dwell_s_median": float(np.median(fitted.mean_dwell_s()[1:])) if len(fitted.p_stop) > 1 else float("nan")}
+            "dwell_s_median": float(np.median(fitted.mean_dwell_s()[1:])) if len(fitted.p_stop) > 1 else float("nan"),
+            "step_sd_median": float(np.median(fitted.seg_sigma)), "step_sd_q90": float(np.quantile(fitted.seg_sigma, 0.9)),
+            "step_tail_ft": tail_step_ft(fitted), "held_still": fitted.held_still, "held_moved": fitted.held_moved,
+            "obs_nu": fitted.obs_nu}
 
 
 def print_log_lik(lls: dict[str, dict[str, float]]) -> None:
     for k, v in lls.items():
-        print(f"  {k:<14} {v['mean']:.4f} ± {v['sd']:.4f} (pooled {v['pooled']:.4f})")
+        fresh = (f"; fresh pings {v['fresh_mean']:.4f} ± {v['fresh_sd']:.4f} ({v['n_fresh']} of {v['n_scored']})"
+                 if "fresh_mean" in v else "")
+        print(f"  {k:<14} {v['mean']:.4f} ± {v['sd']:.4f} (pooled {v['pooled']:.4f}){fresh}")
 
 
 def scores_dict(scores: list[HorizonScore]) -> list[dict[str, float]]:
@@ -663,6 +725,8 @@ def real(args: argparse.Namespace) -> None:
                                          args.val_dates, args.max_trips)
     long = [i for i in train_i if prepared.trips[i].steps[-1] > args.max_steps]
     train_i = [i for i in train_i if i not in long]
+    if args.test_trips is not None:
+        test_i = test_i[:args.test_trips]
     train, val, test = ([prepared.trips[i] for i in part] for part in (train_i, val_i, test_i))
     test_obs: list[TripObservations] = [prepared.observations[i] for i in test_i]
     if not train or not test:
@@ -920,7 +984,8 @@ def network(args: argparse.Namespace) -> None:
                        "long": len(long), "dropped": len(dropped)})
     if not shapes:
         sys.exit("no shapes with enough trips")
-    family = NetworkFamily(tuple(s["sl"] for s in shapes), rows, fixed_sigma_ft=args.fixed_sigma_ft)
+    family = NetworkFamily(tuple(s["sl"] for s in shapes), rows, obs_prior(args), fixed_sigma_ft=args.fixed_sigma_ft,
+                           obs_nu=args.obs_nu or 0.0)
     batches = [batch_of(s["train"]) for s in shapes]
     summary["network"] = {"static_version": prepared["static_version"], "settings": prepared["settings"],
                           "group_ft": args.group_ft, "groups": rows.n_groups, "lights": len(rows.lights),
@@ -959,6 +1024,7 @@ def network(args: argparse.Namespace) -> None:
     if args.fixed_sigma_ft is not None:  # σ is held, so every start begins there too
         starts = [(replace(p, sigma_ft=args.fixed_sigma_ft), {**w, "sigma_ft": args.fixed_sigma_ft})
                   for p, w in starts]
+    starts = [(with_obs_start(p, args), w) for p, w in starts]
     config = SaemConfig(args.particles, args.iters, args.burn_in, args.alpha)
     fits, fit_rows = [], []
     for i, (p0, what) in enumerate(starts):
@@ -1129,6 +1195,14 @@ def main() -> None:
     common.add_argument("--fixed-sigma-ft", type=float,
                         help="Hold the observation noise σ at this value (ft) instead of fitting it; the outlier "
                              "share ε is still fitted (default: fit σ)")
+    common.add_argument("--held-fixes", action="store_true",
+                        help="Observation model with held fixes: a ping may repeat the previous one exactly (E028)")
+    common.add_argument("--obs-nu", type=float,
+                        help="Student-t observation errors with these degrees of freedom (fixed; E028; default: normal)")
+    common.add_argument("--sigma-prior-ft", type=float,
+                        help="Centre of σ's pseudo-observations (ft; default 20, Prior.sigma_ft)")
+    common.add_argument("--sigma-prior-weight", type=float,
+                        help="How many pseudo-observations of σ (an inverse-gamma prior on σ², MAP; default 1)")
     common.add_argument("--out", type=Path, required=True, help="Output directory")
 
     rec = sub.add_parser("recovery", parents=[common], help="Parameter recovery and forecasts on simulated trips")
@@ -1152,6 +1226,7 @@ def main() -> None:
     data.add_argument("--val-dates", type=lambda v: set(v.split(",")), default=set(),
                       help="Comma-separated service dates (YYYYMMDD) of the non-test trips held apart for validation")
     data.add_argument("--max-trips", type=int, help="Use at most this many training trips (per shape; default: all)")
+    data.add_argument("--test-trips", type=int, help="Score only the first this many test trips (default: all)")
     data.add_argument("--max-steps", type=int, default=7200,
                       help="Leave training trips observed longer than this out (s; the filters pad to the longest)")
     data.add_argument("--keep-layovers", action="store_true",

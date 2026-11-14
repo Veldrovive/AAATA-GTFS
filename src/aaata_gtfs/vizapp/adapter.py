@@ -670,7 +670,8 @@ def _initial_state(model: ModelData, start_ft: float, start_mode: StartMode, sch
             kind[:] = np.where(holds, DWELL_HOLD, DWELL)
 
     return State(jnp.asarray(x[None], dtype=jnp.float64),
-                 *(jnp.asarray(a[None], dtype=jnp.int32) for a in (k, mode, kind, entry)))
+                 *(jnp.asarray(a[None], dtype=jnp.int32) for a in (k, mode, kind, entry)),
+                 still=jnp.ones((1, n), dtype=bool))
 
 
 def _simulate_vectorised(model: ModelData, start_ft: float, start_mode: StartMode, sched: np.ndarray, n: int,
@@ -818,7 +819,8 @@ def forecast(model: ModelData, run: FilterRun, trip: TripData, ping_index: int, 
     t0 = time.perf_counter()
     origin = run.pings[ping_index].step
     x, k, mode, kind, entry = run.states[ping_index]
-    s = State(jnp.asarray(x[None]), *(jnp.asarray(a[None], dtype=jnp.int32) for a in (k, mode, kind, entry)))
+    s = State(jnp.asarray(x[None]), *(jnp.asarray(a[None], dtype=jnp.int32) for a in (k, mode, kind, entry)),
+              still=jnp.ones((1, len(x)), dtype=bool))
     after = _propagate(_model(model), s, origin, trip.sched_steps, horizon_s, seed)
     xs = np.concatenate([x[None], after.x[:horizon_s, 0]]).astype(float)
     density = np.stack([histogram(row, run.bins) for row in xs]).astype(np.float32)

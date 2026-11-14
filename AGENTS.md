@@ -220,14 +220,19 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     (`ParticleParams` + physical units, `uninformed_params` / `uninformed_sized`, `random_params`),
     `simulate.py` (the exact numpy simulator, the model's definition: `simulate_path` →
     `SimPath` with every latent choice; state codes `MOVE/QUEUE/AT/DONE` and episode
-    kinds), `data.py` (`ParticleTrip`: a scheduled departure at **every** stop plus
+    kinds; `observe`, with E028's optional observation parts: **held fixes**, a ping
+    repeating the previous one exactly with `held_still` / `held_moved` by whether the bus
+    moved since, and **Student-t errors**, `obs_nu`; both off at 0), `data.py` (`ParticleTrip`: a scheduled departure at **every** stop plus
     timepoint flags; `TripBatch`; `real_trips` prepares a shape's trips as `fit_shape.py`
     does, keeping each trip's grid `TripObservations`, with the main line's
     `trim_terminal_waits` (`trim_terminals` for one trip); `split_trips` is
     `fit_shape.py` / `fit_network.py`'s split), `tables.py` (`ModelTables`: per-element
     arrays and the wait / dwell tables, numpy with `scipy.special`), `smc.py` (generic
     `run_filter`: bootstrap filter, or conditional filter with ancestor sampling and
-    path traceback, over the `SmcModel` protocol, one `lax.scan`; `FilterBatch` with each
+    path traceback, over the `SmcModel` protocol, one `lax.scan`; `FilterBatch.repeat` marks
+    held fixes, `log_obs(s, y, repeat)` and `after_ping` let the observation model depend on
+    the previous ping, `log_lik_fresh` is the likelihood over pings that aren't repeats
+    (comparable across observation models); `FilterBatch` with each
     step's pinging trips; `ShardedBatch` splits trips over devices; `keep_particles` for
     replays; `CrossingCapExceeded`), `model.py` (`ParticleModel.build(layout, params)`:
     the protocol for this model, per particle under `vmap`; waits integrated out as
@@ -236,7 +241,7 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     crossings as `crossing_cap` masked passes with the rare stages compacted, semi-Markov
     ancestor weights), `stats.py` (numpy `path_statistics` with Gibbs draws of what a
     path leaves open, `m_step`, `Prior` pseudo-counts, `queue_wait_correlation`),
-    `saem.py` (`saem` over a `Family`, `FitOptions` (shards, GPU settings),
+    `saem.py` (`saem` over a `Family`, doubling the step cap on `CrossingCapExceeded`, `FitOptions` (shards, GPU settings),
     `ParticleFamily`, `start_values` for multi-start real fits, `observed_speed_start`), `forecast.py`
     (`propagate`; `forecast` at per-origin steps ahead, for the main line's
     `ping_targets`; `forecast_horizons`; `score_samples`; `trip_scores`: per-trip sums for paired comparisons), `discrete.py` (the grid
@@ -320,7 +325,8 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   recovery, mixing, held-out likelihood and forecasts on simulated trips; `real` fits one
   shape with the trips, split (`--holdout`, `--seed`, `--val-dates`) and scoring of
   `fit_shape.py`, so its test scores compare with the notebook's grid fits, and
-  `--starts K` chosen on the validation days (`--start-sigmas` sets their initial σ; every
+  `--starts K` chosen on the validation days (E028's observation parts: `--held-fixes`,
+  `--obs-nu`, `--sigma-prior-ft` / `--sigma-prior-weight`; `--test-trips N`; `--start-sigmas` sets their initial σ; every
   start scored on training, validation and test, saved in `start<i>.npz` with θ traces and
   per-trip test scores; only validation chooses); `real`'s starting values `--init`,
   `--init-sigma-ft`, `--init-queue long`, `--init-speeds observed|perturbed`; `--fixed-sigma-ft`
@@ -613,6 +619,11 @@ restarted (E019).
   are within one step of the reference (dropping `1 / S(x)` of the red stopping hazard):
   test `log_ancestor` directly against Monte Carlo transitions of `step`
   (`test_ancestor_weights_match_step`), and check every such test fails on a broken model.
+  **TheRide's AVL repeats a standing bus's fix exactly** (12% of consecutive pings on route
+  4; almost none differ by a few feet): iid normal errors read each repeat as two draws that
+  agree to the last digit, a strong pull of σ towards 0 (E024's collapse); `--held-fixes`
+  models them (E028). With repeats, likelihoods mix masses and densities: compare models on
+  `log_lik_fresh`.
   Keep forecast samples in float64: a bus waiting at an element sits exactly on it, and
   so do many particles. Where buses wait for reds (see "Fitting real trips" above) is the
   particle model's per-light queue position `Q`; its several local optima (the same
