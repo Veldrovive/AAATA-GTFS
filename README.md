@@ -94,6 +94,66 @@ and open the printed URL.
   `route_prediction_data.jsonl` (fix-time matching, coverage, BusTime pattern ↔ GTFS shape
   mapping, trip ids, predictions). Reads the old file without changing it.
 
+## Planning a ride to collect ground truth
+
+`scripts/plan_ride.py` plans a loop of bus rides that starts and ends at one stop, for
+recording your phone's GPS on board (ground truth for the trip reconstruction and the
+model), and replans the way back mid-loop when buses run off schedule.
+
+```bash
+# Monday 9:00, about 3 h, from Moore + Traver (stop code 1672; routes 22 and 63, 65 across the street)
+uv run scripts/plan_ride.py -d 2026-11-16 -t 09:00 -s 1672 -l 3h
+uv run scripts/plan_ride.py -d 2026-11-16 -t 13:00 -s "pontiac taylor" -l 4h -p 4,104 --map ride.html
+```
+
+- `-s/--stop` takes a GTFS stop_id, the stop code on the sign (BusTime's stop id), or a
+  name fragment (`"nixon plymouth"`). If several stops match it lists them with ids, codes
+  and routes; pick one with `id:N` or `code:N`.
+- `-l/--duration` (`3h`, `150m`, `2h30m`) is first departure to the return, ±15%
+  (`--tolerance`). The first bus leaves within `--max-initial-wait` (30 min) of `-t`.
+- Transfers wait `--transfer-min` to `--transfer-max` minutes (2–12, aiming for
+  `--transfer-target` 5); rides are at least `--min-ride` (10) minutes, except the ride
+  home. `-w/--max-walk-ft` (500) allows changing to a stop across the intersection, and
+  ending within that distance of the start (Blake Transit Center's arrival stop is 95 ft
+  from the 22's departure stop); `-w 0` keeps to the same stop. Staying on a bus that
+  continues as its block's next trip is allowed with no minimum wait ("check with the
+  driver").
+- By default no stretch between two stops is ridden twice before the ride home
+  (`--allow-repeat` to allow it), and road ridden again in either direction costs extra.
+  `-p/--prefer-routes 4,104` favours routes (`--prefer-weight`, default 0.5 min per
+  minute ridden; 2 to insist); `--routes` restricts to some. `-k/--alternatives` (3).
+- Output: each leg's route, headsign and trip, board and alight stop (name and code) and
+  scheduled times (local, to the minute), ride time and miles, then the wait (and any
+  walk); totals; detours the stored RT feed lists for those trips that day; and what to
+  record. `--json` prints it as JSON, `--map FILE` draws the legs (folium, TheRide
+  credited). If no loop fits, it says why (no service, service ends, transfer window)
+  and which lengths do work.
+
+`plan` saves its plans to `data/ride_plan.json` (`--save PATH`, `--no-save`). On the
+ride, `replan` reads it for the stop to return to, the planned end time, and the road
+already ridden:
+
+```bash
+uv run scripts/plan_ride.py replan -a "nixon plymouth"          # waiting at a stop, now
+uv run scripts/plan_ride.py replan -r 65 -a 1350 --live         # on a route 65 bus; next stop code 1350
+uv run scripts/plan_ride.py replan -a 2276 -n 10:20 --by 12:05 --to 1672   # without a saved plan
+```
+
+- `-a/--at` is where you are (or, with `-r/--on-route R`, the bus's current or next stop;
+  `--trip-id` / `--headsign` pick the trip if needed, otherwise the trip of that route due
+  there nearest now, the plan's first). On a bus running late, the rest of its trip is
+  shifted by the lateness you see; `--live` instead applies one fetch of TheRide's
+  real-time trip updates (predicted times; the schedule if the fetch fails).
+- It aims to be back between `--early` (20) minutes before and `--late` (10) after the
+  target (`--by`, default the saved plan's end) while still riding as much as possible;
+  waiting counts against a plan. If that's impossible it says so, gives the earliest
+  possible return and plans the earliest returns. `-c/--choice N` if you followed
+  alternative N.
+
+Plans are against the timetable: buses run late, detours move stops, and a planned
+2-minute transfer can be missed. Note the bus's fleet number at each boarding (to match
+the feed's vehicle) and keep the phone logging at 1 Hz throughout.
+
 ## Trips and the bus position model (Phase 2, in progress)
 
 - `scripts/check_trips.py`: rebuilds clean trip trajectories (distance along the shape

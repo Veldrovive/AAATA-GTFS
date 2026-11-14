@@ -49,6 +49,7 @@ from aaata_gtfs.realtime import (  # noqa: E402
     VehicleRecord,
     parse_feed,
 )
+from aaata_gtfs.ride_planner import Origin, Plan, PlanOptions, Timetable, load_timetable, plan_rides  # noqa: E402
 from aaata_gtfs.service_dates import service_date_for  # noqa: E402
 from aaata_gtfs.shapes import GeometryResolver  # noqa: E402
 from aaata_gtfs.static_gtfs import StaticGtfs, load_static  # noqa: E402
@@ -73,6 +74,9 @@ __all__ = [
     "LOCAL_TZ",
     "LightPosition",
     "ModificationVersion",
+    "Origin",
+    "Plan",
+    "PlanOptions",
     "PositionRow",
     "Projection",
     "REQUEST_HEADERS",
@@ -89,6 +93,7 @@ __all__ = [
     "StopTimeRecord",
     "Store",
     "THERIDE_CREDIT",
+    "Timetable",
     "Trajectory",
     "TripModificationsRecord",
     "TripPing",
@@ -104,9 +109,11 @@ __all__ = [
     "latest_vehicles_snapshot",
     "lights_on_shape",
     "load_static",
+    "load_timetable",
     "migrate",
     "open_db",
     "parse_feed",
+    "plan_rides",
     "positions",
     "reconstruct",
     "reconstruct_from_db",

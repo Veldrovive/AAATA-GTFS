@@ -296,6 +296,21 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     checks included. `layout.merge_close_lights` / `with_merged_lights` (and
     `particle_network_layouts(merge_lights_ft=)`) optionally fold a light into the light just
     before it (E031's segment 44; off by default).
+  - `ride_planner.py` — planning loops of scheduled rides for collecting ground-truth
+    phone GPS (README "Planning a ride to collect ground truth"; the search and scoring are
+    in its docstring). `trip_runs` / `load_timetable` → `Timetable` (each date's trips from
+    the static version in effect, absolute epoch times, so past-24:00 trips just work; the
+    day before and after are loaded too; `neighbours` within `max_walk_ft`, `hubs` where one
+    can change route, `goal_walk`); `resolve_stop` (id / code / name fragment, `id:` /
+    `code:`, `AmbiguousStop` with candidates, a `route` tie-break); `plan_rides(tt, Origin,
+    target, PlanOptions, end_by=None, ridden=())` → `SearchResult` (beam search over legs
+    joined to precomputed 1–2 leg ways home, `latest_departures` / `earliest_arrival`
+    connection scans, exact `_evaluate` costs, diagnosis when nothing fits). Replanning:
+    `Origin` on a bus (`trip_index`, `stop_index`) or at a stop, `end_by` with
+    `early_s` / `late_s` (late weighted more; the earliest returns when impossible),
+    `current_trip`, `delay_trip`, `apply_live` + `fetch_trip_updates` (one GTFS-RT fetch),
+    `saved_plan_json` / `load_saved_plan` / `ridden_legs`. Formatting: `format_plan`,
+    `plan_json`, `detour_notes`, `RECORDING_REMINDER`.
   - `datasync.py` — copying the data between machines through an rclone remote (cloud
     drive folder): `push` (consistent snapshot via SQLite's backup API, gzipped, plus a
     `Manifest` and the blobs) and `pull` (replaces the local DB, deleting its stale
@@ -382,7 +397,10 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   `run_particle_study.sh` (its launcher: `sim` / `real` phases in CPU lanes, a GPU only
   with `DEVICE=gpu GPU=<id>`), `particle_bench.py` (`iteration` / `table`: seconds per
   SAEM iteration by size and devices),
-  `viz_app.py` (the visualiser; README "Visualiser"; binds 127.0.0.1); run with
+  `viz_app.py` (the visualiser; README "Visualiser"; binds 127.0.0.1),
+  `plan_ride.py [plan] | replan` (ride_planner; README "Planning a ride to collect ground
+  truth"; `plan` writes `<data>/ride_plan.json` for `replan`, `replan --live` fetches the
+  trips feed once); run with
   `uv run scripts/<name>.py`, and `sync_data.py push|pull` (datasync; README "Moving
   data between machines"). All take `--data-path`. Everything except `collect.py`,
   `fetch_osm_signals.py` (which only writes the blob) and `sync_data.py pull` (which
@@ -635,6 +653,15 @@ restarted (E019).
 - **OSM signals:** a signalised intersection is ~3 nodes (per approach or carriageway, plus
   crossings), hence the merge in `lights_on_shape`. The Overpass main instance can 502 or
   take over 20 s; retry once, politely, with the longer timeout.
+- **Ride planning:** route 22's downtown end (SB Fifth Av + Washington (3), where its trips
+  start, and the Blake Transit Center "Temp BTC endpt" arrival stop 95 ft away) connects
+  to little within a short wait at the *same* stop, so loops need walking transfers
+  (`--max-walk-ft`, default 500) and may end across the street from the start. A myopic
+  beam search found no loops at all; joining partial plans to precomputed ways home
+  (`_suffixes`) fixed it. Routes 63 and 65 run on weekdays only (63 at peaks), and no stop
+  is served by all of 22, 63 and 65 (Moore + Traver has 22 and 63, with 65 at Broadway +
+  Maiden Ln, 184 ft away). Many trips continue as the next trip of their block at the
+  terminal ("stay on"), which the planner allows with no minimum wait.
 - **Hosted pages (claude.ai artifacts) load no outside images or stylesheets** (CSP), so
   folium's basemap tiles and CDN stylesheets don't load there: inline Leaflet's CSS, and
   rely on the OSM streets layer (`fetch_osm_roads.py`) as the basemap. Bundling Esri or
