@@ -1,8 +1,0 @@
-command: scripts/particle_study.py real --data-path /scratch4/home/adempst/projects/AAATA-GTFS/data/snapshots/20261108 --start 2026-10-25T19:00 --end 2026-11-08T06:20 --seed 0 --holdout 0.25 --val-dates 20261104,20261107 --shape-id shp-4-55 --max-trips 60 --particles 200 --iters 100 --burn-in 50 --shards 4 --max-step-ft 3000 --ll-particles 1000 --ll-repeats 3 --train-ll-trips 20 --forecast-particles 500 --forecast-samples 200 --init-speeds observed --init-sigma-ft 45 --fixed-sigma-ft 45 --sampler-seed 1 --early-dwell --out notebook/experiments/E029-particle-stops-signals/runs/early_s1
-code: 44477ae; data: 2026-10-25T19:00:00-04:00 to 2026-11-08T06:20:00-05:00
-JAX on 4 cpu device(s), 4 shard(s)
-trips: loaded from /scratch4/home/adempst/projects/AAATA-GTFS/data/snapshots/20261108/cache/trips/075d8623a3f54c4959a6202c.pkl
-static:18b3288bc4f1:shp-4-55: 45391 ft, 34 stops (5 timepoints), 38 lights; 60 training trips (4641 observations; 0 longer than 7200 s left out), 97 validation, 216 held out (17391)
-  [static:18b3288bc4f1:shp-4-55 start 0] iter 1: 19.59 s, ESS/N 0.456, changed 0.744, γ 1.000, σ 45.0 ft, r 0.518, step sd median 0.51 p90 0.52, step 1e-6 quantile 512 ft (segment 57)
-  [static:18b3288bc4f1:shp-4-55 start 0] iter 2: 4.05 s, ESS/N 0.390, changed 0.824, γ 1.000, σ 45.0 ft, r 0.524, step sd median 0.51 p90 0.54, step 1e-6 quantile 605 ft (segment 44)
-  [static:18b3288bc4f1:shp-4-55 start 0] iter 3: 4.02 s, ESS/N 0.350, changed 0.787, γ 1.000, σ 45.0 ft, r 0.521, step sd median 0.52 p90 0.55, step 1e-6 quantile 795 ft (segment 44)
