@@ -187,7 +187,16 @@ def path_statistics(tb: ModelTables, path: State, batch: TripBatch, departure: n
     cens_el = drew & entered
     censored_step = cens_el | (drew & (cmode == DONE))
     log_d = np.zeros_like(px)
+    # A step so short it doesn't change x in float64 (only with absurdly wide step laws) is
+    # censored above, at the spacing of floats at x: log D is drawn below that, not log(0).
+    unresolved = exact & (cx <= px)
+    exact &= ~unresolved
     log_d[exact] = np.log((cx - px)[exact])
+    if unresolved.any():
+        su = seg[unresolved]
+        hi = np.log(np.maximum(np.spacing(np.abs(px[unresolved])), 1e-300))
+        log_d[unresolved] = truncnorm(np.asarray(p.seg_mu)[su], np.asarray(p.seg_sigma)[su],
+                                      np.full(len(hi), -math.inf), hi, rng)
     if censored_step.any():
         target = np.where(cens_el, cx, tb.length)
         gap = (target - px)[censored_step]

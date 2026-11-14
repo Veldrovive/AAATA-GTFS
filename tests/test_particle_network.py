@@ -206,6 +206,18 @@ def simulated_statistics(layout: ParticleLayout, p: ParticleParams, n: int, seed
     return st, trips
 
 
+def test_statistics_stay_finite_when_steps_underflow() -> None:
+    """With absurdly wide step laws some steps are too short to change x in float64;
+    their log length is drawn below the float spacing, never log(0) (E026's NaN)."""
+    _, sa, _, truth = two_shapes()
+    p = gather(truth, sa)
+    p = replace(p, seg_mu=np.full_like(p.seg_mu, -30.0), seg_sigma=np.full_like(p.seg_sigma, 25.0))
+    st, _ = simulated_statistics(sa.layout, p, 5, 3)
+    for name in ("seg_sum", "seg_sumsq"):
+        assert np.isfinite(getattr(st, name)).all(), name
+    assert np.isfinite(m_step(st).seg_mu).all()
+
+
 def test_disjoint_rows_give_each_shapes_own_m_step() -> None:
     _, sa, sb, truth = two_shapes()
     pa, pb = gather(truth, sa), gather(truth, sb)
