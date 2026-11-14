@@ -1,0 +1,17 @@
+Sat Nov 14 01:12:34 AM EST 2026 start: held-s45
+Sat Nov 14 01:12:34 AM EST 2026 start: plain-s45
+Sat Nov 14 01:36:40 AM EST 2026 done: held-s45 (exit 0)
+Sat Nov 14 01:36:40 AM EST 2026 start: held-free
+Sat Nov 14 01:36:44 AM EST 2026 done: plain-s45 (exit 0)
+Sat Nov 14 01:36:44 AM EST 2026 start: plain-free
+Sat Nov 14 02:02:05 AM EST 2026 done: plain-free (exit 0)
+Sat Nov 14 02:02:05 AM EST 2026 start: t-free
+Sat Nov 14 02:02:09 AM EST 2026 done: held-free (exit 0)
+Sat Nov 14 02:02:09 AM EST 2026 start: held-t-free
+Sat Nov 14 02:26:13 AM EST 2026 done: t-free (exit 0)
+Sat Nov 14 02:26:13 AM EST 2026 start: prior-free
+Sat Nov 14 02:26:18 AM EST 2026 done: held-t-free (exit 0)
+Sat Nov 14 02:26:18 AM EST 2026 start: held-prior-free
+Sat Nov 14 02:50:09 AM EST 2026 done: held-prior-free (exit 0)
+Sat Nov 14 02:50:12 AM EST 2026 done: prior-free (exit 0)
+Sat Nov 14 02:50:12 AM EST 2026 all done

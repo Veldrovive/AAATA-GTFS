@@ -124,6 +124,11 @@ The particle model (plan P003) builds hypotheses 1–4 and 6 into one continuous
 model fitted by PGAS-SAEM. Its first experiment (E024, stopped after 2 of 8 starts) found a
 degenerate optimum at σ → 0 (paths threading the pings, unbounded step tails) that wins on
 likelihood but forecasts worse than E019 / E023: its likelihood can't choose its starts as is.
+E028: TheRide's AVL repeats a standing bus's fix exactly (12% of pings), but modelling that
+(held fixes) makes forecasts worse; σ isn't GPS noise but absorbs the dynamics' misfit, and the
+forecasts are best with σ free and large (σ 80–140 ft; Student-t errors a little better on
+likelihood). A prior or floor near GPS accuracy hurts. On 60 trips of `shp-4-55`, σ-free particle
+fits match E019's CRPS from 5 min ahead and lose ~20 ft at 60 s; choose by validation CRPS.
 
 ## Plans
 
@@ -174,4 +179,4 @@ Held-out log-likelihood is per observation (higher is better); CRPS in ft at 60 
 | [E024](experiments/E024-particle-start-dependence/README.md) | 11-12 | The particle model (P003) on route 4, E019's split: how do its fits depend on the start, sampler seed and settings? Against E019 / E023 on the same test trips? | Stopped after 2 of 8 starts (GPUs needed). Both low-σ starts reach a degenerate optimum, σ → 1 ft with unbounded step tails: test log-lik −6.86 (better than E019's −6.98) but CRPS +90 to +190 ft worse than E019 / E023 at 60–900 s. Validation likelihood would choose it | stopped |
 | [E025](experiments/E025-particle-network-washtenaw/README.md) | 11-12 | Does the particle model fit routes 4 and 104 with parameters shared through the street network (P002), and how do its per-shape test scores compare with E019 / E023? | Stopped by the user after ~120 of 400 burn-in iterations of the first start (GPUs needed); nothing saved but the log. σ fell 58 → 6.6 ft from iteration 40 (low-σ collapse, as E024) while a few groups' step laws widened without bound (step cap doubled to 12,000 ft, 4× slower) | stopped |
 | [E026](experiments/E026-particle-network-fixed-sigma/README.md) | 11-13 | E025 (routes 4 and 104 sharing the network) with σ held at 45 ft: does it stop the collapse, and how do per-shape forecasts compare with E019 / E023? | | planned |
-| [E028](experiments/E028-observation-model/README.md) | 11-14 | The particle model's observation model (`shp-4-55`, CPU): do held fixes (12% of pings repeat the last one exactly), Student-t errors or a prior on σ stop the σ → 0 collapse with σ free, and improve fresh-ping likelihood, CRPS and coverage against the current model and E019? | | planned |
+| [E028](experiments/E028-observation-model/README.md) | 11-14 | The particle model's observation model (`shp-4-55`, CPU): do held fixes (12% of pings repeat the last one exactly), Student-t errors or a prior on σ stop the σ → 0 collapse with σ free, and improve fresh-ping likelihood, CRPS and coverage against the current model and E019? | No collapse in 100 iterations from σ 45 (σ rose to 138 ft); from σ 10 plain drifts down (41 → 35 ft, steps widening), held fixes settle at 79 ft. Held fixes forecast worse (+20 to +60 ft CRPS); t errors (ν 4) slightly better fresh log-lik, same CRPS; a σ prior at 30 ft hurts (+27 to +89 ft). Best (plain / t, σ free): CRPS 322–328 / 774–776 / 1,123–1,126 / 1,295–1,301 vs E019 309 / 774 / 1,126 / 1,312; coverage 0.73–0.77. Choose fits by validation CRPS | done |

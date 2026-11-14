@@ -1,8 +1,8 @@
 # E028: The particle model's observation model: held fixes, Student-t errors, a prior on σ
 
 - **Date:** 2026-11-14
-- **Status:** planned
-- **Commit:** (the commit that adds this entry; the logs' `code:` line)
+- **Status:** done
+- **Commit:** 1c87b42 (`run.sh`'s eight runs), 40ad9ca (`run2.sh`'s two; same model code); clean
 - **Data:** E019 / E024 / E027's: the snapshot `data/snapshots/20261108/`, `--start
   2026-10-25T19:00 --end 2026-11-08T06:20` (local), E019's split (`--seed 0 --holdout 0.25`,
   validation days 11-04 and 11-07). `shp-4-55` only: the first **60** of E019's training list,
@@ -119,5 +119,115 @@ Timing (smoke run, 4 devices, 10 trips × N 50): trip preparation ~10 min the fi
 cached); E027 measured ~30 min per real run at these settings.
 
 ## Results
+All ten runs finished (2026-11-14 01:12–03:40; ~24 min each on 4 cores, 4.0–6.2 s per SAEM
+iteration). Only plain-free10 needed the step cap raised (3,000 → 6,000 ft at iteration 50, and
+in its scoring); the cap only bounds the crossing passes, so the model is unchanged. Code: `run.sh`'s eight from 1c87b42, `run2.sh`'s two from 40ad9ca (the same
+model code: 40ad9ca only adds notebook files). Logs, `summary.json`, `params.npz` and
+`start0.npz` (θ traces, per-trip test scores) in `runs/<name>/`; `runs/compare.txt`
+(`compare.py`), `runs/pings.txt` (`pings.py`), `runs/repeats.txt` (`repeats.py`). One sampler
+seed per run: differences of ~20–40 ft CRPS at 60 s between runs are within the paired
+intervals' width (below).
+
+**Fitted parameters** (σ ft; one-second step log-sd over segments, median / 90th percentile;
+widest step's 1e-6 quantile at the end / largest during the fit; held-fix probabilities):
+
+| run | σ | ε | step sd med / q90 | widest step ft, end / max | π_s | π_m | queue r | eff. mph |
+|---|---|---|---|---|---|---|---|---|
+| plain-s45 | 45 (held) | 0.021 | 0.59 / 0.76 | 2,341 / 4,938 | – | – | 0.131 | 26.2 |
+| held-s45 | 45 (held) | 0.010 | 0.60 / 0.86 | 12,532 / 18,968 | 0.780 | 0.0072 | 0.133 | 27.1 |
+| plain-free | 138.4 | 0.011 | 0.57 / 0.75 | 5,341 / 22,822 | – | – | 0.543 | 32.2 |
+| held-free | 106.1 | 0.011 | 0.60 / 0.77 | 6,203 / 7,446 | 0.642 | 0.0051 | 0.436 | 32.6 |
+| plain-free10 | 34.0 (falling) | 0.008 | 0.60 / 0.80 | 57,836 / 88,073 | – | – | 0.060 | 24.3 |
+| held-free10 | 78.9 (flat) | 0.010 | 0.59 / 0.76 | 5,763 / 5,962 | 0.742 | 0.0059 | 0.155 | 29.4 |
+| t-free (ν 4) | 93.3 (t scale) | 0.005 | 0.53 / 0.72 | 3,972 / 4,121 | – | – | 0.545 | 31.1 |
+| held-t-free | 83.8 (t scale) | 0.001 | 0.54 / 0.73 | 4,576 / 5,100 | 0.651 | 0.0036 | 0.479 | 32.3 |
+| prior-free | 55.7 | 0.057 | 0.59 / 0.77 | 13,146 / 63,338 | – | – | 0.323 | 28.4 |
+| held-prior-free | 70.5 | 0.013 | 0.58 / 0.82 | 5,854 / 6,419 | 0.697 | 0.0081 | 0.207 | 31.0 |
+
+σ every 10 iterations: plain-free 59 → 119 → 140 → … 138; held-free 59 → 112 → 116 → … 106;
+plain-free10 12 → 19 → 25 → 33 → 40 → 41 → 38 → 37 → 36 → 35 (rose, then falling with its
+widest step growing to 58,000–88,000 ft: E024's path); held-free10 12 → 23 → 42 → 63 → 76 → 81
+→ 80 → 80 → 79 → 79 (flat).
+
+**Held-out scores** (test, 216 trips; log-likelihood per observation over all pings — not
+comparable between runs with and without held fixes, a repeat being a mass — and per **fresh**
+ping, comparable; CRPS ft and 80% coverage at 60 / 300 / 600 / 900 s):
+
+| run | test ll (all) | test ll fresh | val ll fresh | CRPS | coverage |
+|---|---|---|---|---|---|
+| plain-s45 | −7.155 | −7.183 | −7.171 | 371 / 820 / 1,155 / 1,316 | 0.72 / 0.72 / 0.73 / 0.74 |
+| held-s45 | −6.527 | −7.287 | −7.276 | 423 / 856 / 1,184 / 1,339 | 0.71 / 0.71 / 0.72 / 0.73 |
+| plain-free | −7.308 | −7.210 | −7.245 | 328 / 776 / 1,123 / 1,295 | 0.73 / 0.72 / 0.73 / 0.73 |
+| held-free | −6.581 | −7.347 | −7.367 | 365 / 813 / 1,151 / 1,315 | 0.72 / 0.71 / 0.72 / 0.71 |
+| plain-free10 | −6.975 | **−7.123** | **−7.114** | **322** / 776 / 1,125 / 1,300 | **0.77 / 0.75 / 0.76 / 0.76** |
+| held-free10 | −6.522 | −7.280 | −7.262 | 385 / 825 / 1,164 / 1,331 | 0.71 / 0.70 / 0.72 / 0.72 |
+| t-free | −7.229 | −7.173 | −7.211 | 324 / **774** / 1,126 / 1,301 | 0.74 / 0.73 / 0.73 / 0.73 |
+| held-t-free | −6.500 | −7.259 | −7.291 | 323 / 776 / 1,128 / 1,309 | 0.72 / 0.71 / 0.72 / 0.72 |
+| prior-free | −7.467 | −7.333 | −7.384 | 417 / 862 / 1,180 / 1,322 | 0.71 / 0.71 / 0.72 / 0.73 |
+| held-prior-free | −6.576 | −7.338 | −7.429 | 386 / 835 / 1,174 / 1,337 | 0.70 / 0.70 / 0.71 / 0.71 |
+| E019 (grid, every route, 552 trips) | −6.978 | | | 309 / 774 / 1,126 / 1,312 | 0.77–0.80 |
+
+Monte Carlo sd of the likelihoods (3 bootstrap runs): 0.001–0.02. Paired CRPS differences
+(ft, 95% bootstrap over test trips; `compare.txt` has all):
+
+- held − plain, same σ treatment: s45 +52 / +36 / +29 / +23 (600 s interval excludes 0);
+  free +37 / +37 / +28 / +20; free10 **+62 / +49 / +39 / +30** (60–600 s exclude 0). With t
+  errors: held-t-free vs t-free about −1 / +2 / +2 / +8 (not paired-tested; within noise).
+- t-free − plain-free: −5 [−10, −2] / −1 / +3 / +6 [+2, +10].
+- prior-free − plain-free: **+89 / +86 / +57 / +27** (all exclude 0); held-prior − held: +20 to
+  +23 (all but 60 s exclude 0).
+- Against E023's baseline (= E019's recipe, the same trips and targets): plain-free +22 [+15,
+  +30] / −8 / −19 [−36, −1] / −35 [−58, −13]; t-free +17 / −10 / −16 / −29 [−50, −8];
+  plain-free10 +16 / −8 / −17 / −30. The best particle fits trained on 60 trips of this shape
+  match or beat the grid model's all-route fit from 5 min on, and lose ~20 ft at 60 s.
+
+**The data behind the held fixes** (`runs/repeats.txt`): 268 runs of repeats, a median 34 s
+(10–90%: 30–126 s). The interval *ending* a run is slow (median 8 ft/s, 0.7% over 40 ft/s;
+all intervals: median 15 ft/s, 17% over 40 ft/s), so the repeats are a standing or crawling
+bus, not a fix frozen while the bus drove on. Fitted π_s 0.64–0.78 (a third of standing
+intervals get a fresh fix), π_m 0.004–0.008.
 
 ## Conclusions
+Against the hypotheses (written before the runs):
+
+- **Wrong: the baselines didn't collapse in 100 iterations.** From σ 45 ft, σ free *rose* to
+  138 ft (E024's high-σ basin); from σ 10 it rose to 41, then started falling (35 ft at 100,
+  widest step 58,000 ft and growing): E024's degenerate path, just slower at N 200 and 60
+  trips than at N 1,000 and 150. So this experiment can't say whether held fixes prevent the
+  1 ft optimum, only that they stop the drift towards it here: held-free10 settled at 79 ft
+  with bounded steps.
+- **Held fixes are real but make forecasts worse.** The AVL repeats a standing bus's fix
+  exactly (12% of pings; the model fits π_s ≈ 0.7, π_m < 0.01), and the held-fix fits are
+  exact and well tested, but in every pairing they forecast worse (+20 to +60 ft CRPS, several
+  intervals excluding 0) and have a worse fresh-ping likelihood (−0.07 to −0.16). With t errors
+  they're neutral. Reading: the plain model treats each repeat as another observation of the
+  position, which sharpens the filtered position of a standing bus; the held model only learns
+  "still" from it, so its filtered position is as uncertain as one fresh fix at σ 80–110 ft.
+  With σ this large (far above GPS error: σ is absorbing the dynamics' misfit, E027's
+  diagnosis), the plain model's double counting happens to help. Not adopted.
+- **Student-t errors (ν 4) help a little and cleanly:** the best or joint-best fresh-ping
+  likelihood among the σ-45-start fits (−7.173 test vs plain −7.210), ε falls from 0.011 to
+  0.005 (the backward jumps go to the t's tails, as hypothesised), slightly narrower step laws
+  (q90 0.72 vs 0.75), CRPS within ±6 ft of plain (better at 60 s, worse at 900 s, both small).
+- **A prior on σ at 30 ft hurts:** σ ends at 56 / 71 ft (the data pull against it), CRPS +27 to
+  +89 ft, fresh likelihood −0.12. Pulling σ down is the wrong direction for forecasts; a prior
+  or a fixed σ at a GPS-plausible value (E026's 45 ft too: plain-s45 is 40 ft worse at 60 s
+  than plain-free) only constrains a σ that isn't GPS noise.
+- **No observation variant controls the step spread:** the 90th percentile of σ_s stays
+  0.72–0.86 and the widest-step tail 4,000–88,000 ft in every run; that is E027's persistent
+  speed.
+- **Likelihood and CRPS disagree on choosing fits:** plain-s45 has the second-best validation
+  fresh likelihood (−7.171) but CRPS 40–50 ft worse at 60–300 s than plain-free / t-free; the
+  degenerate-direction plain-free10 has the best validation likelihood (−7.114) *and* the best
+  coverage, with CRPS like t-free's. On these runs, choosing by validation CRPS would pick
+  t-free / plain-free10 / plain-free (within ~5 ft), by validation likelihood plain-free10 then
+  plain-s45. Choose fits and starts on validation CRPS at the horizons that matter (as E019
+  did), with likelihood as a secondary check.
+
+**Recommendation:** keep the plain observation model with σ free (no floor or prior beyond the
+1 ft clamp), optionally with Student-t errors (ν 4); don't hold σ at 45 ft (E026) or put a prior
+on it; select starts by validation CRPS. Held fixes stay available (`--held-fixes`, off) for a
+model whose σ is GPS-sized (e.g. with E027's persistent speed, σ should fall, and then repeats
+matter more: worth re-testing on top of it). Next: E027's persistent speed with t errors; and a
+longer σ-free run from σ 10 (200+ iterations) with and without held fixes to see whether the
+held model's 79 ft is a fixed point and the plain one reaches 1 ft.

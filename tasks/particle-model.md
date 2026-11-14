@@ -56,6 +56,11 @@ particle Gibbs with ancestor sampling** (PGAS-SAEM). Background: [bus-position-m
      group, lights per light node, stops per (stop node, route), the rest global):
      implemented 2026-11-12 (`particle.network`, `particle_study.py network`; "Parameters
      shared through the street network" below); first fit E025 (routes 4 and 104).
+- **E028 (2026-11-14, observation model):** σ-free fits don't collapse within 100 iterations at
+  N 200 / 60 trips (σ 80–140 ft from a 45 ft start); held fixes (the AVL repeating a standing
+  bus's fix exactly, 12% of pings) and a σ prior at 30 ft make forecasts worse, Student-t errors
+  (ν 4) help likelihood slightly; best CRPS ≈ E019's from 5 min. Recommendation: σ free, t
+  optional, starts chosen by validation CRPS ("Observation model" below).
 - **Open questions:** moving speed against queueing (only the effective speed is
   identified); hold vs long-dwell modes at some stops (separate modes the sampler rarely
   crosses); with 40 trips SAEM only matches the truth's training likelihood (pseudo-counts,
@@ -524,7 +529,27 @@ paths reach each next ping exactly (E027's diagnosis), is the σ → 0 basin.
   `w` pseudo-pings with residual `σ₀` (an inverse-gamma prior on σ², a MAP-SAEM); the default
   is the old single pseudo-ping at 20 ft.
 
-Results: E028 (below once run).
+### E028's results (2026-11-14; `shp-4-55`, 60 training trips, N 200, 100 iterations, CPU)
+
+- **σ didn't collapse in 100 iterations** at these settings: from 45 ft σ free rose to 138 ft;
+  from 10 ft it rose to 41 and then fell (35 ft at 100, widest step 58,000 ft and growing: E024's
+  path, slower than at N 1,000 / 150 trips). With held fixes from 10 ft σ settled at 79 ft.
+- **Held fixes forecast worse** in every pairing (+20 to +60 ft CRPS; fresh-ping log-lik −0.07
+  to −0.16), neutral with t errors. The repeats are a standing bus (the interval after a run of
+  repeats is slow), but with σ at 80–140 ft the plain model's reading of each repeat as one more
+  observation of the position sharpens the filtered position, and that helps. Off by default.
+- **Student-t errors (ν 4):** fresh-ping log-lik −7.173 vs −7.210 (plain, same start), ε 0.011 →
+  0.005, CRPS within ±6 ft. A small, clean gain.
+- **A prior on σ at 30 ft (500 pseudo-pings) hurts:** σ 56–71 ft, CRPS +27 to +89 ft. So do σ
+  held at 45 ft (plain-s45: +40 ft at 60 s against σ free). σ isn't GPS noise here; it absorbs
+  the dynamics' misfit (the step spreads widen in every variant: E027).
+- **Best fits** (plain or t, σ free): CRPS 322–328 / 774–776 / 1,123–1,126 / 1,295–1,301 ft at
+  60 / 300 / 600 / 900 s, against E019's 309 / 774 / 1,126 / 1,312 and E023's baseline (paired:
+  +16 to +22 ft at 60 s, −16 to −35 ft at 600–900 s); coverage 0.73–0.77.
+- **Selecting fits:** validation likelihood and test CRPS disagree (σ held at 45: good
+  likelihood, CRPS +40 ft); choose starts on validation CRPS (E019's criterion), likelihood
+  second.
+
 
 ## Tests (`tests/test_particle.py`, 21 tests; `tests/test_particle_network.py`, 10)
 
