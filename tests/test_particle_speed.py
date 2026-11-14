@@ -10,9 +10,10 @@ the plain model:
    (power: dropping the AR(1) transition density, moving with the
    particle's old `z` instead of the reference's new one, and equal
    weights all fail);
-4. Geweke's joint test of PGAS with the Gibbs step for `u` (power: the AR(1)
-   density dropped from the ancestor weights, and `u` drawn from its prior
-   instead of its conditional, fail);
+4. Geweke's joint test of PGAS with the Gibbs steps for `u` and `z`'s path
+   (FFBS) (power: the AR(1) density dropped from the ancestor weights, `u`
+   drawn from its prior instead of its conditional, and `z` redrawn with the
+   wrong sd, fail);
 5. the AR(1) M-step against a direct maximisation, and SAEM recovery of
    `tau` and `rho` on simulated trips.
 
@@ -301,6 +302,18 @@ class PriorTripFamily(ParticleFamily):
         return with_trip_speed(path, params.speed_trip_tau * rng.standard_normal(batch.size))
 
 
+class WideArFamily(ParticleFamily):
+    """Deliberately broken (power check): `z`'s path redrawn (FFBS) with twice its sd."""
+
+    def gibbs(self, params: ParticleParams, model: ParticleModel, path: State, batch: Any,
+              rng: np.random.Generator) -> State:
+        from aaata_gtfs.model.particle.stats import draw_ar_speed, with_ar_speed
+
+        path = super().gibbs(params, model, path, batch, rng)
+        wide = replace(params, speed_ar_tau=2 * params.speed_ar_tau)
+        return with_ar_speed(path, draw_ar_speed(ModelTables.build(self.layout, wide), path, batch, rng))
+
+
 def speed_summary(path: dict[str, np.ndarray], b: int) -> np.ndarray:
     """`geweke_summary` plus the speed state: `u`, `u` times when the bus
     reached the light (a slow trip gets there late), the mean `z`, `z`
@@ -349,7 +362,7 @@ def speed_geweke_case() -> dict[str, Any]:
 
 
 def speed_geweke_failures(case: dict[str, Any], model_cls: type | None = None,
-                          family_cls: type = ParticleFamily) -> list[int]:
+                          family_cls: type = ParticleFamily, ar_gibbs: bool = True) -> list[int]:
     """Geweke's joint test as `test_particle.geweke_failures`, a sweep being
     one PGAS pass (N = 4) and the Gibbs step for `u`. Returns the summaries that drift."""
     layout, p, reference, start = case["layout"], case["p"], case["reference"], case["start"]
@@ -358,7 +371,7 @@ def speed_geweke_failures(case: dict[str, Any], model_cls: type | None = None,
     model = ParticleModel.build(layout, p)
     if model_cls is not None:
         model = broken(model, model_cls)
-    family = family_cls(layout)
+    family = family_cls(layout, ar_gibbs=ar_gibbs)
     path = State(*(jnp.asarray(start[f], dtype=jnp.float64 if f == "x" else jnp.int32)
                    for f in ("x", "k", "mode", "kind", "entry")), u=jnp.asarray(start["u"]), z=jnp.asarray(start["z"]))
     for sweep in range(12):
@@ -379,9 +392,13 @@ def speed_geweke_failures(case: dict[str, Any], model_cls: type | None = None,
 
 def test_pgas_geweke_with_speed(speed_geweke_case: dict[str, Any]) -> None:
     assert speed_geweke_failures(speed_geweke_case) == []
-    # Power: the AR(1) density dropped from the ancestor weights, and u drawn from its prior, are caught.
-    assert speed_geweke_failures(speed_geweke_case, NoArParticle) != []
+    # Without z's FFBS step, PGAS alone keeps the joint too (it samples z with the positions).
+    assert speed_geweke_failures(speed_geweke_case, ar_gibbs=False) == []
+    # Power: the AR(1) density dropped from the ancestor weights (caught without FFBS, which repairs z's
+    # joins), u drawn from its prior, and z redrawn with twice its sd, are caught.
+    assert speed_geweke_failures(speed_geweke_case, NoArParticle, ar_gibbs=False) != []
     assert speed_geweke_failures(speed_geweke_case, family_cls=PriorTripFamily) != []
+    assert speed_geweke_failures(speed_geweke_case, family_cls=WideArFamily) != []
 
 
 # ------------------------------------------------------------------ 5. M-step and SAEM
@@ -484,3 +501,29 @@ def test_saem_recovers_speed_parts(variant: str) -> None:
         assert 0.15 < fitted.speed_ar_tau < 0.4, fitted.speed_ar_tau
         assert not fitted.speed_trip
     assert abs(np.median(fitted.seg_sigma) - 0.4) < 0.1, fitted.seg_sigma
+
+
+def test_forecasts_are_calibrated_at_the_truth_with_speed() -> None:
+    """At the true θ (both speed parts) the forecast distribution of the true
+    position is calibrated (randomised PIT uniform at horizons 0–60 s): the
+    bootstrap filter's `u`, `z` and their propagation forecast correctly."""
+    from aaata_gtfs.model.particle.forecast import forecast_horizons
+    from tests.test_particle import tiny_trips
+
+    layout, p = tiny_playout(), speed_params("both")
+    trips = tiny_trips(30, seed=60, cadence=(8, 16), p=p)
+    fb = make_filter_batch(batch_of(trips))
+    model = ParticleModel.build(layout, p)
+    horizons = [0, 10, 30, 60]
+    fc = forecast_horizons(model, fb, horizons, 300, 200, key(61), chunk=128)
+    rng = np.random.default_rng(62)
+    for k, h in enumerate(horizons):
+        steps = fc.origin_step + h
+        ok = np.array([s < len(trips[b].true_dist_ft) for b, s in zip(fc.trip, steps)])
+        truth = np.array([trips[b].true_dist_ft[s] for b, s in zip(fc.trip[ok], steps[ok])])
+        smp = fc.samples[ok, k]
+        pit = ((smp < truth[:, None]).sum(1) + rng.random(len(truth)) * ((smp == truth[:, None]).sum(1) + 1)) \
+            / (smp.shape[1] + 1)
+        counts = np.bincount(np.minimum((pit * 5).astype(int), 4), minlength=5)
+        expected = len(pit) / 5
+        assert ((counts - expected) ** 2 / expected).sum() < 25, (h, counts)

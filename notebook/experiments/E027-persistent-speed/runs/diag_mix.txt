@@ -1,0 +1,21 @@
+
+ρ 0.9977, τ_z 0.531, τ_u 0.000
+sweep 1: position changed 0.609, z changed 0.766, corr(mean z, sweep 1) 1.000, sd of mean z over trips 0.206
+sweep 2: position changed 0.583, z changed 0.725, corr(mean z, sweep 1) 0.883, sd of mean z over trips 0.162
+sweep 5: position changed 0.564, z changed 0.702, corr(mean z, sweep 1) 0.743, sd of mean z over trips 0.169
+sweep 10: position changed 0.571, z changed 0.710, corr(mean z, sweep 1) 0.807, sd of mean z over trips 0.152
+sweep 20: position changed 0.568, z changed 0.711, corr(mean z, sweep 1) 0.786, sd of mean z over trips 0.183
+
+ρ 0.9900, τ_z 0.531, τ_u 0.000
+sweep 1: position changed 0.693, z changed 0.825, corr(mean z, sweep 1) 1.000, sd of mean z over trips 0.216
+sweep 2: position changed 0.635, z changed 0.763, corr(mean z, sweep 1) 0.959, sd of mean z over trips 0.179
+sweep 5: position changed 0.613, z changed 0.751, corr(mean z, sweep 1) 0.809, sd of mean z over trips 0.153
+sweep 10: position changed 0.614, z changed 0.752, corr(mean z, sweep 1) 0.931, sd of mean z over trips 0.210
+sweep 20: position changed 0.593, z changed 0.724, corr(mean z, sweep 1) 0.862, sd of mean z over trips 0.192
+
+ρ 0.9500, τ_z 0.531, τ_u 0.000
+sweep 1: position changed 0.721, z changed 0.849, corr(mean z, sweep 1) 1.000, sd of mean z over trips 0.092
+sweep 2: position changed 0.721, z changed 0.840, corr(mean z, sweep 1) 0.380, sd of mean z over trips 0.087
+sweep 5: position changed 0.691, z changed 0.824, corr(mean z, sweep 1) 0.589, sd of mean z over trips 0.119
+sweep 10: position changed 0.668, z changed 0.814, corr(mean z, sweep 1) 0.700, sd of mean z over trips 0.123
+sweep 20: position changed 0.682, z changed 0.814, corr(mean z, sweep 1) 0.783, sd of mean z over trips 0.121

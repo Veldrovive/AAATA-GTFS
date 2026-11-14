@@ -89,6 +89,32 @@ Timing (scratch, dirty tree): 4.0 s per SAEM iteration for 60 trips × N 200 on 
 held-out likelihood ~1 s per trip; forecasts ~4 s per test trip. ~30 min per real run, ~1.5 h
 in all.
 
+**Amendment (2026-11-14 ~01:30, after the first runs; commit of this text).** The first AR(1)
+fits (below) came out *worse* in likelihood than the plain model they nest (−7.31 against
+−7.04 per observation on 40 test trips at N = 16,000, `diag_ll.py`), with τ_z ≈ 0.5–0.85 and
+ρ ≈ 0.998–0.999, which suggests SAEM's paths of `z` weren't posterior draws: with ρ near 1 a
+reference's `z` is compatible with few particles' (the AR(1) innovation sd is ~0.03), so the
+conditional filter barely moves its slow component (`diag_mix.py`: each trip's mean `z` keeps
+a correlation ~0.8 with its first sweep's after 20 sweeps, even at ρ 0.95; not conclusive on
+its own, since the posterior of a trip's mean `z` may simply be tight). Added: an exact Gibbs
+block redrawing each trip's whole `z` path given the path's log steps (forward filtering,
+backward sampling of the linear Gaussian state space; `stats.draw_ar_speed`,
+`ParticleFamily.ar_gibbs`, on by default), Geweke-tested (with the old weights broken it no
+longer sees the dropped AR(1) density, since FFBS repairs `z`'s joins; that check now runs
+without it, and a broken FFBS (twice the sd) is caught). Also ported `particle-base`'s
+64230b4 (steps too short to move `x` in float64 censored, not `log 0`); no run here had hit
+it (no `divide by zero` in any log). Then `run2.sh`: the four AR runs again (ar / both × σ held
+/ free), otherwise identical. Hypothesis for them: with `z` mixing, SAEM's τ_z falls to
+~0.25–0.35 and held-out likelihood at least matches plain's; if instead the fits stay at
+τ_z ≈ 0.5 and below plain, the AR(1) form itself is wrong for these data (e.g. it absorbs dwell
+and hold time it shouldn't).
+
+```bash
+bash notebook/experiments/E027-persistent-speed/run2.sh /scratch4/home/adempst/projects/AAATA-GTFS/data/snapshots/20261108
+taskset -c 16-31 uv run notebook/experiments/E027-persistent-speed/diag_ll.py --trips 40 > runs/diag_ll.txt   # (first runs)
+taskset -c 16-31 uv run notebook/experiments/E027-persistent-speed/diag_mix.py --run ar-s45 --sweeps 20 > runs/diag_mix.txt
+```
+
 ## Results
 
 ## Conclusions

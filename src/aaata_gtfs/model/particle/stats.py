@@ -250,6 +250,47 @@ def draw_trip_speed(tb: ModelTables, path: State, batch: TripBatch, rng: np.rand
     return mean + rng.standard_normal(len(mean)) / np.sqrt(prec)
 
 
+def draw_ar_speed(tb: ModelTables, path: State, batch: TripBatch, rng: np.random.Generator) -> np.ndarray:
+    """`[T + 1, B]` draws of each trip's AR(1) deviation path `z` given its
+    path (an exact Gibbs step, forward filtering and backward sampling): given
+    the steps' log lengths (the censored ones drawn first at the path's current
+    `u` and `z`), `log D_t - seg_mu - u ~ Normal(z_t, seg_sigma²)` at the steps
+    that drew one, and `z` is a linear Gaussian state-space model. The
+    conditional filter samples `z` jointly with the positions, but with ρ near 1
+    a reference's `z` is compatible with few particles' and freezes (E027);
+    this redraws it whole."""
+    p = tb.params
+    rho, tau = float(p.speed_ar_rho), float(p.speed_ar_tau)
+    q = tau**2 * max(1 - rho**2, 1e-12)
+    st = step_lengths(tb, path, batch, rng)
+    u, _ = speed_state(path)
+    mu, sd = np.asarray(p.seg_mu, dtype=float)[st.seg], np.asarray(p.seg_sigma, dtype=float)[st.seg]
+    y = st.log_d - mu - u[1:]  # [T, B]
+    r = sd**2
+    n_steps, b_size = y.shape
+    m = np.zeros((n_steps + 1, b_size))
+    v = np.zeros((n_steps + 1, b_size))
+    m[0], v[0] = 0.0, tau**2
+    for t in range(1, n_steps + 1):
+        mp, vp = rho * m[t - 1], rho**2 * v[t - 1] + q
+        obs = st.drew[t - 1]
+        k = np.where(obs, vp / (vp + r[t - 1]), 0.0)
+        m[t] = mp + k * np.where(obs, y[t - 1] - mp, 0.0)
+        v[t] = (1 - k) * vp
+    z = np.zeros((n_steps + 1, b_size))
+    z[-1] = m[-1] + np.sqrt(v[-1]) * rng.standard_normal(b_size)
+    for t in range(n_steps - 1, -1, -1):
+        j = v[t] * rho / (rho**2 * v[t] + q)
+        z[t] = m[t] + j * (z[t + 1] - rho * m[t]) + np.sqrt(np.maximum(v[t] * (1 - j * rho), 0.0)) \
+            * rng.standard_normal(b_size)
+    return z
+
+
+def with_ar_speed(path: State, z: np.ndarray) -> State:
+    """The path with the AR(1) deviation `z` (`[T + 1, B]`)."""
+    return replace(path, z=np.asarray(z, dtype=float).copy())  # pyrefly: ignore[bad-argument-type]
+
+
 def with_trip_speed(path: State, u: np.ndarray) -> State:
     """The path with each trip's `u` (`[B]`) at every step."""
     full = np.broadcast_to(np.asarray(u, dtype=float)[None], np.shape(path.x)).copy()

@@ -37,7 +37,7 @@ from aaata_gtfs.model.particle.model import MAX_STEP_FT, ParticleModel, RefAux, 
 from aaata_gtfs.model.particle.params import FTPS_PER_MPH, ParticleParams
 from aaata_gtfs.model.particle.smc import CrossingCapExceeded, SmcModel, filter_batch, run_filter, to_host
 from aaata_gtfs.model.particle.stats import (
-    Prior, SuffStats, draw_trip_speed, m_step, path_statistics, with_trip_speed,
+    Prior, SuffStats, draw_ar_speed, draw_trip_speed, m_step, path_statistics, with_ar_speed, with_trip_speed,
 )
 from aaata_gtfs.model.particle.tables import NMAX, ModelTables
 
@@ -88,6 +88,7 @@ class ParticleFamily:
     prior: Prior = Prior()
     nmax: int = NMAX
     fixed_sigma_ft: float | None = None  # hold the observation noise σ here instead of fitting it
+    ar_gibbs: bool = True  # redraw the AR(1) deviation's path by FFBS between sweeps (`gibbs`)
 
     def model(self, params: ParticleParams, batch: TripBatch | None = None,
               options: FitOptions = FitOptions()) -> ParticleModel:
@@ -95,11 +96,17 @@ class ParticleFamily:
 
     def gibbs(self, params: ParticleParams, model: ParticleModel, path: State, batch: TripBatch,
               rng: np.random.Generator) -> State:
-        """With the per-trip speed factor, each trip's `u` from its conditional given the path."""
-        if not params.speed_trip:
+        """With the per-trip speed factor, each trip's `u` from its conditional given the path; with
+        the AR(1) deviation and `ar_gibbs`, then each trip's `z` path from its conditional given the
+        path and `u` (forward filtering, backward sampling)."""
+        if not (params.speed_trip or (params.speed_ar and self.ar_gibbs)):
             return path
-        u = draw_trip_speed(ModelTables.build(self.layout, params, self.nmax), path, batch, rng)
-        return with_trip_speed(path, u)
+        tb = ModelTables.build(self.layout, params, self.nmax)
+        if params.speed_trip:
+            path = with_trip_speed(path, draw_trip_speed(tb, path, batch, rng))
+        if params.speed_ar and self.ar_gibbs:
+            path = with_ar_speed(path, draw_ar_speed(tb, path, batch, rng))
+        return path
 
     def statistics(self, params: ParticleParams, model: ParticleModel, path: State, batch: TripBatch,
                    rng: np.random.Generator) -> SuffStats:
