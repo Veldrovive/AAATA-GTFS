@@ -347,7 +347,8 @@ def test_saem_recovers_observation_parts() -> None:
 
 
 def test_sigma_prior_m_step() -> None:
-    zero = {f.name: np.zeros(1) if f.name.startswith(("seg_",)) else np.zeros(0) for f in fields(SuffStats)}
+    zero = {f.name: np.zeros(1) if f.name.startswith(("seg_",)) else np.zeros((1, 1, 1, 1))
+            if f.name.startswith("step_cell") else np.zeros(0) for f in fields(SuffStats)}
     for name in ("queue_steps", "queue_exits", "obs_n", "obs_outliers", "obs_sumsq", "held_still_n",
                  "held_still_rep", "held_moved_n", "held_moved_rep"):
         zero[name] = np.asarray(0.0)

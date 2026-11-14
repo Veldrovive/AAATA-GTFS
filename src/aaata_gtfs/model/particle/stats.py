@@ -36,15 +36,28 @@ Statistics are sums over trips, so SAEM can average them; `m_step`
 turns them into the closed-form MLE, with small pseudo-counts towards the
 `Prior` so unvisited elements stay defined.
 
-Optional parts (E029): with acceleration from standstill, the steps in the
-zone (`a < K` after a standstill) are kept per (segment, a) apart from the
-segment's own steps (`acc_*`; censored ones drawn around `mu_s + acc_a`), and
-the M-step fits `mu_s`, `sigma_s` and the factors `acc_a` jointly by
-alternating their closed forms (coordinate ascent on the complete-data
-log-likelihood, run to convergence: a weighted least-squares problem in the
-means for given spreads). With early-aware stops, dwells of arrivals before
-the scheduled departure are kept apart (`stop_*_early`), and their whole
-seconds are drawn from the early dwell's table.
+**Optional parts of the step law** (E029 acceleration from standstill, E030
+time-of-day offsets and regimes): a drawn step's log length is `log D ~
+N(seg_mu[s] + accel_log_factor[a] + tod_offset[h] + c regime_shift,
+seg_sigma[s])`, where `a` is its index after the last standstill (none past
+the first `K`), `h` its time-of-day bin and `c` the regime it started in. The
+step sums are kept per cell (speed segment, acceleration index (0: none, 1 +
+a), time-of-day bin, regime) (`step_cell_n`, `step_cell_sum`; `[S, 1, 1, 1]`
+with every part off), the sums of squares per segment (`seg_sumsq`), with the
+regime draws per segment (`regime_visits`, `regime_slow`: the trip's first
+state, and every step that ends on another speed segment, as `simulate.py`
+draws them). A censored step's `log D` is drawn around its full mean. With
+any part on, `step_law_mstep` maximises the complete-data likelihood of the
+steps plus the priors jointly in `seg_mu`, `seg_sigma` and the parts' shared
+parameters: given the spreads the means solve one set of normal equations
+(the parts share steps, e.g. an accelerating step at 8 am, so they are solved
+together), the spreads follow in closed form, and the two alternate to a
+stationary point. With every part off it is the closed form as before.
+`SpeedPrior` sets the optional hierarchical (empirical Bayes) shrinkage of
+`seg_mu` / `seg_sigma` (`_shrunk_step_law`; parts off only). With early-aware
+stops, dwells of arrivals before the scheduled departure are kept apart
+(`stop_*_early`), and their whole seconds are drawn from the early dwell's
+table.
 """
 
 import math
@@ -54,7 +67,7 @@ import numpy as np
 
 from aaata_gtfs.model.particle.data import TripBatch
 from aaata_gtfs.model.particle.model import State
-from aaata_gtfs.model.particle.params import ParticleParams
+from aaata_gtfs.model.particle.params import ParticleParams, tod_bin
 from aaata_gtfs.model.particle.simulate import AT, DONE, DWELL, DWELL_HOLD, HOLD, LIGHT, MOVE, QUEUE
 from scipy.special import gammaln
 
@@ -93,14 +106,25 @@ class SuffStats:
     held_still_rep: np.ndarray  # [] of which repeats
     held_moved_n: np.ndarray  # [] pings after a trip's first with the path moved since the previous
     held_moved_rep: np.ndarray  # [] of which repeats
-    # Acceleration from standstill: steps a = 0 … K - 1 after a standstill (not in seg_n / seg_sum / seg_sumsq).
-    acc_n: np.ndarray  # [S, K]
-    acc_sum: np.ndarray  # [S, K] Σ log D
-    acc_sumsq: np.ndarray  # [S, K]
+    # The step law's cells: (speed segment, acceleration index 0 (none) or 1 + a, time-of-day bin, regime).
+    step_cell_n: np.ndarray  # [S, K + 1, H, C] steps drawn
+    step_cell_sum: np.ndarray  # [S, K + 1, H, C] Σ log D
+    regime_visits: np.ndarray  # [S] regime draws (regimes on; else 0)
+    regime_slow: np.ndarray  # [S] of which slow
     # Early-aware stops: of the dwells, those of arrivals before the scheduled departure.
     stop_dwells_early: np.ndarray  # [J]
     stop_sum_early: np.ndarray  # [J]
     stop_sumsq_early: np.ndarray  # [J]
+
+    @property
+    def acc_n(self) -> np.ndarray:
+        """`[S, K]`: steps drawn `a = 0 … K - 1` steps after a standstill (acceleration)."""
+        return np.asarray(self.step_cell_n)[:, 1:].sum((2, 3))
+
+    @property
+    def acc_sum(self) -> np.ndarray:
+        """`[S, K]`: their Σ log D."""
+        return np.asarray(self.step_cell_sum)[:, 1:].sum((2, 3))
 
     def blend(self, new: "SuffStats", gamma: float) -> "SuffStats":
         """`(1 - gamma) self + gamma new` (the SAEM update)."""
@@ -131,6 +155,25 @@ class Prior:
     sigma_weight: float | None = None
     held_still: float = 0.5
     held_moved: float = 0.01
+    regime_p: float = 0.2  # P(slow) per segment visit
+    regime_shift: float = math.log(0.5)  # one pseudo-observation's worth (in precision 1 / 0.5²)
+    regime_shift_sd: float = 0.5
+    tod_sd: float = 0.3  # time-of-day offsets ~ N(0, 0.3), weight 1 in precision (unvisited bins stay at 0)
+    accel_sd: float | None = None  # acceleration factors ~ N(0, this) (weight 1 in precision); None: seg_sigma's
+
+
+@dataclass(frozen=True)
+class SpeedPrior:
+    """Hierarchical shrinkage of the segments' step laws (E030, variant a):
+    `(seg_mu[s], seg_sigma[s]²) ~ Normal-scaled-inverse-χ²(m0, κ0, ν0, s0²)`
+    shared by the segments, the hyperparameters estimated from the
+    statistics in every M-step by maximising the segments' marginal
+    likelihood (empirical Bayes), and each segment's law set to its
+    posterior mode given them (MAP). `nu0` / `kappa0` fix those strengths
+    instead of estimating them (in pseudo-steps)."""
+
+    nu0: float | None = None
+    kappa0: float | None = None
 
 
 def sample_table(tb: ModelTables, el: np.ndarray, lo: np.ndarray, hi: np.ndarray,
@@ -209,15 +252,30 @@ def path_statistics(tb: ModelTables, path: State, batch: TripBatch, departure: n
     queued = valid & (pmode == QUEUE)
     stay = (cmode == QUEUE) & (cx == px)
     seg = np.clip(tb.law(px, pk), 0, n_seg - 1)
-    # Acceleration from standstill: each step's index a after the last standstill (-1: the segment's own law).
+    # The step law's optional parts: each step's acceleration index (-1: none), time-of-day bin and regime.
     n_acc = p.n_accel
     acc_ix = np.full(px.shape, -1, dtype=np.int64)
     if n_acc:
         start = np.where(departed | (pmode == QUEUE), t_index, np.where(pmode == MOVE, entry[:-1], -1))
         a_all = t_index - start
         acc_ix = np.where((start >= 0) & (a_all < n_acc), a_all, -1)
-    shift = np.where(acc_ix >= 0, np.asarray(p.accel_log_factor, dtype=float)[np.maximum(acc_ix, 0)]
-                     if n_acc else 0.0, 0.0)  # the step's log speed factor
+    regimes = p.regime_p is not None
+    n_a, n_c = n_acc + 1, 2 if regimes else 1
+    n_h = 1 if p.tod_offset is None else len(p.tod_offset)
+    reg_path = np.zeros(x.shape, dtype=np.int64) if (not regimes or path.regime is None) else \
+        np.asarray(path.regime).astype(np.int64)
+    c_prev = reg_path[:-1]
+    h_step = np.zeros(px.shape, dtype=np.int64) if p.tod_offset is None else \
+        tod_bin(batch.tod_codes[None, :], t_index).astype(np.int64)
+    # Each drawn step's mean log step: the segment's, plus its parts' shifts.
+    step_mean = np.asarray(p.seg_mu, dtype=float)[seg]
+    if n_acc:
+        step_mean = step_mean + np.where(acc_ix >= 0, np.asarray(p.accel_log_factor, dtype=float)[
+            np.maximum(acc_ix, 0)], 0.0)
+    if regimes:
+        step_mean = step_mean + float(p.regime_shift) * c_prev
+    if p.tod_offset is not None:
+        step_mean = step_mean + np.asarray(p.tod_offset, dtype=float)[h_step]
     # A trip started part-way along a light's approach: that approach's outcome is left out.
     k0, x0 = k[0], x[0]
     partial = (mode[0] == MOVE) & (k0 < n_el) & (x0 != tb.prev_pos[k0])
@@ -248,7 +306,7 @@ def path_statistics(tb: ModelTables, path: State, batch: TripBatch, departure: n
     if unresolved.any():
         su = seg[unresolved]
         hi = np.log(np.maximum(np.spacing(np.abs(px[unresolved])), 1e-300))
-        log_d[unresolved] = truncnorm(np.asarray(p.seg_mu)[su] + shift[unresolved], np.asarray(p.seg_sigma)[su],
+        log_d[unresolved] = truncnorm(step_mean[unresolved], np.asarray(p.seg_sigma)[su],
                                       np.full(len(hi), -math.inf), hi, rng)
     if censored_step.any():
         target = np.where(cens_el, cx, tb.length)
@@ -256,18 +314,24 @@ def path_statistics(tb: ModelTables, path: State, batch: TripBatch, departure: n
         sc = seg[censored_step]
         with np.errstate(divide="ignore"):
             lo = np.where(gap > 0, np.log(np.maximum(gap, 1e-300)), -math.inf)
-        log_d[censored_step] = truncnorm(np.asarray(p.seg_mu)[sc] + shift[censored_step], np.asarray(p.seg_sigma)[sc],
-                                         lo, np.full(len(gap), math.inf), rng)
-    plain = drew & (acc_ix < 0)
-    seg_n = count(seg, plain, n_seg)
-    seg_sum = count(seg[plain], log_d[plain], n_seg)
-    seg_sumsq = count(seg[plain], log_d[plain] ** 2, n_seg)
-    zone = drew & (acc_ix >= 0)
-    cell = seg[zone] * max(n_acc, 1) + acc_ix[zone]
-    size = n_seg * n_acc
-    acc_n = np.bincount(cell, minlength=size).astype(float).reshape(n_seg, n_acc)
-    acc_sum = np.bincount(cell, log_d[zone], minlength=size).reshape(n_seg, n_acc)
-    acc_sumsq = np.bincount(cell, log_d[zone] ** 2, minlength=size).reshape(n_seg, n_acc)
+        log_d[censored_step] = truncnorm(step_mean[censored_step], np.asarray(p.seg_sigma)[sc], lo,
+                                         np.full(len(gap), math.inf), rng)
+    seg_n = count(seg, drew, n_seg)
+    seg_sum = count(seg[drew], log_d[drew], n_seg)
+    seg_sumsq = count(seg[drew], log_d[drew] ** 2, n_seg)
+    cell = ((seg * n_a + acc_ix + 1) * n_h + h_step) * n_c + c_prev
+    size = n_seg * n_a * n_h * n_c
+    step_cell_n = count(cell, drew, size).reshape(n_seg, n_a, n_h, n_c)
+    step_cell_sum = count(cell[drew], log_d[drew], size).reshape(n_seg, n_a, n_h, n_c)
+    regime_visits, regime_slow = np.zeros(n_seg), np.zeros(n_seg)
+    if regimes:
+        law0 = np.clip(tb.law(x[0], k[0]), 0, n_seg - 1)
+        regime_visits += np.bincount(law0, minlength=n_seg)
+        regime_slow += np.bincount(law0, (reg_path[0] == 1).astype(float), minlength=n_seg)
+        claw = np.clip(tb.law(cx, ck), 0, n_seg - 1)
+        drawn = valid & (claw != seg) & (cmode != DONE)
+        regime_visits += count(claw, drawn, n_seg)
+        regime_slow += count(claw, drawn & (reg_path[1:] == 1), n_seg)
 
     # Elements passed (reached without waiting) in each step.
     k_end = ck - entered.astype(np.int64)
@@ -403,8 +467,8 @@ def path_statistics(tb: ModelTables, path: State, batch: TripBatch, departure: n
         np.asarray(float((lam * (y - xo) ** 2)[~out].sum())),
         held_still_n=np.asarray(float(held[0])), held_still_rep=np.asarray(float(held[1])),
         held_moved_n=np.asarray(float(held[2])), held_moved_rep=np.asarray(float(held[3])),
-        acc_n=acc_n, acc_sum=acc_sum, acc_sumsq=acc_sumsq, stop_dwells_early=stop_dwells_early,
-        stop_sum_early=stop_sum_early, stop_sumsq_early=stop_sumsq_early,
+        step_cell_n=step_cell_n, step_cell_sum=step_cell_sum, regime_visits=regime_visits, regime_slow=regime_slow,
+        stop_dwells_early=stop_dwells_early, stop_sum_early=stop_sum_early, stop_sumsq_early=stop_sumsq_early,
     )
 
 
@@ -415,60 +479,208 @@ def _normal_mle(n: np.ndarray, s: np.ndarray, ss: np.ndarray, mu0: float, sd0: f
     return mu, np.sqrt(np.maximum(var, floor**2))
 
 
-def segment_laws(st: SuffStats, prior: Prior, iterations: int = 200, tol: float = 1e-10
-                 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """`(seg_mu, seg_sigma, accel_log_factor)`: with acceleration from standstill (`acc_*` non-empty), the
-    joint complete-data MLE of `log D ~ Normal(mu_s + acc_a, sigma_s)` (`acc` = 0 for the segment's own
-    steps), each factor with `prior.weight` pseudo-observations at 0 (at the prior's step spread), by
-    alternating the closed-form updates of the means (given the spreads) and the spreads from 0 factors;
-    without, the plain closed form."""
+def step_law_mstep(st: SuffStats, prior: Prior, use_tod: bool, regimes: bool, iters: int = 500,
+                   tol: float = 1e-12) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray | None, float]:
+    """`seg_mu`, `seg_sigma`, `accel_log_factor`, `tod_offset`, `regime_shift`
+    maximising the complete-data log-likelihood of the steps, `log D ~
+    N(seg_mu[s] + acc[a] + tod_offset[h] + c shift, seg_sigma[s])` (the parts
+    that are on: acceleration if `step_cell_n` has K > 0 acceleration cells),
+    plus the priors: each segment's `prior.weight` pseudo-observations (a
+    normal-scaled-inverse-χ² prior: `w (seg_mu - prior.seg_mu)² + w
+    prior.seg_sigma²` in its squares), and `acc[a] ~ N(0, accel_sd)`,
+    `tod_offset[h] ~ N(0, tod_sd)`, `shift ~ N(prior shift, its sd)`, each with
+    weight `w` in precision. Given the spreads, the means solve one linear
+    system (the normal equations of all of them together); the spreads then
+    follow in closed form; the two alternate until the means change by less
+    than `tol` (at most `iters` rounds): coordinate ascent on a concave
+    problem in the means for given spreads, so it ends at a stationary point
+    (`step_law_objective`'s gradient is 0 there; tested)."""
     w = prior.weight
-    k_acc = st.acc_n.shape[1] if st.acc_n.ndim == 2 else 0
-    if not k_acc:
-        mu, sig = _normal_mle(st.seg_n, st.seg_sum, st.seg_sumsq, prior.seg_mu, prior.seg_sigma, w, 0.02)
-        return mu, sig, np.zeros(0)
-    an, asum, asq = st.acc_n, st.acc_sum, st.acc_sumsq
-    n_tot = st.seg_n + an.sum(1)
-    acc = np.zeros(k_acc)
-    sig = np.full(len(st.seg_n), prior.seg_sigma)
-    mu = np.full(len(st.seg_n), prior.seg_mu)
-    for _ in range(iterations):
-        mu = (st.seg_sum + (asum - an * acc[None]).sum(1) + w * prior.seg_mu) / (n_tot + w)
-        m2 = mu[:, None] + acc[None]
-        ss = (st.seg_sumsq - 2 * mu * st.seg_sum + st.seg_n * mu**2
-              + (asq - 2 * m2 * asum + an * m2**2).sum(1) + w * prior.seg_sigma**2)
-        sig = np.sqrt(np.maximum(ss / (n_tot + w), 0.02**2))
-        prec = 1 / sig**2
-        new = ((asum - an * mu[:, None]) * prec[:, None]).sum(0) / ((an * prec[:, None]).sum(0) + w / prior.seg_sigma**2)
-        done = np.abs(new - acc).max() < tol
-        acc = new
-        if done:
+    n, sm = np.asarray(st.step_cell_n, dtype=float), np.asarray(st.step_cell_sum, dtype=float)
+    ss = np.asarray(st.seg_sumsq, dtype=float)
+    n_seg, n_a, n_h, n_c = n.shape
+    n_k = n_a - 1
+    n_s = n.sum((1, 2, 3))
+    hh = n_h if use_tod else 0
+    rr = 1 if regimes else 0
+    o_acc, o_tod, o_reg = n_seg, n_seg + n_k, n_seg + n_k + hh
+    size = o_reg + rr
+    acc_sd = prior.seg_sigma if prior.accel_sd is None else prior.accel_sd
+    var = np.full(n_seg, prior.seg_sigma**2)
+    mu = np.full(n_seg, prior.seg_mu)
+    acc, tod, shift = np.zeros(n_k), np.zeros(n_h), (prior.regime_shift if regimes else 0.0)
+    seg = np.arange(n_seg)
+    for _ in range(iters):
+        prec = 1.0 / var
+        nw, mw = n * prec[:, None, None, None], sm * prec[:, None, None, None]
+        a = np.zeros((size, size))
+        b = np.zeros(size)
+        a[seg, seg] = (n_s + w) * prec
+        b[:n_seg] = mw.sum((1, 2, 3)) + w * prior.seg_mu * prec
+        ai = o_acc + np.arange(n_k)
+        if n_k:
+            n_sa = nw[:, 1:].sum((2, 3))  # [S, K]
+            a[:n_seg, ai] = n_sa
+            a[ai, :n_seg] = n_sa.T
+            a[ai, ai] = n_sa.sum(0) + w / acc_sd**2
+            b[ai] = mw[:, 1:].sum((0, 2, 3))
+        hi = o_tod + np.arange(n_h)
+        if use_tod:
+            n_sh = nw.sum((1, 3))  # [S, H]
+            a[:n_seg, hi] = n_sh
+            a[hi, :n_seg] = n_sh.T
+            a[hi, hi] = n_sh.sum(0) + w / prior.tod_sd**2
+            b[hi] = mw.sum((0, 1, 3))
+            if n_k:
+                n_ah = nw[:, 1:].sum((0, 3))  # [K, H]
+                a[np.ix_(ai, hi)] = n_ah
+                a[np.ix_(hi, ai)] = n_ah.T
+        if regimes:
+            ri = o_reg
+            slow = nw[..., 1]  # [S, A, H]
+            a[:n_seg, ri] = a[ri, :n_seg] = slow.sum((1, 2))
+            a[ri, ri] = slow.sum() + w / prior.regime_shift_sd**2
+            b[ri] = mw[..., 1].sum() + w * prior.regime_shift / prior.regime_shift_sd**2
+            if n_k:
+                a[ai, ri] = a[ri, ai] = slow[:, 1:].sum((0, 2))
+            if use_tod:
+                a[hi, ri] = a[ri, hi] = slow.sum((0, 1))
+        sol = np.linalg.solve(a, b)
+        change = np.abs(sol[:n_seg] - mu).max()
+        mu = sol[:n_seg]
+        if n_k:
+            new_acc = sol[ai]
+            change = max(change, float(np.abs(new_acc - acc).max()))
+            acc = new_acc
+        if use_tod:
+            new_tod = sol[hi]
+            change = max(change, float(np.abs(new_tod - tod).max()))
+            tod = new_tod
+        if regimes:
+            change = max(change, abs(float(sol[o_reg]) - shift))
+            shift = float(sol[o_reg])
+        var = _step_law_var(n, sm, ss, mu, acc, tod, shift, prior)
+        if change < tol:
             break
-    mu = (st.seg_sum + (asum - an * acc[None]).sum(1) + w * prior.seg_mu) / (n_tot + w)
-    m2 = mu[:, None] + acc[None]
-    ss = (st.seg_sumsq - 2 * mu * st.seg_sum + st.seg_n * mu**2
-          + (asq - 2 * m2 * asum + an * m2**2).sum(1) + w * prior.seg_sigma**2)
-    return mu, np.sqrt(np.maximum(ss / (n_tot + w), 0.02**2)), acc
+    return mu, np.sqrt(var), acc, (tod if use_tod else None), shift
+
+
+def _cell_means(n_a: int, n_h: int, n_c: int, mu: np.ndarray, acc: np.ndarray, tod: np.ndarray,
+                shift: float) -> np.ndarray:
+    """`[S, A, H, C]`: each cell's mean log step."""
+    acc_full = np.concatenate([[0.0], acc]) if len(acc) else np.zeros(1)
+    tod_full = tod if len(tod) == n_h else np.zeros(n_h)
+    return (mu[:, None, None, None] + acc_full[None, :n_a, None, None] + tod_full[None, None, :, None]
+            + shift * np.arange(n_c, dtype=float)[None, None, None, :])
+
+
+def _step_law_var(n: np.ndarray, sm: np.ndarray, ss: np.ndarray, mu: np.ndarray, acc: np.ndarray, tod: np.ndarray,
+                  shift: float, prior: Prior) -> np.ndarray:
+    """Each segment's step variance given the means (closed form, floored at 0.02²)."""
+    w = prior.weight
+    m = _cell_means(n.shape[1], n.shape[2], n.shape[3], mu, acc, tod, shift)
+    rss = ss - 2 * (m * sm).sum((1, 2, 3)) + (n * m**2).sum((1, 2, 3))
+    return np.maximum((rss + w * (mu - prior.seg_mu) ** 2 + w * prior.seg_sigma**2) / (n.sum((1, 2, 3)) + w), 0.02**2)
+
+
+def step_law_objective(st: SuffStats, prior: Prior, mu: np.ndarray, log_sigma: np.ndarray, acc: np.ndarray,
+                       tod: np.ndarray, shift: float, use_tod: bool, regimes: bool) -> float:
+    """The function `step_law_mstep` maximises (up to a constant), for checks."""
+    w = prior.weight
+    n, sm = np.asarray(st.step_cell_n, dtype=float), np.asarray(st.step_cell_sum, dtype=float)
+    ss = np.asarray(st.seg_sumsq, dtype=float)
+    var = np.exp(2 * log_sigma)
+    m = _cell_means(n.shape[1], n.shape[2], n.shape[3], mu, acc, tod if use_tod else np.zeros(0),
+                    shift if regimes else 0.0)
+    rss = ss - 2 * (m * sm).sum((1, 2, 3)) + (n * m**2).sum((1, 2, 3))
+    out = -0.5 * ((rss + w * (mu - prior.seg_mu) ** 2 + w * prior.seg_sigma**2) / var).sum() \
+        - 0.5 * ((n.sum((1, 2, 3)) + w) * np.log(var)).sum()
+    acc_sd = prior.seg_sigma if prior.accel_sd is None else prior.accel_sd
+    out -= 0.5 * w * (acc**2).sum() / acc_sd**2
+    if use_tod:
+        out -= 0.5 * w * (tod**2).sum() / prior.tod_sd**2
+    if regimes:
+        out -= 0.5 * w * (shift - prior.regime_shift) ** 2 / prior.regime_shift_sd**2
+    return float(out)
+
+
+def _shrunk_step_law(n: np.ndarray, s: np.ndarray, ss: np.ndarray, sp: SpeedPrior
+                     ) -> tuple[np.ndarray, np.ndarray, dict[str, float]]:
+    """Variant (a): the segments' step laws shrunk to shared hyperparameters.
+    `(μ_s, σ_s²) ~ NIχ²(m0, κ0, ν0, s0²)`; the hyperparameters maximise
+    `Σ_s log p(steps_s)` (the conjugate marginal likelihood, closed form in
+    each segment's count, mean and sum of squared deviations) unless fixed in
+    `sp`; each segment then takes its posterior mode (`μ_s = (κ0 m0 + n x̄) /
+    κn`, `σ_s² = νn sn² / (νn + 3)`). Returns them and the hyperparameters."""
+    from scipy.optimize import minimize
+    from scipy.special import gammaln
+
+    n = np.asarray(n, dtype=float)
+    ok = n > 1
+    xbar = np.where(n > 0, s / np.maximum(n, 1e-300), 0.0)
+    dev = np.maximum(ss - n * xbar**2, 0.0)
+
+    def parts(theta: np.ndarray) -> tuple[float, float, float, float]:
+        m0, lk, lnu, ls2 = theta
+        k0 = math.exp(lk) if sp.kappa0 is None else sp.kappa0
+        nu0 = math.exp(lnu) if sp.nu0 is None else sp.nu0
+        return m0, k0, nu0, math.exp(ls2)
+
+    def neg(theta: np.ndarray) -> float:
+        m0, k0, nu0, s2 = parts(theta)
+        nn, xb, d = n[ok], xbar[ok], dev[ok]
+        kn, nun = k0 + nn, nu0 + nn
+        nus = nu0 * s2 + d + k0 * nn / kn * (xb - m0) ** 2
+        ll = (gammaln(nun / 2) - gammaln(nu0 / 2) + 0.5 * np.log(k0 / kn) + nu0 / 2 * math.log(nu0 * s2)
+              - nun / 2 * np.log(nus) - nn / 2 * math.log(math.pi))
+        return -float(ll.sum())
+
+    v = dev[ok] / np.maximum(n[ok] - 1, 1)
+    x0 = np.array([float(np.average(xbar[ok], weights=n[ok])) if ok.any() else math.log(30.0), 0.0,
+                   math.log(4.0), math.log(float(np.median(v)) if ok.any() else 0.25)])
+    res = minimize(neg, x0, method="Nelder-Mead", options={"maxiter": 2000, "xatol": 1e-6, "fatol": 1e-6})
+    m0, k0, nu0, s2 = parts(res.x)
+    kn, nun = k0 + n, nu0 + n
+    mu = (k0 * m0 + n * xbar) / kn
+    nus = nu0 * s2 + dev + k0 * n / kn * (xbar - m0) ** 2
+    var = np.maximum(nus / (nun + 3), 0.02**2)
+    return mu, np.sqrt(var), {"m0": m0, "kappa0": k0, "nu0": nu0, "s0": math.sqrt(s2)}
 
 
 def m_step(st: SuffStats, prior: Prior = Prior(), fixed_sigma_ft: float | None = None, *,
-           obs_nu: float = 0.0, early_dwell: bool = False) -> ParticleParams:
+           obs_nu: float = 0.0, early_dwell: bool = False, speed_prior: SpeedPrior | None = None) -> ParticleParams:
     """The closed-form complete-data MLE from (averaged) statistics, with
     `prior.weight` pseudo-observations at the prior's values (`sigma_weight`
     for σ). With `fixed_sigma_ft`, the observation noise σ is held there (not
     estimated); everything else, the outlier share included, is fitted as
     usual. `obs_nu` (fixed, not fitted) is carried into the result: the
     statistics must have been drawn with the same value. Held fixes are on in
-    the result when the statistics have counted any (`held_*_n`). With
-    acceleration statistics (`acc_n` with K > 0 columns) the factors are fitted
-    with the segment laws (`segment_laws`); with `early_dwell`, early arrivals'
-    P(dwell) and dwell law separately from late ones'."""
+    the result when the statistics have counted any (`held_*_n`). The step
+    law's optional parts (acceleration, time-of-day offsets, regimes) are
+    fitted jointly with the segments' laws (`step_law_mstep`) when the
+    statistics have their cells; `speed_prior` shrinks the step laws
+    hierarchically instead of the pseudo-observation (with every part off
+    only). With `early_dwell`, early arrivals' P(dwell) and dwell law
+    separately from late ones'."""
     w = prior.weight
+    _, n_a, n_h, n_c = np.shape(st.step_cell_n)
+    use_tod, regimes = n_h > 1, n_c > 1
 
     def prop(k: np.ndarray, n: np.ndarray, p0: float) -> np.ndarray:
         return (k + w * p0) / (n + w)
 
-    seg_mu, seg_sigma, accel = segment_laws(st, prior)
+    accel = np.zeros(0)
+    tod_offset, regime_p, regime_shift = None, None, 0.0
+    if n_a > 1 or use_tod or regimes:
+        if speed_prior is not None:
+            raise ValueError("the step-law shrinkage isn't implemented with the step law's optional parts")
+        seg_mu, seg_sigma, accel, tod_offset, regime_shift = step_law_mstep(st, prior, use_tod, regimes)
+        if regimes:
+            regime_p = prop(st.regime_slow, st.regime_visits, prior.regime_p)
+    elif speed_prior is not None:
+        seg_mu, seg_sigma, _ = _shrunk_step_law(st.seg_n, st.seg_sum, st.seg_sumsq, speed_prior)
+    else:
+        seg_mu, seg_sigma = _normal_mle(st.seg_n, st.seg_sum, st.seg_sumsq, prior.seg_mu, prior.seg_sigma, w, 0.02)
     red_mean = (st.light_sum + w * prior.red_log_mean) / (st.light_waits + w)
     red_ss = (st.light_sumsq - 2 * red_mean * st.light_sum + st.light_waits * red_mean**2).sum()
     red_tau = math.sqrt(max((red_ss + w * prior.red_tau**2) / (st.light_waits.sum() + w), 0.01**2))
@@ -516,6 +728,9 @@ def m_step(st: SuffStats, prior: Prior = Prior(), fixed_sigma_ft: float | None =
         p_stop_early=p_early,
         dwell_mu_early=e_mu,
         dwell_sigma_early=e_sigma,
+        tod_offset=tod_offset,
+        regime_p=regime_p,
+        regime_shift=float(regime_shift),
     )
 
 

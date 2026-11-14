@@ -35,7 +35,7 @@ from aaata_gtfs.model.particle.layout import ParticleLayout
 from aaata_gtfs.model.particle.model import MAX_STEP_FT, ParticleModel, RefAux, State
 from aaata_gtfs.model.particle.params import FTPS_PER_MPH, ParticleParams
 from aaata_gtfs.model.particle.smc import CrossingCapExceeded, SmcModel, filter_batch, run_filter, to_host
-from aaata_gtfs.model.particle.stats import Prior, SuffStats, m_step, path_statistics
+from aaata_gtfs.model.particle.stats import Prior, SpeedPrior, SuffStats, m_step, path_statistics
 from aaata_gtfs.model.particle.tables import NMAX, ModelTables
 
 
@@ -81,6 +81,7 @@ class ParticleFamily:
     fixed_sigma_ft: float | None = None  # hold the observation noise σ here instead of fitting it
     obs_nu: float = 0.0  # Student-t errors with these degrees of freedom (fixed); 0: normal
     early_dwell: bool = False  # early-aware stops: fit early arrivals' P(dwell) and dwell law apart (E029)
+    speed_prior: SpeedPrior | None = None  # hierarchical shrinkage of the step laws (E030 variant a)
 
     def model(self, params: ParticleParams, batch: TripBatch | None = None,
               options: FitOptions = FitOptions()) -> ParticleModel:
@@ -93,7 +94,8 @@ class ParticleFamily:
                                aux.censored, rng)
 
     def m_step(self, stats: SuffStats) -> ParticleParams:
-        return m_step(stats, self.prior, self.fixed_sigma_ft, obs_nu=self.obs_nu, early_dwell=self.early_dwell)
+        return m_step(stats, self.prior, self.fixed_sigma_ft, obs_nu=self.obs_nu, early_dwell=self.early_dwell,
+                      speed_prior=self.speed_prior)
 
 
 @jax.jit
@@ -148,28 +150,29 @@ def saem(
     rng = np.random.default_rng([seed, 1])
     fb = filter_batch(batch, options.shards)
     theta = init
+    cap = [options.max_step_ft]  # the step cap, doubled whenever a step needs more crossing passes
 
-    def filtered(theta: P, k: int, reference: Any) -> tuple[Any, Any]:
-        """The filter at θ (the model, the result), again with twice the step cap whenever a step crossed
-        more elements than its crossing passes allow (the cap only bounds the passes: the model is the same)."""
-        nonlocal options
+    def filtered(theta: P, k: jax.Array, reference: Any) -> tuple[Any, Any]:
+        """The model and its filter's result; on `CrossingCapExceeded`, again with twice the step cap
+        (the cap only bounds the passes a step may take: the model is the same)."""
         while True:
-            model = family.model(theta, batch, options)
+            model = family.model(theta, batch, replace(options, max_step_ft=cap[0]))
             try:
-                return model, run_filter(model, fb, config.n_particles, jax.random.fold_in(key, k),
-                                         reference=reference, keep_path=True, skip_idle=options.skip_idle)
+                return model, run_filter(model, fb, config.n_particles, k, reference=reference, keep_path=True,
+                                         skip_idle=options.skip_idle)
             except CrossingCapExceeded:
-                options = replace(options, max_step_ft=2 * options.max_step_ft)
-                print(f"  (iteration {k}: step cap raised to {options.max_step_ft:.0f} ft)", flush=True)
+                cap[0] *= 2
+                print(f"  step cap raised to {cap[0]:.0f} ft", flush=True)
 
-    path = filtered(theta, 0, None)[1].path
+    model, first = filtered(theta, jax.random.fold_in(key, 0), None)
+    path = first.path
     valid = np.arange(batch.n_steps + 1)[:, None] <= batch.last[None]
     averaged: St | None = None
     trace: list[P] = []
     info: list[IterationInfo] = []
     for k in range(1, config.n_iter + 1):
         t0 = time.perf_counter()
-        model, res = filtered(theta, k, path)
+        model, res = filtered(theta, jax.random.fold_in(key, k), path)
         new = to_host(res.path)
         t1 = time.perf_counter()
         moved = np.abs(np.asarray(model.positions(new)) - np.asarray(model.positions(path))) > 1e-9

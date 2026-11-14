@@ -61,13 +61,13 @@ log = logging.getLogger(__name__)
 MIN_BOUNDARY_GAP_FT = 25.0
 
 #: `SuffStats` fields by what they're indexed by.
-_SEG_STATS = ("seg_decisions", "seg_entries", "seg_n", "seg_sum", "seg_sumsq")
+_SEG_STATS = ("seg_decisions", "seg_entries", "seg_n", "seg_sum", "seg_sumsq", "step_cell_n", "step_cell_sum",
+              "regime_visits", "regime_slow")
 _LIGHT_STATS = ("light_arrivals", "light_reds", "light_waits", "light_sum", "light_sumsq", "q_sum", "q_sumsq",
                 "w_sum", "w_sumsq", "qw_sum")
 _STOP_STATS = ("stop_arrivals", "stop_early", "stop_dwells", "stop_holds", "stop_sum", "stop_sumsq",
                "stop_dwells_early", "stop_sum_early", "stop_sumsq_early")
-_SEG_STATS_2D = ("acc_n", "acc_sum", "acc_sumsq")  # [S, K]: per speed segment and step after a standstill
-_SEG_PARAMS = ("seg_mu", "seg_sigma", "seg_queue")
+_SEG_PARAMS = ("seg_mu", "seg_sigma", "seg_queue", "regime_p")
 _LIGHT_PARAMS = ("p_red", "red_log_mean", "red_q_log_mean")
 _STOP_PARAMS = ("p_stop", "dwell_mu", "dwell_sigma", "p_hold")
 _EARLY_PARAMS = ("p_stop_early", "dwell_mu_early", "dwell_sigma_early")  # early-aware stops (empty when off)
@@ -186,7 +186,8 @@ def gather(shared: ParticleParams, sl: SharedLayout) -> ParticleParams:
     """A shape's own parameters from the shared rows."""
     d = shared.as_dict()
     for name in _SEG_PARAMS:
-        d[name] = d[name][sl.segment_row]
+        if name in d:
+            d[name] = d[name][sl.segment_row]
     for name in _LIGHT_PARAMS:
         d[name] = d[name][sl.light_row]
     for name in _STOP_PARAMS:
@@ -204,14 +205,12 @@ def scatter(st: SuffStats, sl: SharedLayout, sizes: tuple[int, int, int]) -> Suf
     for f in fields(st):
         v = np.asarray(getattr(st, f.name), dtype=float)
         if f.name in _SEG_STATS:
-            out[f.name] = np.bincount(sl.segment_row, v, minlength=n_groups)
+            out[f.name] = np.zeros((n_groups, *v.shape[1:]))
+            np.add.at(out[f.name], sl.segment_row, v)
         elif f.name in _LIGHT_STATS:
             out[f.name] = np.bincount(sl.light_row, v, minlength=n_lights)
         elif f.name in _STOP_STATS:
             out[f.name] = np.bincount(sl.stop_row, v, minlength=n_stops)
-        elif f.name in _SEG_STATS_2D:
-            out[f.name] = np.stack([np.bincount(sl.segment_row, v[:, c], minlength=n_groups)
-                                    for c in range(v.shape[1])], 1) if v.shape[1] else np.zeros((n_groups, 0))
         else:
             out[f.name] = v.copy()
     return SuffStats(**out)
@@ -234,6 +233,8 @@ def shared_from_shapes(per_shape: Sequence[ParticleParams], layouts: Sequence[Sh
                                 (_LIGHT_PARAMS, lambda sl: sl.light_row, sizes[1]),
                                 (_STOP_PARAMS, lambda sl: sl.stop_row, sizes[2])):
         for name in names:
+            if name not in d:  # an optional part that's off
+                continue
             num, den = np.zeros(size), np.zeros(size)
             for p, sl in zip(per_shape, layouts):
                 w = sl.layout.segment_lengths_ft() + 1e-9 if names is _SEG_PARAMS else np.ones(len(row_of(sl)))

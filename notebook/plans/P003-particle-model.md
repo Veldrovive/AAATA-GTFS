@@ -7,6 +7,10 @@
   E028 (2026-11-14, CPU, 60 trips): the observation model. Held fixes (exact repeats) and a σ
   prior don't help forecasts; Student-t errors slightly; σ-free fits match E019 from 5 min
   ahead; recommendation: σ free (t errors optional), starts chosen by validation CRPS.
+- **E030 (2026-11-14, the speed law, CPU):** with σ held at 45 ft, regimes per segment visit,
+  time-of-day offsets and empirical-Bayes shrinkage of the step laws (optional parts, all
+  exact); only the time-of-day offsets help beyond chain noise (CRPS 600 / 900 s −3.5 to −6.5% /
+  −6 to −8%), none stops the step spreads widening. Single chains need repeating to compare.
 - **Design, implementation and earlier results:** [tasks/particle-model.md](../../tasks/particle-model.md).
 
 ## Why

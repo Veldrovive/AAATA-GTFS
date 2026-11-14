@@ -274,6 +274,15 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     early_dwell=True)`). A new static field of `ParticleModel` goes in `model.STATIC_FIELDS`
     (subclasses in tests use it). `test_particle_stops.py` checks them as
     `test_particle.py` checks the plain model (power checks included).
+    statistics of two simulated shapes recover the shared truth). Optional parts of the
+    speed law (E030; off by default, nesting the plain model exactly, same random draws):
+    time-of-day offsets (`ParticleParams.tod_offset`, by each second's clock time; a trip's
+    time code `data.tod_code` is `TripBatch.tod` and the trip data's last column), a free /
+    slow regime per speed-segment visit (`regime_p`, `regime_shift`, `State.regime`;
+    ancestor weights in `ParticleModel._regime_terms`; M-step `stats._step_law_mstep`) and
+    empirical-Bayes shrinkage of the step laws (`stats.SpeedPrior`);
+    `test_particle_speedlaw.py` checks them to the same standard (power checks included).
+    `saem` doubles the step cap on `CrossingCapExceeded`, as `network_saem` does.
   - `datasync.py` — copying the data between machines through an rclone remote (cloud
     drive folder): `push` (consistent snapshot via SQLite's backup API, gzipped, plus a
     `Manifest` and the blobs) and `pull` (replaces the local DB, deleting its stale
@@ -344,6 +353,8 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   `real --accel-steps K` / `--accel-start-ftps2` / `--early-dwell` turn on E029's optional
   parts, `--test-trips N` scores only the first N test trips, and forecasts are also scored by
   origin (`at_stop`, `light_queue`, `moving`); `network` fits `--routes`' shapes with parameters shared through the network as
+  `real --regimes`, `--tod-offsets`, `--shrink-steps eb` (E030's speed-law parts);
+  `network` fits `--routes`' shapes with parameters shared through the network as
   `fit_network.py` (same per-shape trips, trimming and split, so test trips match E019's
   per shape), scores each shape as `real` does, and saves the shared `params.npz` plus
   `shapes/<id>/params.npz` + `layout.json` (the visualiser loads these per shape); all
@@ -641,3 +652,7 @@ restarted (E019).
   particle model's per-light queue position `Q`; its several local optima (the same
   lesson) are why real fits run `--starts` chosen on validation days. Real trips get the
   main line's `trim_terminal_waits` (by default; `--keep-layovers` not to).
+  Single SAEM chains differ a lot: two sampler seeds of the same 100-iteration real fit differed
+  by 0.27 per observation in held-out likelihood and ~30 ft of CRPS (E030), so compare variants
+  over several chains. Empirical-Bayes hyperparameters estimated inside SAEM from imputed
+  statistics inherit the start's homogeneity (E030: the step-law prior went to ν0 → ∞).

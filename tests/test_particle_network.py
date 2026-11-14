@@ -15,6 +15,7 @@ Run with `JAX_PLATFORMS=cpu`.
 """
 
 import json
+from typing import Any
 from dataclasses import fields, replace
 
 import numpy as np
@@ -150,7 +151,7 @@ def test_gather_scatter_round_trip() -> None:
     # Every row is on some shape, so shared values back from the shapes' are the truth.
     back = shared_from_shapes([pa, pb], [sa, sb], rows)
     for f in fields(truth):
-        assert np.allclose(getattr(back, f.name), getattr(truth, f.name)), f.name
+        assert close(getattr(back, f.name), getattr(truth, f.name)), f.name
     # Scatter is gather's adjoint: Σ_rows scatter(s) θ = Σ_parts s gather(θ).
     rng = np.random.default_rng(3)
     st = SuffStats(**{f.name: rng.random(np.shape(getattr(m_stats_zero(sa), f.name))) for f in fields(SuffStats)})
@@ -160,21 +161,26 @@ def test_gather_scatter_round_trip() -> None:
         rhs = float(getattr(st, name) @ getattr(pa, param))
         assert lhs == pytest.approx(rhs), name
     assert float(sc.obs_sumsq) == float(st.obs_sumsq)
-    # Acceleration statistics ([segments, K]) go to their segments' rows, column by column.
+    # The step law's cells ([segments, 1 + K, ...]) go to their segments' rows (acceleration: [rows, K]).
     assert sc.acc_sum.shape == (shared_sizes(rows)[0], 2)
     assert np.allclose(sc.acc_sum.T @ truth.seg_mu, st.acc_sum.T @ pa.seg_mu)
+
+
+def close(a: Any, b: Any) -> bool:
+    """`np.allclose`, with optional parameters that are off (None) on both sides equal."""
+    return (a is None and b is None) or (a is not None and b is not None and bool(np.allclose(a, b)))
 
 
 def m_stats_zero(sl: SharedLayout) -> SuffStats:
     """Zero statistics sized for a shape."""
     s, i, j = sl.layout.n_segments, len(sl.layout.lights), len(sl.layout.stops)
-    size = {"seg": s, "light": i, "q": i, "w": i, "qw": i, "stop": j}
+    # The step law's cells: [segments, 1 + K, time-of-day bins, regimes], with acceleration (K = 2) here.
+    size = {"seg": (s,), "light": (i,), "q": (i,), "w": (i,), "qw": (i,), "stop": (j,), "step": (s, 3, 1, 1),
+            "regime": (s,)}
     out: dict[str, np.ndarray] = {}
     for f in fields(SuffStats):
         prefix = f.name.split("_")[0]
         out[f.name] = np.zeros(size[prefix]) if prefix in size else np.zeros(())
-        if prefix == "acc":  # acceleration from standstill: [segments, K] (K = 2 here)
-            out[f.name] = np.zeros((s, 2))
     return SuffStats(**out)
 
 
@@ -243,7 +249,8 @@ def test_disjoint_rows_give_each_shapes_own_m_step() -> None:
             assert np.allclose(getattr(own, name), getattr(mine, name)), name
     # The scalars are shared: the M-step of the two shapes' statistics added.
     pooled = m_step(SuffStats(**{f.name: (np.asarray(getattr(st_a, f.name)) + np.asarray(getattr(st_b, f.name))
-                                          if np.ndim(getattr(st_a, f.name)) == 0 else np.zeros(0))
+                                          if np.ndim(getattr(st_a, f.name)) == 0
+                                          else np.zeros((0, 1, 1, 1) if f.name.startswith("step_cell") else 0))
                                  for f in fields(SuffStats)}))
     for name in ("queue_exit", "sigma_ft", "outlier"):
         assert getattr(shared, name) == pytest.approx(getattr(pooled, name)), name
@@ -256,7 +263,7 @@ def test_fixed_sigma_holds_sigma_and_fits_the_rest() -> None:
     assert held.sigma_ft == 45.0 and free.sigma_ft != 45.0
     for f in fields(ParticleParams):
         if f.name != "sigma_ft":
-            assert np.allclose(getattr(free, f.name), getattr(held, f.name)), f.name
+            assert close(getattr(free, f.name), getattr(held, f.name)), f.name
     assert ParticleFamily(sa.layout, fixed_sigma_ft=45.0).m_step(st).sigma_ft == 45.0
 
 

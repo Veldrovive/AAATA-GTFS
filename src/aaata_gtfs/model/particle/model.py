@@ -47,6 +47,20 @@ for the reference's state at `t + 1`:
   `S(x')` are the reference's and common to all compatible particles, so
   they drop out; `1 / S(x)` doesn't.
 
+**Optional parts of the speed law** (`ParticleParams.tod_offset`,
+`regime_p`; static flags `use_tod`, `regimes`): the mean log step of a step
+to time `t` adds the time-of-day offset of `t`'s clock time (the trip's time
+code is the last column of the trip data, `sched_elements`) and
+`regime_shift` if the particle's regime (`State.regime`) is slow. A regime is
+drawn at `initial` for the speed segment the particle is on, and at the end
+of a step that ends on another speed segment than it started on; at the
+trip's end it is set to 0 (it no longer matters). For ancestor weights the regime is part of the state: a
+reference whose step stays on the particle's speed segment (waiting, queued,
+moving or stopping for a red within it) must have the particle's regime; one
+that ends on another segment has a fresh draw, `P(c_ref)` of its segment,
+which differs between particles on different segments and so is kept; the
+step density uses the particle's regime.
+
 The reference keeps its kinds at its own episode entries; an episode in
 progress at `t + 1` takes its kind and entry step from the chosen ancestor
 (`continue_reference`).
@@ -117,7 +131,7 @@ from jax import Array
 from jax.scipy.special import betainc, gammaln, log_ndtr, ndtr, ndtri
 
 from aaata_gtfs.model.particle.layout import ParticleLayout
-from aaata_gtfs.model.particle.params import ParticleParams
+from aaata_gtfs.model.particle.params import DAY_S, TOD_EDGES_H, ParticleParams
 from aaata_gtfs.model.particle.simulate import AT, DONE, DWELL, DWELL_HOLD, HOLD, LIGHT, MOVE, NONE, QUEUE, START
 from aaata_gtfs.model.particle.smc import FilterBatch, pytree, tree_map
 from aaata_gtfs.model.particle.tables import INITIAL_HOLD_FT, LOG_FLOOR, NMAX, ModelTables, clip_log
@@ -131,6 +145,9 @@ MAX_STEP_FT = 300.0
 #: Default share of lanes the compacted stages (red stop points, crossing passes after the first) handle.
 COMPACT_FRAC = 1 / 8
 
+#: `ParticleModel`'s static fields (for `pytree` on subclasses).
+MODEL_META = ("n_el", "nmax", "n_cross", "compact", "compact_frac", "regimes", "use_tod")
+
 
 @pytree()
 @dataclass(frozen=True)
@@ -142,6 +159,7 @@ class State:
     mode: Array  # MOVE, QUEUE, AT, DONE
     kind: Array  # episode kind while AT, else NONE
     entry: Array  # the step the episode began (AT), else -1
+    regime: Array | None = None  # 0 free, 1 slow (only with regimes; None otherwise)
     still: Array | None = None  # bool: not moved since the trip's previous ping (held fixes only; else None)
 
 
@@ -278,7 +296,8 @@ def truncnorm(u: Array, mean: Array, sd: Array, lo: Array, hi: Array) -> Array:
 
 
 #: `ParticleModel`'s static (compile-time) fields (subclasses register with `@pytree(*MODEL_META)`).
-MODEL_META = ("n_el", "nmax", "n_cross", "compact", "compact_frac", "held", "student", "n_acc", "early")
+MODEL_META = ("n_el", "nmax", "n_cross", "compact", "compact_frac", "held", "student", "n_acc", "early", "regimes",
+              "use_tod")
 STATIC_FIELDS = MODEL_META
 
 
@@ -328,6 +347,12 @@ class ParticleModel:
     log_pmf_early: Array  # [E + 1, nmax + 1] (when off: the same arrays as log_pmf …)
     log_sge_early: Array
     log_cdf_early: Array
+    tod_off: Array  # [N_TOD] time-of-day offsets of the mean log step ([1] zero when off)
+    tod_edges: Array  # [bins - 1] their clock-time edges (s)
+    reg_p: Array  # [n_segments] P(slow regime) per visit (zeros when off)
+    reg_lp: Array  # log P(slow)
+    reg_lq: Array  # log P(free)
+    reg_shift: Array  # scalar: the slow regime's shift of the mean log step
     n_el: int
     nmax: int
     n_cross: int
@@ -337,6 +362,8 @@ class ParticleModel:
     student: bool = False  # Student-t errors
     n_acc: int = 0  # K: acceleration from standstill over K steps (0: off)
     early: bool = False  # early-aware stops
+    regimes: bool = False
+    use_tod: bool = False
 
     @staticmethod
     def build(layout: ParticleLayout, params: ParticleParams, max_step_ft: float = MAX_STEP_FT,
@@ -375,6 +402,8 @@ class ParticleModel:
         else:
             e_pmf, e_sge, e_cdf = log_pmf, log_sge, log_cdf
         n_acc = int(p.n_accel)
+        reg_p = np.zeros(len(p.seg_mu)) if p.regime_p is None else np.asarray(p.regime_p, dtype=float)
+        tod = np.zeros(1) if p.tod_offset is None else np.asarray(p.tod_offset, dtype=float)
         return ParticleModel(
             pos=a(tb.pos, math.inf), is_light=a(tb.is_light, False), stop_el=jnp.asarray(tb.stop_el, dtype=I32),
             prev_pos=a(tb.prev_pos), bounds=jnp.asarray(tb.bounds, dtype=jnp.float64), light_prev=a(tb.light_prev),
@@ -393,8 +422,11 @@ class ParticleModel:
             acc=a(np.asarray(p.accel_log_factor, dtype=float) if n_acc else np.zeros(1)),
             p_stop_early_e=a(tb.p_stop_early_e, 0.0), log1m_stop_early_e=a(clip_log(1 - tb.p_stop_early_e), 0.0),
             log_pmf_early=e_pmf, log_sge_early=e_sge, log_cdf_early=e_cdf,
+            tod_off=a(tod), tod_edges=jnp.asarray(np.asarray(TOD_EDGES_H) * 3600.0), reg_p=a(reg_p),
+            reg_lp=a(clip_log(reg_p)), reg_lq=a(clip_log(1 - reg_p)), reg_shift=s(float(p.regime_shift)),
             n_el=tb.n_el, nmax=tb.nmax, n_cross=crossing_cap(tb.pos, max_step_ft) if n_cross is None else n_cross,
-            compact=compact, compact_frac=compact_frac, n_acc=n_acc, early=early,
+            compact=compact, compact_frac=compact_frac, n_acc=n_acc, early=early, regimes=p.regime_p is not None,
+            use_tod=p.tod_offset is not None,
         )
 
     # ------------------------------------------------------------------ helpers (one particle)
@@ -413,6 +445,19 @@ class ParticleModel:
         if self.bounds.shape[0] == 0:
             return seg
         return seg + jnp.searchsorted(self.bounds, x, side="right").astype(I32)
+
+    def _mean(self, law: Array, regime: Array | None, t: Array, code: Array) -> Array:
+        """The mean log step of a step to time `t` on speed segment `law`, in
+        `regime`, of a trip with time code `code`."""
+        m = self.mu[law]
+        if self.regimes:
+            assert regime is not None
+            m = m + self.reg_shift * regime
+        if self.use_tod:
+            clock = (code % DAY_S + t) % DAY_S
+            h = (code // DAY_S) * (self.tod_edges.shape[0] + 1) + jnp.searchsorted(self.tod_edges, clock, side="right")
+            m = m + self.tod_off[h]
+        return m
 
     def _red_cdf(self, e: Array, y: Array) -> Array:
         """`F(y) = P(Q >= x_e - y)`: given red at light `e`, P(the stop point is at or before y)."""
@@ -466,6 +511,7 @@ class ParticleModel:
         """Departure (with the episode's hazard), queue entry / exit, the step's
         target, and a served red's crossing: the walk through the elements starts here."""
         x, k, mode, kind, entry = s.x, s.k, s.mode, s.kind, s.entry
+        code = trip[b, self.n_el + 1]
         el = jnp.maximum(k - 1, 0)
         lp = self._log_departure(kind, entry, el, trip[b, el], t - 1, t - 1, False)
         go = (mode == AT) & (u0 < jnp.exp(lp))
@@ -478,7 +524,7 @@ class ParticleModel:
         resume = (mode == QUEUE) & (u1 < self.r)
         moving = ((mode == MOVE) & ~enter) | resume
         mode = jnp.where(enter, QUEUE, jnp.where(resume, MOVE, mode))
-        log_d = self.mu[law] + self.sig[law] * z
+        log_d = self._mean(law, s.regime, t, code) + self.sig[law] * z
         if self.n_acc:  # acceleration from standstill
             entry = jnp.where(enter, -1, jnp.where(resume, t, entry))
             log_d = log_d + self._accel(entry, t, moving)
@@ -489,7 +535,7 @@ class ParticleModel:
         cross = srv & (self.prev_pos[k] <= target)
         xc = jnp.where(cross, self.prev_pos[k], x)
         walk = Walk(k, xc, moving & (~srv | cross), jnp.zeros((), bool), x, k, kind)
-        return State(x, k, mode, kind, entry, s.still), moving, target, walk
+        return State(x, k, mode, kind, entry, still=s.still, regime=s.regime), moving, target, walk
 
     def _accel(self, start: Array, t: Array, moving: Array) -> Array:
         """The log speed factor of step `t` of a bus that started moving in step `start` after a standstill
@@ -540,8 +586,10 @@ class ParticleModel:
             w, _ = self._cross(w, target, t, b, trip, u[2 * c], u[2 * c + 1], first=False, place=True)
         return w
 
-    def _finish(self, s: State, moving: Array, target: Array, w: "Walk", t: Array) -> tuple[State, Array]:
-        """The state at the end of the step, and whether the walk was cut short by the crossing cap."""
+    def _finish(self, s: State, moving: Array, target: Array, w: "Walk", t: Array, u_reg: Array
+                ) -> tuple[State, Array]:
+        """The state at the end of the step (with a new regime if it ended on
+        another speed segment), and whether the walk was cut short by the crossing cap."""
         cut = w.walking & (w.km < self.n_el) & (self.is_light[w.km] | (self.pos[w.km] <= target))
         done = target >= self.length
         fin = moving & ~w.stopped
@@ -552,7 +600,14 @@ class ParticleModel:
         entry = jnp.where(w.stopped, t, s.entry)
         if self.n_acc:  # a moving bus keeps its start only while its next step is in the acceleration zone
             entry = jnp.where((mode == AT) | ((mode == MOVE) & (t + 1 - entry < self.n_acc)), entry, -1)
-        return State(x, k, mode, kind, entry, s.still), cut
+        regime = s.regime
+        if self.regimes:
+            assert regime is not None
+            law = self._law(x, k)
+            new = (law != self._law(s.x, s.k)) & (mode != DONE)
+            regime = jnp.where(new, (u_reg < self.reg_p[law]).astype(I32), regime)
+            regime = jnp.where(mode == DONE, 0, regime)  # at the end the regime is irrelevant: 0
+        return State(x, k, mode, kind, entry, still=s.still, regime=regime), cut
 
     def _subset(self, mask: Array, frac: float, fn: Any, args: Any, default: Any) -> Any:
         """`fn` (vectorised over a leading axis) on the lanes where `mask`, the
@@ -578,15 +633,18 @@ class ParticleModel:
 
     # ------------------------------------------------------------------ protocol
 
-    def sched_elements(self, sched: Array) -> Array:
-        """`[B, E + 1]`: each stop element's scheduled departure, -1 for lights and the sentinel."""
-        out = jnp.full((sched.shape[0], self.n_el + 1), -1, dtype=I32)
+    def sched_elements(self, sched: Array, tod: Array | None = None) -> Array:
+        """`[B, E + 2]`, the trip data: each stop element's scheduled departure,
+        -1 for lights and the sentinel; then the trip's time code (`tod`, `[B]`;
+        0 if not given)."""
+        out = jnp.full((sched.shape[0], self.n_el + 2), -1, dtype=I32)
         if sched.shape[1]:
             out = out.at[:, self.stop_el].set(sched.astype(I32))
-        return out
+        code = jnp.zeros(sched.shape[0], dtype=I32) if tod is None else jnp.asarray(tod, dtype=I32)
+        return out.at[:, self.n_el + 1].set(code)
 
     def trip_data(self, batch: FilterBatch) -> Array:
-        return self.sched_elements(batch.sched)
+        return self.sched_elements(batch.sched, batch.tod)
 
     def initial(self, key: Array, batch: FilterBatch, trip: Array, n: int) -> State:
         y0 = batch.y[:, 0]
@@ -603,7 +661,9 @@ class ParticleModel:
             lp = jnp.logaddexp(jnp.log1p(-eps) + self._log_error(z) - jnp.log(sig), log_eps - jnp.log(length))
             comps.append(jnp.where(batch.sched > 0, jnp.log(self.initial_hold_ft) + lp, -jnp.inf))
         logits = jnp.concatenate(comps, 1)
-        k_comp, k_norm, k_unif = jax.random.split(key, 3)
+        # (Three keys without regimes, as before they existed: the same draws.)
+        keys = jax.random.split(key, 4 if self.regimes else 3)
+        k_comp, k_norm, k_unif = keys[0], keys[1], keys[2]
         comp = jax.random.categorical(k_comp, logits[:, None, :], axis=-1, shape=(b, n)).astype(I32)
         mean = jnp.broadcast_to(y0[:, None], (b, n))
         u_norm = jax.random.uniform(k_norm, (b, n))
@@ -623,7 +683,12 @@ class ParticleModel:
             mode = jnp.where(held, AT, mode)
             kind = jnp.where(held, START, kind)
             entry = jnp.where(held, 0, entry)
-        return State(x, k, mode, kind, entry, jnp.ones((b, n), dtype=bool) if self.held else None)
+        regime = None
+        if self.regimes:
+            law = jax.vmap(jax.vmap(self._law))(x, k)
+            regime = (jax.random.uniform(keys[3], (b, n)) < self.reg_p[law]).astype(I32)
+        return State(x, k, mode, kind, entry, still=jnp.ones((b, n), dtype=bool) if self.held else None,
+                     regime=regime)
 
     def step(self, key: Array, s: State, t: Array, trip: Array) -> tuple[State, Array]:
         b_size, n = s.x.shape
@@ -632,7 +697,7 @@ class ParticleModel:
         b_l = jnp.repeat(jnp.arange(b_size, dtype=I32), n)
         t_l = jnp.repeat(t, n)
         k_u, k_z, k_more = jax.random.split(key, 3)
-        u = jax.random.uniform(k_u, (lanes, 4))
+        u = jax.random.uniform(k_u, (lanes, 5 if self.regimes else 4))
         z = jax.random.normal(k_z, (lanes,))
 
         def lanewise(fn: Any, **static: Any) -> Any:
@@ -653,7 +718,8 @@ class ParticleModel:
                 return lanewise(self._walk_rest)(ww, tg, tt, bb, u=uu)
 
             w = self._subset(w.walking, self.compact_frac, rest, (w, target, t_l, b_l), w)
-        out, cut = jax.vmap(self._finish)(s1, moving, target, w, t_l)
+        u_reg = u[:, 4] if self.regimes else u[:, 0]
+        out, cut = jax.vmap(self._finish)(s1, moving, target, w, t_l, u_reg)
         if self.held:
             assert flat.still is not None
             out = replace(out, still=flat.still & (out.x == flat.x))
@@ -711,6 +777,23 @@ class ParticleModel:
             _, (next_x, next_obs) = jax.lax.scan(nxt, init, (obs, path.x), reverse=True)
         return RefAux(dep, at & (dep >= last[None]), next_x, next_obs)
 
+    def _regime_terms(self, regime: Array | None, seg: Array, ref: State) -> tuple[Array, Array]:
+        """For ancestor weights with regimes: whether a particle in `regime` on
+        speed segment `seg` is compatible with the reference's regime at `t + 1`,
+        and the log-probability of the reference's regime if it was drawn
+        afresh (its step ended on another speed segment; 0 otherwise). A
+        reference on the same segment must have the particle's regime; at the
+        trip's end the regime is 0 whatever it was."""
+        if not self.regimes:
+            return jnp.ones((), bool), jnp.zeros(())
+        assert regime is not None and ref.regime is not None
+        ref_law = self._law(ref.x, ref.k)
+        same = ref_law == seg
+        done = ref.mode == DONE
+        ok = ~same | (regime == ref.regime) | done
+        fresh = jnp.where(same | done, 0.0, jnp.where(ref.regime == 1, self.reg_lp[ref_law], self.reg_lq[ref_law]))
+        return ok, fresh
+
     def _log_ancestor_one(self, s: State, ref: State, t: Array, sched_e: Array, cum: Array, dep: Array,
                           cens: Array) -> Array:
         """One particle's ancestor weight for the reference state `ref` at `t + 1` (`cum`: the trip's
@@ -718,21 +801,23 @@ class ParticleModel:
         x, k, mode, kind, entry = s.x, s.k, s.mode, s.kind, s.entry
         t1 = t + 1
         ninf = -jnp.inf
+        seg = self._law(x, k)
+        reg_ok, reg_new = self._regime_terms(s.regime, seg, ref)
         out = jnp.where((mode == DONE) & (ref.mode == DONE), 0.0, ninf)
 
         # Waiting particles: still waiting with the reference (at the same point), or departing now.
         el = jnp.maximum(k - 1, 0)
         se = sched_e[jnp.minimum(el, max(self.n_el - 1, 0))]
         ref_waiting = (ref.mode == AT) & (ref.entry <= t)
-        same = (mode == AT) & ref_waiting & (k == ref.k) & (x == ref.x)
+        same = (mode == AT) & ref_waiting & (k == ref.k) & (x == ref.x) & reg_ok
         out = jnp.where(same, self._log_departure(kind, entry, el, se, t, dep, cens), out)
         departing = (mode == AT) & ~ref_waiting
         lp_dep = self._log_departure(kind, entry, el, se, t, t, False)
 
         origin = (mode == MOVE) | (mode == QUEUE) | departing
         free = (mode == MOVE) | departing
-        seg = self._law(x, k)
-        base = jnp.where(departing, lp_dep, 0.0)
+        origin = origin & reg_ok
+        base = jnp.where(departing, lp_dep, 0.0) + reg_new
         l_draw = base + jnp.where(free, self.log1m_a[seg], self.log_r)
         l_stay = base + jnp.where(free, self.log_a[seg], self.log1m_r)
 
@@ -740,7 +825,7 @@ class ParticleModel:
             return cum[jnp.clip(k_to, 0, self.n_el)] - cum[jnp.clip(k_from, 0, self.n_el)]
 
         first = -self._log_approach_survival(x, k)  # a particle part-way along a light's approach: 1 / S(x)
-        mu, sig = self.mu[seg], self.sig[seg]
+        mu, sig = self._mean(seg, s.regime, t1, sched_e[self.n_el + 1]), self.sig[seg]
         moved_entry = jnp.ones((), bool)
         if self.n_acc:  # the step's law after a standstill, and the start a moving reference must carry
             start = jnp.where(departing | (mode == QUEUE), t1, jnp.where(mode == MOVE, entry, -1))
@@ -788,4 +873,5 @@ class ParticleModel:
         cont = (ref_t.mode == AT) & (ref_t.entry < t) & (prev.mode == AT) & (prev.k == ref_t.k) & (prev.x == ref_t.x)
         return State(ref_t.x, ref_t.k, ref_t.mode, jnp.where(cont, prev.kind, ref_t.kind),
                      jnp.where(cont, prev.entry, ref_t.entry),
-                     prev.still & (ref_t.x == prev.x) if self.held and prev.still is not None else None)
+                     still=prev.still & (ref_t.x == prev.x) if self.held and prev.still is not None else None,
+                     regime=ref_t.regime)
