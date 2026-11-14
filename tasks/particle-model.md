@@ -70,6 +70,11 @@ particle Gibbs with ancestor sampling** (PGAS-SAEM). Background: [bus-position-m
   iteration 140 when stopped. **To decide with the user** before more real fits: how to
   stop the σ → 0 degeneracy (σ floor or prior, bounded steps), and whether to choose starts
   on forecast CRPS rather than likelihood.
+- **E029 (2026-11-14, CPU):** literature-driven stop and signal parts. **Acceleration from
+  standstill** (K slower steps after any standstill) fits ~2–3 ft/s² and gains a little at 1–5 min
+  (keep it). **Early-aware dwells** find a timepoint effect but no score gain. The per-stop stop
+  offset is not needed, and signal coordination is not tractable exactly. Sampler-seed variation is
+  as large as the variants' effects. Section "Stops, dwells, holds and signals".
 - **Next (before E024):** P003's first experiment: the particle model against E019 / E023 on the same
   test trips (`particle_study.py real` with E019's data range, seed and validation days,
   from a clean commit).
@@ -564,6 +569,31 @@ What this suggests for our model:
 | `test_pgas_geweke_variants` | Geweke's joint test with both parts (9 summaries incl. distance in the first 3 s after a standstill, zone steps, early dwells) | the prior |
 | `test_m_step_on_true_paths` | factors, segment laws, early / late dwells from 1,500 true paths | the truth |
 | `test_saem_on_variants` | SAEM from neutral values: early dwells recovered, factors fall below 1; from the truth: stays | the truth (see "weakly identified") |
+
+### Results on real trips (E029, `shp-4-55`, E027's protocol, σ held at 45 ft)
+
+Details are in notebook/experiments/E029-particle-stops-signals/README.md.
+
+- **Seeds.** Two sampler seeds of the same plain model differ by 0.33 per observation of test
+  log-likelihood and 28 ft CRPS at 60 s. Single-chain comparisons of variants are not evidence.
+  Validation log-likelihood tracks test (r = 0.99 over 12 runs).
+- **Acceleration from standstill (A).**
+  - From the 4 ft/s² start the factors fall to 0.05, 0.14, 0.23, 0.33, 0.40, 0.51, 0.65 and 0.72,
+    about 2–3 ft/s². From factors of 1 they stop at a flatter 0.5–0.8.
+  - Delay moves from dwells, reds and queues into departures: P(stop) 0.42 → 0.30, P(red) 0.5 → 0.3,
+    and queue entry down a third.
+  - The 90th percentile of the step spread falls from 0.74 to 0.67. The widest-step tails are
+    unchanged.
+  - Against the plain model of the same seed: log-likelihood +0.06 to +0.18 on 3 of 4 runs and a tie
+    on the 4th; CRPS 0 to −47 ft at 60 s and −15 ft at 300 s, mostly from origins standing at lights;
+    nothing at 10–15 min.
+  - **Worth keeping**, with the physical start.
+- **Early-aware stops (C).**
+  - Reproducible at route 4's main timepoint (stop 20): early arrivals stop 63–88% of the time for
+    ~70–76 s, late ones 2–3%. The plain model calls that a 450 s "dwell" on one seed.
+  - Elsewhere early and late are alike.
+  - No consistent score change, and worse combined with A.
+  - Not recommended as is. A timepoint-only "hold plus slack" would be the targeted version.
 
 ## Tests (`tests/test_particle.py`, 21 tests; `tests/test_particle_network.py`, 10)
 

@@ -1,0 +1,14 @@
+Sat Nov 14 12:54:30 AM EST 2026 start: base
+Sat Nov 14 12:54:30 AM EST 2026 start: accel
+Sat Nov 14 01:21:05 AM EST 2026 done: base accel
+Sat Nov 14 01:21:05 AM EST 2026 start: early
+Sat Nov 14 01:21:05 AM EST 2026 start: both
+Sat Nov 14 01:46:14 AM EST 2026 done: early both
+Sat Nov 14 01:46:14 AM EST 2026 all done
+Sat Nov 14 01:46:44 AM EST 2026 start: accel16, accel0
+Sat Nov 14 02:11:45 AM EST 2026 amendment done
+Sat Nov 14 02:11:50 AM EST 2026 start: base_s1, early_s1
+Sat Nov 14 02:35:56 AM EST 2026 start: both_s1, accel_s1
+Sat Nov 14 03:09:48 AM EST 2026 amendment 2 done
+Sat Nov 14 03:09:50 AM EST 2026 start: accel0_s1, both0
+Sat Nov 14 03:33:37 AM EST 2026 amendment 3 done
