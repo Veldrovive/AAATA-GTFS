@@ -78,6 +78,22 @@ tmux new-window -t AAATA: -n E029 'bash notebook/experiments/E029-particle-stops
 uv run notebook/experiments/E029-particle-stops-signals/compare.py > notebook/experiments/E029-particle-stops-signals/runs/compare.txt
 ```
 
+The agent's sandbox could not open a tmux window, so the runs were launched with `setsid nohup bash
+run.sh ...` (log: `runs/run.log`).
+
+**Amendment (01:15, after the first pair's SAEM had finished, before any test score was seen).**
+In `accel`, the factors *fell* from their constant-acceleration start, to 0.05, 0.14, …, 0.68 at
+a = 7, and the step spreads came out narrower than base's (median 0.56 against 0.59, p90 0.66
+against 0.76). So the 8 s zone looks too short, and the data do move the factors. `amend.sh` adds
+two runs after `run.sh`, with the same settings otherwise:
+
+- `accel16`: K = 16, the constant-acceleration start.
+- `accel0`: K = 8, every factor starting at 1, to test whether the data move them from neutral too.
+
+Hypotheses for these two: `accel16`'s factors reach ~1 by a ≈ 12–16, and its spreads are about as
+narrow as `accel`'s. `accel0` ends between neutral and `accel` (a weak pull, as in the simulated
+check).
+
 Timing from the smoke run (scratch): 2.3 s per SAEM iteration on 8 devices, so about 4–5 s on 4. With
 likelihoods and forecasts that is ~40–50 min per run, ~1.5–2 h in all.
 
