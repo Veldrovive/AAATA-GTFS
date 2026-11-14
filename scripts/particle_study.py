@@ -179,6 +179,18 @@ def speed_text(theta: ParticleParams) -> str:
     return (", " + ", ".join(out)) if out else ""
 
 
+def parts_text(theta: ParticleParams) -> str:
+    """The step law's optional parts for progress lines (empty when off)."""
+    out = ""
+    if theta.n_accel:
+        out += f", accel factor {np.array2string(theta.accel_factor(), precision=2, separator=' ')}"
+    if theta.tod_offset is not None:
+        out += f", tod offsets {np.min(theta.tod_offset):+.2f} … {np.max(theta.tod_offset):+.2f}"
+    if theta.regime_p is not None:
+        out += f", regimes P(slow) median {np.median(theta.regime_p):.2f} shift {theta.regime_shift:.2f}"
+    return out
+
+
 def with_speed_start(p: ParticleParams, args: argparse.Namespace) -> ParticleParams:
     """`p` with the persistent speed parts of `--speed-*` (their starting values; unchanged if not given)."""
     if args.speed_trip_tau is not None:
@@ -692,11 +704,82 @@ def prepare_real(args: argparse.Namespace, start: float, end: float) -> Any:
     return prepared
 
 
+def with_model_parts(p: ParticleParams, args: argparse.Namespace, what: dict[str, Any]) -> ParticleParams:
+    """`p` with the optional parts of the step law and stops that `args` turn on (E029's acceleration and
+    early-aware stops, E030's time-of-day offsets and regimes), at their starting values (parts already on in
+    `p`, e.g. from `--init`, are kept); `what` records them. Works for a shape's or a network's shared rows."""
+    from aaata_gtfs.model.particle.params import with_speed_parts
+
+    if getattr(args, "accel_steps", 0) and not p.n_accel:
+        rate = args.accel_start_ftps2 if args.accel_start_ftps2 > 0 else None  # None: every factor 1
+        p = p.with_accel(args.accel_steps, rate)
+        what["accel_steps"] = args.accel_steps
+        what["accel_start_ftps2"] = rate if rate is not None else 0.0
+    if getattr(args, "early_dwell", False) and not p.early_dwell:
+        p = p.with_early_dwell()
+        what["early_dwell"] = True
+    tod, regimes = getattr(args, "tod_offsets", False), getattr(args, "regimes", False)
+    p = with_speed_parts(p, tod=tod, regimes=regimes)
+    what.update(speed_parts=",".join(n for n, on in (("tod", tod), ("regimes", regimes),
+                                                     ("shrink", getattr(args, "shrink_steps", "none") == "eb"))
+                                     if on) or "none")
+    return p
+
+
+def start_list(base: ParticleParams, args: argparse.Namespace) -> list[tuple[ParticleParams, dict[str, float]]]:
+    """The starts of a real or network fit: `--seed-starts K` copies of `base` (they differ only in the
+    sampler seed: start i runs with --seed + 1000 i), or `--starts`' `saem.start_values`, or `base` alone."""
+    from aaata_gtfs.model.particle.saem import START_SIGMAS_FT, start_values
+
+    if args.seed_starts and args.starts > 1:
+        sys.exit("--seed-starts and --starts are alternatives")
+    if args.seed_starts:
+        return [(base, {"start": float(i), "sigma_ft": base.sigma_ft, "sampler_seed": float(args.seed + 1000 * i),
+                        "queue_exit": base.queue_exit, "queue_entry": float(np.median(base.seg_queue))})
+                for i in range(args.seed_starts)]
+    sigmas = tuple(float(v) for v in args.start_sigmas.split(",")) if args.start_sigmas else START_SIGMAS_FT
+    if args.starts > 1 or args.start_sigmas:
+        return start_values(base, args.starts, args.seed, sigmas)
+    return [(base, {"start": 0.0, "sigma_ft": base.sigma_ft, "queue_exit": base.queue_exit,
+                    "queue_entry": float(np.median(base.seg_queue))})]
+
+
+def select_horizons(args: argparse.Namespace, horizons: np.ndarray) -> np.ndarray:
+    """`[H]` bool: the forecast horizons `--select-horizons` names."""
+    spec = args.select_horizons.strip()
+    if "-" in spec:
+        lo, hi = (float(v) for v in spec.split("-"))
+        return (horizons >= lo) & (horizons <= hi)
+    return np.isin(horizons, [int(v) for v in spec.split(",")])
+
+
+def mean_crps(scores: list[dict[str, float]], horizons: np.ndarray, use: np.ndarray) -> float:
+    """The mean of the CRPS (ft) at the horizons `use` picks (each horizon's CRPS over its forecasts)."""
+    by = {int(sc["horizon_s"]): sc["crps_ft"] for sc in scores}
+    vals = [by[int(h)] for h, u in zip(horizons, use) if u and int(h) in by and np.isfinite(by[int(h)])]
+    return float(np.mean(vals)) if vals else float("nan")
+
+
+def choose_start(rows: list[dict[str, Any]], args: argparse.Namespace) -> tuple[int, dict[str, int]]:
+    """The start `--select-by` chooses (highest validation log-likelihood, or lowest validation CRPS), and
+    what each criterion would choose (`rows[i]["validation"]` / `["validation_crps"]`)."""
+    def pick(key: Any, lowest: bool) -> int:
+        vals = [key(r) for r in rows]
+        ok = [i for i, v in enumerate(vals) if np.isfinite(v)]
+        if not ok:
+            return 0
+        return min(ok, key=lambda i: vals[i]) if lowest else max(ok, key=lambda i: vals[i])
+
+    by = {"loglik": pick(lambda r: r.get("validation", {}).get("mean", float("nan")), lowest=False),
+          "crps": pick(lambda r: r.get("validation_crps", float("nan")), lowest=True)}
+    return by[args.select_by], by
+
+
 def initial_params(args: argparse.Namespace, layout: ParticleLayout, train: list[ParticleTrip]
                    ) -> tuple[ParticleParams, dict[str, Any]]:
     """The starting values: `--init`'s fit or uninformed values, then the
     `--init-*` changes, in that order; with what was set."""
-    from aaata_gtfs.model.particle.params import ParticleParams, uninformed_params, with_speed_parts
+    from aaata_gtfs.model.particle.params import ParticleParams, uninformed_params
     from aaata_gtfs.model.particle.saem import observed_speed_start
 
     what: dict[str, Any] = {"base": "uninformed"}
@@ -716,17 +799,7 @@ def initial_params(args: argparse.Namespace, layout: ParticleLayout, train: list
         what["queue"] = "long"
     if args.init_sigma_ft is not None:
         p = replace(p, sigma_ft=args.init_sigma_ft)
-    if getattr(args, "accel_steps", 0) and not p.n_accel:  # E029's optional parts (early dwell: as the plain model)
-        rate = args.accel_start_ftps2 if args.accel_start_ftps2 > 0 else None  # None: every factor 1
-        p = p.with_accel(args.accel_steps, rate)
-        what["accel_steps"] = args.accel_steps
-        what["accel_start_ftps2"] = rate if rate is not None else 0.0
-    if getattr(args, "early_dwell", False) and not p.early_dwell:
-        p = p.with_early_dwell()
-        what["early_dwell"] = True
-    p = with_speed_parts(p, tod=args.tod_offsets, regimes=args.regimes)
-    what.update(speed_parts=",".join(n for n, on in (("tod", args.tod_offsets), ("regimes", args.regimes),
-                                                     ("shrink", args.shrink_steps == "eb")) if on) or "none")
+    p = with_model_parts(p, args, what)
     what.update(sigma_ft=p.sigma_ft, queue_exit=p.queue_exit, queue_entry=float(np.median(p.seg_queue)),
                 effective_mph_lw=float(p.effective_speed_mph() @ (layout.segment_lengths_ft() / layout.length_ft)))
     return p, what
@@ -749,6 +822,9 @@ class RealSetup:
     truth: np.ndarray
     scored: np.ndarray
     origin_class: np.ndarray | None = None  # [R] ORIGIN_CLASSES index of each forecast origin
+    val_lags: np.ndarray | None = None  # the validation trips' forecast targets (for --select-by crps)
+    val_truth: np.ndarray | None = None
+    val_scored: np.ndarray | None = None
 
 
 #: Forecast origins by where the bus is at the origin ping (`classify_origins`).
@@ -804,11 +880,24 @@ def fit_and_score(runner: Runner, setup: RealSetup, p0: ParticleParams, what: di
     per_trip: dict[str, np.ndarray] = {}
     for name, part in (("train", setup.train_ll), ("validation", setup.val), ("test", setup.test)):
         if part:
-            lls[name], per_trip[f"{name}_ll"] = runner.log_lik(fitted, layout, part, args.ll_particles,
-                                                               args.ll_repeats, per_trip=True)
+            n_ll = args.val_ll_particles if name == "validation" and args.val_ll_particles else args.ll_particles
+            lls[name], per_trip[f"{name}_ll"] = runner.log_lik(fitted, layout, part, n_ll, args.ll_repeats,
+                                                               per_trip=True)
     row["log_lik"] = lls
+    if "validation" in lls:
+        row["validation"] = lls["validation"]
     print(f"start {i}: log-lik per observation ({time.time() - t0:.0f} s)", flush=True)
     print_log_lik(lls)
+    if setup.val and setup.val_truth is not None and setup.val_lags is not None and setup.val_scored is not None:
+        t0 = time.time()
+        v_samples = np.minimum(runner.forecast(fitted, layout, setup.val, np.where(setup.val_scored, setup.val_lags, -1),
+                                               args), setup.end_ft)
+        row["validation_forecasts"] = scores_dict(score_samples(v_samples, np.nan_to_num(setup.val_truth),
+                                                                setup.val_scored, setup.horizons))
+        row["validation_crps"] = mean_crps(row["validation_forecasts"], setup.horizons,
+                                           select_horizons(args, setup.horizons))
+        print(f"start {i}: validation forecasts ({time.time() - t0:.0f} s): mean CRPS over {args.select_horizons} s "
+              f"{row['validation_crps']:.1f} ft", flush=True)
     t0 = time.time()
     samples = np.minimum(runner.forecast(fitted, layout, setup.test, np.where(setup.scored, setup.lags, -1), args),
                          setup.end_ft)
@@ -843,7 +932,6 @@ def real(args: argparse.Namespace) -> None:
     from aaata_gtfs.model.evaluate import constant_speed_scores, print_forecast_table
     from aaata_gtfs.model.particle.data import batch_of, split_trips
     from aaata_gtfs.model.particle.forecast import forecast_origins
-    from aaata_gtfs.model.particle.saem import START_SIGMAS_FT, start_values
     from aaata_gtfs.model.particle.smc import make_filter_batch
     from aaata_gtfs.model.simulate import HorizonScore, ping_targets
     from aaata_gtfs.queries import data_time_range
@@ -897,16 +985,18 @@ def real(args: argparse.Namespace) -> None:
     n_ll = len(train) if args.train_ll_trips is None else min(args.train_ll_trips, len(train))
     setup = RealSetup(layout, train, val, test, train[:n_ll], test_obs, end_ft, horizons, trip, lags, truth, scored,
                       origin_class)
+    if val:  # the validation trips' targets, for choosing starts by forecasts
+        v_trip, v_origin = forecast_origins(make_filter_batch(batch_of(val)))
+        setup.val_lags, setup.val_truth, setup.val_scored = ping_targets(
+            [prepared.observations[i] for i in val_i], v_trip, v_origin, horizons, end_ft)
     summary["origin_classes"] = {name: int((origin_class == c).sum()) for c, name in enumerate(ORIGIN_CLASSES)}
     baseline = constant_speed_scores(test_obs, speed, horizons, end_ft)
     summary["constant_speed"] = {"mph": speed / FTPS_PER_MPH, "forecasts": scores_dict(baseline)}
 
     base, base_what = initial_params(args, layout, train)
-    if args.starts > 1 and not val:
-        sys.exit("--starts needs validation trips (--val-dates): the starts are compared on them")
-    sigmas = tuple(float(v) for v in args.start_sigmas.split(",")) if args.start_sigmas else START_SIGMAS_FT
-    starts = (start_values(base, args.starts, args.seed, sigmas) if args.starts > 1 or args.start_sigmas
-              else [(base, {"start": 0.0, "sigma_ft": base.sigma_ft})])
+    if (args.starts > 1 or args.seed_starts > 1) and not val:
+        sys.exit("--starts / --seed-starts need validation trips (--val-dates): the starts are compared on them")
+    starts = start_list(base, args)
     starts = [(with_speed_start(p, args), w) for p, w in starts]
     fits, rows = [], []
     for i, (p0, what) in enumerate(starts):
@@ -914,22 +1004,25 @@ def real(args: argparse.Namespace) -> None:
         np.savez(out / f"start{i}.npz", allow_pickle=False, **arrays)
         fits.append(res)
         rows.append(row)
-    best = max(range(len(fits)), key=lambda i: rows[i]["log_lik"]["validation"]["mean"]) if val else 0
+    best, chosen_by = choose_start(rows, args) if val else (0, {"loglik": 0, "crps": 0})
     if len(fits) > 1:
-        print("\n| start | initial σ | initial r / a | validation | test (reported only) | CRPS 600 s (test) | σ ft | "
-              "ε | r | a median | τ | s_Q |\n|---|---|---|---|---|---|---|---|---|---|---|---|")
+        print("\n| start | initial σ | initial r / a | validation log-lik | validation CRPS | test (reported only) | "
+              "CRPS 600 s (test) | σ ft | ε | r | a median | τ | s_Q |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for i, r in enumerate(rows):
             v, t, f = r["log_lik"]["validation"], r["log_lik"]["test"], r["fitted"]
             c600 = next((s["crps_ft"] for s in r["forecasts"] if s["horizon_s"] == 600), float("nan"))
             print(f"| {i}{' *' if i == best else ''} | {r['sigma_ft']:.0f} | {r['queue_exit']:.2f} / "
-                  f"{r['queue_entry']:.2f} | {v['mean']:.4f} ± {v['sd']:.4f} | {t['mean']:.4f} | {c600:.0f} | "
+                  f"{r['queue_entry']:.2f} | {v['mean']:.4f} ± {v['sd']:.4f} | "
+                  f"{r.get('validation_crps', float('nan')):.1f} | {t['mean']:.4f} | {c600:.0f} | "
                   f"{f['sigma_ft']:.1f} | {f['outlier']:.4f} | {f['queue_exit_r']:.3f} | "
                   f"{f['queue_entry_a_median']:.4f} | {f['red_tau']:.3f} | {f['red_q_sigma']:.3f} |")
-        print(f"chosen by validation log-likelihood: start {best}")
+        print(f"chosen by validation {args.select_by}: start {best} (by log-likelihood: start {chosen_by['loglik']}; "
+              f"by CRPS over {args.select_horizons} s: start {chosen_by['crps']})")
     res, p0 = fits[best], starts[best][0]
     fitted = res.params
     chosen = rows[best]
-    summary.update(starts=rows, chosen_start=best, fitted_summary=chosen["fitted"])
+    summary.update(starts=rows, chosen_start=best, chosen_by=chosen_by, select_by=args.select_by,
+                   fitted_summary=chosen["fitted"])
     print(f"\nσ {fitted.sigma_ft:.1f} ft, outliers {fitted.outlier:.3f}, τ {fitted.red_tau:.3f}, queue exit r "
           f"{fitted.queue_exit:.3f}, queue entry a: median {np.median(fitted.seg_queue[1:]):.3f}")
     summary["p_hold"] = hold_table(fitted, None, res.stats, timepoint)
@@ -1070,7 +1163,7 @@ def network(args: argparse.Namespace) -> None:
         NetworkFamily, gather, network_saem, observed_group_speeds, observed_start, uninformed_shared,
     )
     from aaata_gtfs.model.particle.params import ParticleParams
-    from aaata_gtfs.model.particle.saem import START_SIGMAS_FT, SaemConfig, start_values
+    from aaata_gtfs.model.particle.saem import SaemConfig
     from aaata_gtfs.model.particle.smc import make_filter_batch
     from aaata_gtfs.model.simulate import combine_scores, ping_targets
     from aaata_gtfs.queries import data_time_range
@@ -1127,10 +1220,13 @@ def network(args: argparse.Namespace) -> None:
               f"dropped", flush=True)
         shapes.append({"key": key, "info": info, "sl": sl, "train": train, "val": [trips[i] for i in val_i],
                        "test": [trips[i] for i in test_i], "test_obs": [observations[i] for i in test_i],
+                       "val_obs": [observations[i] for i in val_i],
                        "train_obs": [observations[i] for i in train_i], "timepoint": timepoint,
                        "long": len(long), "dropped": len(dropped)})
     if not shapes:
         sys.exit("no shapes with enough trips")
+    if args.early_dwell or args.shrink_steps != "none":
+        sys.exit("--early-dwell and --shrink-steps aren't implemented for network fits")
     family = NetworkFamily(tuple(s["sl"] for s in shapes), rows, obs_prior(args), fixed_sigma_ft=args.fixed_sigma_ft,
                            obs_nu=args.obs_nu or 0.0)
     batches = [batch_of(s["train"]) for s in shapes]
@@ -1145,13 +1241,30 @@ def network(args: argparse.Namespace) -> None:
             if not s["val"]:
                 continue
             sl = s["sl"]
-            r = runner.log_lik(gather(theta, sl), sl.layout, s["val"], args.ll_particles, args.ll_repeats)
+            r = runner.log_lik(gather(theta, sl), sl.layout, s["val"], args.val_ll_particles or args.ll_particles,
+                               args.ll_repeats)
             k = batch_of(s["val"]).n_scored()
             total += r["mean"] * k
             n += k
             var += (r["sd"] * k) ** 2
         return {"mean": total / n if n else float("nan"), "sd": math.sqrt(var) / n if n else float("nan"),
                 "observations": n}
+
+    horizons = np.arange(0, args.max_horizon + 1, args.horizon_step)
+
+    def val_forecasts(theta: ParticleParams) -> list[dict[str, float]]:
+        """Validation forecast scores, pooled over the shapes (as the test scores)."""
+        parts = []
+        for s in shapes:
+            if not s["val"]:
+                continue
+            sl, end_ft = s["sl"], s["info"]["end_ft"]
+            v_trip, v_origin = forecast_origins(make_filter_batch(batch_of(s["val"])))
+            v_lags, v_truth, v_scored = ping_targets(s["val_obs"], v_trip, v_origin, horizons, end_ft)
+            v_samples = np.minimum(runner.forecast(gather(theta, sl), sl.layout, s["val"],
+                                                   np.where(v_scored, v_lags, -1), args), end_ft)
+            parts.append(score_samples(v_samples, np.nan_to_num(v_truth), v_scored, horizons))
+        return scores_dict(combine_scores(parts)) if parts else []
 
     base = uninformed_shared(rows)
     if args.init_speeds == "observed":  # each group's moving speed from the pings, as fit_network.py starts
@@ -1162,12 +1275,13 @@ def network(args: argparse.Namespace) -> None:
               f"(10–90%: {np.percentile(speeds, 10) / FTPS_PER_MPH:.1f}–{np.percentile(speeds, 90) / FTPS_PER_MPH:.1f})")
     if args.init is not None:  # a warm start from another network fit on the same rows
         base = ParticleParams.from_dict(dict(np.load(args.init)), "fitted_")
+    parts_what: dict[str, Any] = {}
+    base = with_model_parts(base, args, parts_what)
+    summary["model_parts"] = parts_what
     has_val = any(s["val"] for s in shapes)
-    if args.starts > 1 and not has_val:
-        sys.exit("--starts needs validation trips (--val-dates): the starts are compared on them")
-    sigmas = tuple(float(v) for v in args.start_sigmas.split(",")) if args.start_sigmas else START_SIGMAS_FT
-    starts = (start_values(base, args.starts, args.seed, sigmas) if args.starts > 1 or args.start_sigmas
-              else [(base, {"start": 0.0, "sigma_ft": base.sigma_ft})])
+    if (args.starts > 1 or args.seed_starts > 1) and not has_val:
+        sys.exit("--starts / --seed-starts need validation trips (--val-dates): the starts are compared on them")
+    starts = start_list(base, args)
     if args.fixed_sigma_ft is not None:  # σ is held, so every start begins there too
         starts = [(replace(p, sigma_ft=args.fixed_sigma_ft), {**w, "sigma_ft": args.fixed_sigma_ft})
                   for p, w in starts]
@@ -1182,8 +1296,9 @@ def network(args: argparse.Namespace) -> None:
                 print(f"  [start {i}] iter {k}: {it.seconds:.2f} s (filters {it.filter_seconds:.2f} s), ESS/N "
                       f"{it.ess:.3f}, changed {it.changed:.3f}, γ {it.gamma:.3f}, σ {theta.sigma_ft:.1f} ft, "
                       f"ε {theta.outlier:.4f}, r {theta.queue_exit:.3f}, widest step (1e-6 quantile) "
-                      f"{float(np.exp(theta.seg_mu + 4.75 * theta.seg_sigma).max()):.0f} ft{speed_text(theta)}",
-                      flush=True)
+                      f"{float(np.exp(theta.seg_mu + 4.75 * theta.seg_sigma).max()):.0f} ft, step sd median / p90 "
+                      f"{np.median(theta.seg_sigma):.2f} / {np.percentile(theta.seg_sigma, 90):.2f}{parts_text(theta)}"
+                      f"{obs_text(theta)}{speed_text(theta)}", flush=True)
 
         res = network_saem(family, p0, batches, config, runner.seed + 1000 * i, progress, runner.options)
         print(f"[start {i}] SAEM: {args.iters} iterations in {time.time() - t0:.0f} s", flush=True)
@@ -1193,34 +1308,38 @@ def network(args: argparse.Namespace) -> None:
                                           "red_q_sigma": res.params.red_q_sigma,
                                           "queue_entry_a_median": float(np.median(res.params.seg_queue))}}
         if has_val:
+            t1 = time.time()
             row["validation"] = val_log_lik(res.params)
-            print(f"start {i}: validation log-lik {row['validation']['mean']:.4f} ± {row['validation']['sd']:.4f}",
-                  flush=True)
+            row["validation_forecasts"] = val_forecasts(res.params)
+            row["validation_crps"] = mean_crps(row["validation_forecasts"], horizons, select_horizons(args, horizons))
+            print(f"start {i}: validation log-lik {row['validation']['mean']:.4f} ± {row['validation']['sd']:.4f}, "
+                  f"mean CRPS over {args.select_horizons} s {row['validation_crps']:.1f} ft "
+                  f"({time.time() - t1:.0f} s)", flush=True)
         np.savez(out / f"start{i}.npz", allow_pickle=False, **{f"fitted_{k}": v for k, v in res.params.as_dict().items()},
                  **{f"start_{k}": v for k, v in p0.as_dict().items()})
         fits.append(res)
         fit_rows.append(row)
-    best = max(range(len(fits)), key=lambda i: fit_rows[i]["validation"]["mean"]) if has_val else 0
+    best, chosen_by = choose_start(fit_rows, args) if has_val else (0, {"loglik": 0, "crps": 0})
     if len(fits) > 1:
-        print("\n| start | initial σ | initial r / a | validation | σ ft | ε | r | a median | τ | s_Q |"
-              "\n|---|---|---|---|---|---|---|---|---|---|")
+        print("\n| start | initial σ | initial r / a | validation log-lik | validation CRPS | σ ft | ε | r | a median "
+              "| τ | s_Q |\n|---|---|---|---|---|---|---|---|---|---|---|")
         for i, r in enumerate(fit_rows):
             v, f = r["validation"], r["fitted"]
             print(f"| {i}{' *' if i == best else ''} | {r['sigma_ft']:.0f} | {r['queue_exit']:.2f} / "
-                  f"{r['queue_entry']:.2f} | {v['mean']:.4f} ± {v['sd']:.4f} | {f['sigma_ft']:.1f} | "
-                  f"{f['outlier']:.4f} | {f['queue_exit_r']:.3f} | {f['queue_entry_a_median']:.4f} | "
-                  f"{f['red_tau']:.3f} | {f['red_q_sigma']:.3f} |")
-        print(f"chosen by validation log-likelihood: start {best}")
+                  f"{r['queue_entry']:.2f} | {v['mean']:.4f} ± {v['sd']:.4f} | {r['validation_crps']:.1f} | "
+                  f"{f['sigma_ft']:.1f} | {f['outlier']:.4f} | {f['queue_exit_r']:.3f} | "
+                  f"{f['queue_entry_a_median']:.4f} | {f['red_tau']:.3f} | {f['red_q_sigma']:.3f} |")
+        print(f"chosen by validation {args.select_by}: start {best} (by log-likelihood: start {chosen_by['loglik']}; "
+              f"by CRPS over {args.select_horizons} s: start {chosen_by['crps']})")
     res, p0 = fits[best], starts[best][0]
     fitted = res.params
-    summary.update(starts=fit_rows, chosen_start=best)
+    summary.update(starts=fit_rows, chosen_start=best, chosen_by=chosen_by, select_by=args.select_by)
     print(f"\nshared: σ {fitted.sigma_ft:.1f} ft, outliers {fitted.outlier:.4f}, τ {fitted.red_tau:.3f}, s_Q "
           f"{fitted.red_q_sigma:.3f}, queue exit r {fitted.queue_exit:.3f} (mean queue {1 / fitted.queue_exit:.0f} s)")
     series = trace_series(res.trace, np.asarray(rows.group_length_ft, dtype=float))
     summary["traces"] = {k: trace_stats(v, args.burn_in) for k, v in series.items()}
 
     # Per shape: its parameters, held-out likelihood and forecasts (scored as fit_network.py scores them).
-    horizons = np.arange(0, args.max_horizon + 1, args.horizon_step)
     shape_dir = out / "shapes"
     shape_dir.mkdir(exist_ok=True)
     fitted_scores, baseline_scores = [], []
@@ -1399,6 +1518,34 @@ def main() -> None:
     data.add_argument("--ll-repeats", type=int, default=3)
     data.add_argument("--max-horizon", type=int, default=900, help="Longest forecast horizon, s (default: 900)")
     data.add_argument("--horizon-step", type=int, default=60, help="Between forecast horizons, s (default: 60)")
+    data.add_argument("--accel-steps", type=int, default=0,
+                    help="Acceleration from standstill: the first K steps after a standstill get their own speed "
+                         "factor, starting at 1 (E029; default 0: off)")
+    data.add_argument("--accel-start-ftps2", type=float, default=4.0,
+                    help="Start the acceleration factors at a constant acceleration from rest to 30 ft/s, in ft/s² "
+                         "(default 4; 0 or less: every factor 1, the plain model's law)")
+    data.add_argument("--early-dwell", action="store_true",
+                    help="Early-aware stops: arrivals before the scheduled departure get their own P(dwell) and "
+                         "dwell law, starting equal to the late ones (E029)")
+    data.add_argument("--tod-offsets", action="store_true",
+                    help="Time-of-day offsets of the mean log step, shared by the segments (E030)")
+    data.add_argument("--regimes", action="store_true",
+                    help="A free / slow regime per segment visit, P(slow) per segment, one shared shift (E030)")
+    data.add_argument("--shrink-steps", choices=("none", "eb"), default="none",
+                    help="eb: shrink the segments' step laws to shared values, strength by empirical Bayes (E030)")
+    data.add_argument("--shrink-nu0", type=float, help="With --shrink-steps eb: fix the prior's ν0 (pseudo-steps)")
+    data.add_argument("--shrink-kappa0", type=float, help="With --shrink-steps eb: fix the prior's κ0 (pseudo-steps)")
+    data.add_argument("--seed-starts", type=int, default=0,
+                      help="K starts from the same starting values that differ only in the sampler seed (start i "
+                           "uses --seed + 1000 i), chosen on the validation days (instead of --starts)")
+    data.add_argument("--select-by", choices=("loglik", "crps"), default="loglik",
+                      help="Choose among starts by validation log-likelihood per observation, or by validation "
+                           "forecast CRPS (the mean over --select-horizons); the other is reported (default: loglik)")
+    data.add_argument("--select-horizons", default="60-900",
+                      help="Horizons (s) whose validation CRPS is averaged for --select-by crps: 'A-B' for every "
+                           "forecast horizon from A to B, or a comma-separated list (default: 60-900)")
+    data.add_argument("--val-ll-particles", type=int,
+                      help="Bootstrap particles for the validation log-likelihood (default: --ll-particles)")
 
     rl = sub.add_parser("real", parents=[common, data], help="One real shape, prepared and split as fit_shape.py")
     rl.add_argument("--shape-id", help="GTFS shape id (default: the one with the most trajectories)")
@@ -1412,23 +1559,6 @@ def main() -> None:
     rl.add_argument("--train-ll-trips", type=int,
                     help="Report the training log-likelihood on the first this many training trips (default: all)")
     rl.add_argument("--save-path", action="store_true", help="Also save the chosen fit's last sampled paths (path.npz)")
-    rl.add_argument("--accel-steps", type=int, default=0,
-                    help="Acceleration from standstill: the first K steps after a standstill get their own speed "
-                         "factor, starting at 1 (E029; default 0: off)")
-    rl.add_argument("--accel-start-ftps2", type=float, default=4.0,
-                    help="Start the acceleration factors at a constant acceleration from rest to 30 ft/s, in ft/s² "
-                         "(default 4; 0 or less: every factor 1, the plain model's law)")
-    rl.add_argument("--early-dwell", action="store_true",
-                    help="Early-aware stops: arrivals before the scheduled departure get their own P(dwell) and "
-                         "dwell law, starting equal to the late ones (E029)")
-    rl.add_argument("--tod-offsets", action="store_true",
-                    help="Time-of-day offsets of the mean log step, shared by the segments (E030)")
-    rl.add_argument("--regimes", action="store_true",
-                    help="A free / slow regime per segment visit, P(slow) per segment, one shared shift (E030)")
-    rl.add_argument("--shrink-steps", choices=("none", "eb"), default="none",
-                    help="eb: shrink the segments' step laws to shared values, strength by empirical Bayes (E030)")
-    rl.add_argument("--shrink-nu0", type=float, help="With --shrink-steps eb: fix the prior's ν0 (pseudo-steps)")
-    rl.add_argument("--shrink-kappa0", type=float, help="With --shrink-steps eb: fix the prior's κ0 (pseudo-steps)")
 
     nw = sub.add_parser("network", parents=[common, data],
                         help="Several shapes sharing parameters through the street network, as fit_network.py")
