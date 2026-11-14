@@ -1,0 +1,15 @@
+trips: loaded from /scratch4/home/adempst/projects/AAATA-GTFS/data/snapshots/20261108/cache/trips/6eb09c09f04da242f3c7afbf.pkl
+pairs 4581 gap median 30.0 q05..99 [11. 27. 34. 50. 60.]
+|dy|<=0 ft: 0.122
+|dy|<=0.5 ft: 0.122
+|dy|<=1 ft: 0.123
+|dy|<=3 ft: 0.124
+|dy|<=10 ft: 0.134
+|dy|<=30 ft: 0.159
+dy<0: 0.007640253219821  dy<-30: 0.0056756166775813145  dy<-200: 0.0021829294913774284
+negative dy quantiles .01 .1 .5 .9 [-729.01653337 -558.70211922  -79.3683235    -7.00147214]
+repeat runs: n 270 mean 2.0703703703703704 q50/90/99 [ 1.    4.   15.31] repeated pairs 559
+lag-1 corr of interval speeds 0.2997641972734131
+backward jumps > 30 ft: 26 followed by >half recovery: 10
+sample steps [  0  17  67  91 114 158 167 197 227 257 288 314 367 397 427] dist [ 319.  356. 1441. 2156. 2447. 3121. 3295. 3420. 3834. 4027. 4490. 4785.
+ 5506. 5755. 5765.]

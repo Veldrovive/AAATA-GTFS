@@ -4,6 +4,9 @@
   after 2 of 8 starts: both reached a degenerate σ → 1 ft optimum that beats E019 on test
   likelihood but forecasts worse. Needs a decision (σ floor / prior, bounded steps, or
   choosing starts on CRPS) before the rest of E024 and the comparison below.
+  E028 (2026-11-14, CPU, 60 trips): the observation model. Held fixes (exact repeats) and a σ
+  prior don't help forecasts; Student-t errors slightly; σ-free fits match E019 from 5 min
+  ahead; recommendation: σ free (t errors optional), starts chosen by validation CRPS.
 - **Design, implementation and earlier results:** [tasks/particle-model.md](../../tasks/particle-model.md).
 
 ## Why

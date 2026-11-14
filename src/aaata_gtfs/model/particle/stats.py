@@ -16,7 +16,16 @@ here from their exact conditionals (a Gibbs step given the path and θ):
   (`log Q` from the normal's tail beyond the clip), and, for the Q–W
   diagnostic only, the wait `W | N, R ~ Uniform(N, min(N + 1, R))`;
 - the hold choice at a stop passed late (it made no difference);
-- each observation's outlier label.
+- each observation's outlier label, and with Student-t errors its scale
+  `λ ~ Gamma((ν + 1) / 2, rate (ν + r² / σ²) / 2)` (Lange, Little & Taylor
+  1989: the t as a scale mixture of normals), so `σ²`'s M-step is the
+  weighted mean `Σ λ r² / n`.
+
+With held fixes, a ping that repeats the previous one is a repeat whatever
+the path (a fresh draw equals it with probability 0), so it carries no
+outlier label or residual; each ping after a trip's first counts towards
+`held_still` or `held_moved` by whether the path moved since the previous
+ping.
 
 A trip that starts part-way along a light's approach has that approach's
 outcome conditioned on not having stopped before the start; its red / green
@@ -37,6 +46,8 @@ from aaata_gtfs.model.particle.data import TripBatch
 from aaata_gtfs.model.particle.model import State
 from aaata_gtfs.model.particle.params import ParticleParams
 from aaata_gtfs.model.particle.simulate import AT, DONE, DWELL, DWELL_HOLD, HOLD, LIGHT, MOVE, QUEUE
+from scipy.special import gammaln
+
 from aaata_gtfs.model.particle.tables import LOG_2PI, ModelTables, lognormal_cdf_diff, ndtr, truncnorm
 
 
@@ -67,7 +78,11 @@ class SuffStats:
     stop_sumsq: np.ndarray  # [J]
     obs_n: np.ndarray  # []
     obs_outliers: np.ndarray  # []
-    obs_sumsq: np.ndarray  # [] Σ (y - x)² over the non-outliers
+    obs_sumsq: np.ndarray  # [] Σ λ (y - x)² over the fresh non-outliers (λ = 1 for normal errors)
+    held_still_n: np.ndarray  # [] pings after a trip's first with the path not moved since the previous (held fixes)
+    held_still_rep: np.ndarray  # [] of which repeats
+    held_moved_n: np.ndarray  # [] pings after a trip's first with the path moved since the previous
+    held_moved_rep: np.ndarray  # [] of which repeats
 
     def blend(self, new: "SuffStats", gamma: float) -> "SuffStats":
         """`(1 - gamma) self + gamma new` (the SAEM update)."""
@@ -93,6 +108,11 @@ class Prior:
     dwell_sigma: float = 0.7
     sigma_ft: float = 20.0
     outlier: float = 0.01
+    #: Pseudo-observations for σ (an inverse-gamma prior on σ² centred on
+    #: `sigma_ft`, as the MAP's pseudo-residuals); None: `weight`.
+    sigma_weight: float | None = None
+    held_still: float = 0.5
+    held_moved: float = 0.01
 
 
 def sample_table(tb: ModelTables, el: np.ndarray, lo: np.ndarray, hi: np.ndarray,
@@ -299,22 +319,41 @@ def path_statistics(tb: ModelTables, path: State, batch: TripBatch, departure: n
                 np.add.at(stop_sum, sk[dw], log_dw)
                 np.add.at(stop_sumsq, sk[dw], log_dw**2)
 
-    # Observations: outlier labels given the true position.
-    mask = batch.mask.T  # [T + 1, B]
+    # Observations: held fixes, then outlier labels (and t scales) of the fresh pings given the true position.
+    held = np.zeros(4)
+    fresh_mask = batch.mask
+    if p.held:
+        repeat = batch.repeats()
+        for b in range(batch.size):
+            ts = np.flatnonzero(batch.mask[b])
+            if len(ts) < 2:
+                continue
+            still = x[ts[1:], b] == x[ts[:-1], b]
+            rep_b = repeat[b, ts[1:]]
+            held += [still.sum(), (still & rep_b).sum(), (~still).sum(), (~still & rep_b).sum()]
+        fresh_mask = batch.mask & ~repeat
+    mask = fresh_mask.T  # [T + 1, B]
     y = batch.y.T[mask]
     xo = x[mask]
-    sigma, eps = float(p.sigma_ft), float(p.outlier)
+    sigma, eps, nu = float(p.sigma_ft), float(p.outlier), float(p.obs_nu)
     z = (y - xo) / sigma
-    l_norm = math.log1p(-eps) - 0.5 * z * z - math.log(sigma) - 0.5 * LOG_2PI
+    if nu > 0:
+        l_err = (gammaln((nu + 1) / 2) - gammaln(nu / 2) - 0.5 * math.log(nu * math.pi)
+                 - (nu + 1) / 2 * np.log1p(z * z / nu))
+    else:
+        l_err = -0.5 * z * z - 0.5 * LOG_2PI
+    l_norm = math.log1p(-eps) + l_err - math.log(sigma)
     l_out = math.log(max(eps, 1e-300)) - math.log(tb.length)
     with np.errstate(over="ignore"):
         resp = 1.0 / (1.0 + np.exp(l_norm - l_out))
     out = rng.random(resp.shape) < resp
+    lam = rng.gamma((nu + 1) / 2, 2 / (nu + z * z)) if nu > 0 else np.ones_like(z)
     return SuffStats(
         seg_decisions, seg_entries, seg_n, seg_sum, seg_sumsq, np.asarray(queue_steps), np.asarray(queue_exits),
         light_arrivals, light_reds, light_waits, light_sum, light_sumsq, q_sum, q_sumsq, w_sum, w_sumsq, qw_sum,
         stop_arrivals, stop_early, stop_dwells, stop_holds, stop_sum, stop_sumsq,
-        np.asarray(float(mask.sum())), np.asarray(float(out.sum())), np.asarray(float(((y - xo) ** 2)[~out].sum())),
+        np.asarray(float(mask.sum())), np.asarray(float(out.sum())),
+        np.asarray(float((lam * (y - xo) ** 2)[~out].sum())), *(np.asarray(float(v)) for v in held),
     )
 
 
@@ -325,11 +364,15 @@ def _normal_mle(n: np.ndarray, s: np.ndarray, ss: np.ndarray, mu0: float, sd0: f
     return mu, np.sqrt(np.maximum(var, floor**2))
 
 
-def m_step(st: SuffStats, prior: Prior = Prior(), fixed_sigma_ft: float | None = None) -> ParticleParams:
+def m_step(st: SuffStats, prior: Prior = Prior(), fixed_sigma_ft: float | None = None,
+           obs_nu: float = 0.0) -> ParticleParams:
     """The closed-form complete-data MLE from (averaged) statistics, with
-    `prior.weight` pseudo-observations at the prior's values. With
-    `fixed_sigma_ft`, the observation noise σ is held there (not estimated);
-    everything else, the outlier share included, is fitted as usual."""
+    `prior.weight` pseudo-observations at the prior's values (`sigma_weight`
+    for σ). With `fixed_sigma_ft`, the observation noise σ is held there (not
+    estimated); everything else, the outlier share included, is fitted as
+    usual. `obs_nu` (fixed, not fitted) is carried into the result: the
+    statistics must have been drawn with the same value. Held fixes are on in
+    the result when the statistics have counted any (`held_*_n`)."""
     w = prior.weight
 
     def prop(k: np.ndarray, n: np.ndarray, p0: float) -> np.ndarray:
@@ -345,8 +388,10 @@ def m_step(st: SuffStats, prior: Prior = Prior(), fixed_sigma_ft: float | None =
     dwell_mu, dwell_sigma = _normal_mle(st.stop_dwells, st.stop_sum, st.stop_sumsq, prior.dwell_mu,
                                         prior.dwell_sigma, w, 0.02)
     n_in = st.obs_n - st.obs_outliers
+    ws = w if prior.sigma_weight is None else prior.sigma_weight
     sigma = (float(fixed_sigma_ft) if fixed_sigma_ft is not None
-             else math.sqrt(max(float((st.obs_sumsq + w * prior.sigma_ft**2) / (n_in + w)), 1.0)))
+             else math.sqrt(max(float((st.obs_sumsq + ws * prior.sigma_ft**2) / (n_in + ws)), 1.0)))
+    held = float(st.held_still_n + st.held_moved_n) > 0
     return ParticleParams(
         seg_mu=seg_mu,
         seg_sigma=seg_sigma,
@@ -363,6 +408,9 @@ def m_step(st: SuffStats, prior: Prior = Prior(), fixed_sigma_ft: float | None =
         p_hold=prop(st.stop_holds, st.stop_arrivals, prior.p),
         sigma_ft=sigma,
         outlier=float(prop(st.obs_outliers, st.obs_n, prior.outlier)),
+        held_still=float(prop(st.held_still_rep, st.held_still_n, prior.held_still)) if held else 0.0,
+        held_moved=float(prop(st.held_moved_rep, st.held_moved_n, prior.held_moved)) if held else 0.0,
+        obs_nu=float(obs_nu),
     )
 
 

@@ -285,10 +285,27 @@ def simulate_path(
 
 def observe(path: SimPath, steps: Sequence[int] | np.ndarray, params: ParticleParams, length_ft: float,
             rng: np.random.Generator) -> np.ndarray:
-    """Noisy distances at the given steps."""
-    x = path.x[np.asarray(steps, dtype=int)]
-    outlier = rng.random(len(x)) < params.outlier
-    return np.where(outlier, rng.uniform(0, length_ft, len(x)), x + params.sigma_ft * rng.standard_normal(len(x)))
+    """Noisy distances at the given (increasing) steps: `(1 - outlier)` the
+    position plus a normal error (Student-t with `obs_nu` degrees of freedom,
+    as a scale mixture, if `obs_nu > 0`), `outlier` uniform on the route; with
+    held fixes, each ping after the first instead repeats the previous ping
+    exactly with probability `held_still` if the bus hasn't moved since it,
+    `held_moved` if it has."""
+    steps = np.asarray(steps, dtype=int)
+    x = path.x[steps]
+    n = len(x)
+    outlier = rng.random(n) < params.outlier
+    uniform, err = rng.uniform(0, length_ft, n), rng.standard_normal(n)
+    if params.obs_nu > 0:
+        err = err / np.sqrt(rng.gamma(params.obs_nu / 2, 2 / params.obs_nu, n))
+    y = np.where(outlier, uniform, x + params.sigma_ft * err)
+    if params.held:
+        u = rng.random(n)
+        for j in range(1, n):
+            still = path.x[steps[j]] == path.x[steps[j - 1]]
+            if u[j] < (params.held_still if still else params.held_moved):
+                y[j] = y[j - 1]
+    return y
 
 
 def nominal_departures(layout: ParticleLayout, params: ParticleParams, rng: np.random.Generator,

@@ -201,7 +201,8 @@ def simulated_statistics(layout: ParticleLayout, p: ParticleParams, n: int, seed
                     for b in range(n)], 1)
     censored = (cols["mode"] == AT) & (dep >= batch.last[None])
     state = State(jax.numpy.asarray(cols["x"]),
-                  *(jax.numpy.asarray(cols[f], dtype=np.int32) for f in ("k", "mode", "kind", "entry")))
+                  *(jax.numpy.asarray(cols[f], dtype=np.int32) for f in ("k", "mode", "kind", "entry")),
+                  still=jax.numpy.ones(cols["x"].shape, dtype=bool))
     st = path_statistics(ModelTables.build(layout, p), state, batch, dep, censored, rng)
     return st, trips
 

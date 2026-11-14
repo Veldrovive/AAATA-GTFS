@@ -10,6 +10,19 @@ Normal(red_q_log_mean, red_q_sigma)` (clipped at the previous element).
 Per stop: dwell with `p_stop`, `log dwell ~ Normal(dwell_mu, dwell_sigma)`,
 hold for the schedule with `p_hold`. Observations: `(1 - outlier)
 Normal(x, sigma_ft) + outlier Uniform(0, L)`.
+
+Optional parts of the observation model (E028; each off at its default, which
+is the model above exactly):
+
+- **Held fixes** (`held_still > 0`): every ping after a trip's first repeats
+  the previous ping's reported position exactly with probability
+  `held_still` if the bus hasn't moved since that ping, `held_moved` if it
+  has; otherwise it is a fresh draw from the distribution above. (TheRide's
+  AVL reports exactly the same position while a bus stands still: 12% of
+  consecutive pings on route 4.) A repeat is a probability mass, not a density.
+- **Student-t errors** (`obs_nu > 0`): the non-outlier part is a Student-t
+  with `obs_nu` degrees of freedom and scale `sigma_ft` instead of the normal
+  (`obs_nu` fixed, not fitted).
 """
 
 import math
@@ -39,6 +52,14 @@ class ParticleParams:
     p_hold: np.ndarray  # [n_stops]
     sigma_ft: float
     outlier: float
+    held_still: float = 0.0  # P(a ping repeats the previous one exactly | not moved since); 0: off
+    held_moved: float = 0.0  # ... | moved since
+    obs_nu: float = 0.0  # Student-t degrees of freedom of the errors; 0: normal
+
+    @property
+    def held(self) -> bool:
+        """Whether the held-fix part of the observation model is on."""
+        return self.held_still > 0
 
     def as_dict(self) -> dict[str, np.ndarray]:
         return {f.name: np.asarray(getattr(self, f.name), dtype=float) for f in fields(self)}
@@ -58,6 +79,7 @@ class ParticleParams:
             a("seg_mu"), a("seg_sigma"), a("seg_queue"), float(a("queue_exit")), p_red, a("red_log_mean"),
             float(a("red_tau")), q_mean, q_sigma, a("p_stop"), a("dwell_mu"), a("dwell_sigma"), a("p_hold"),
             float(a("sigma_ft")), float(a("outlier")),
+            **{k: float(a(k)) for k in ("held_still", "held_moved", "obs_nu") if prefix + k in d},
         )
 
     # ------------------------------------------------------------ physical units

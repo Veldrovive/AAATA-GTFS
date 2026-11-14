@@ -34,7 +34,7 @@ from aaata_gtfs.model.particle.data import ParticleTrip, TripBatch
 from aaata_gtfs.model.particle.layout import ParticleLayout
 from aaata_gtfs.model.particle.model import MAX_STEP_FT, ParticleModel, RefAux, State
 from aaata_gtfs.model.particle.params import FTPS_PER_MPH, ParticleParams
-from aaata_gtfs.model.particle.smc import SmcModel, filter_batch, run_filter, to_host
+from aaata_gtfs.model.particle.smc import CrossingCapExceeded, SmcModel, filter_batch, run_filter, to_host
 from aaata_gtfs.model.particle.stats import Prior, SuffStats, m_step, path_statistics
 from aaata_gtfs.model.particle.tables import NMAX, ModelTables
 
@@ -79,6 +79,7 @@ class ParticleFamily:
     prior: Prior = Prior()
     nmax: int = NMAX
     fixed_sigma_ft: float | None = None  # hold the observation noise σ here instead of fitting it
+    obs_nu: float = 0.0  # Student-t errors with these degrees of freedom (fixed); 0: normal
 
     def model(self, params: ParticleParams, batch: TripBatch | None = None,
               options: FitOptions = FitOptions()) -> ParticleModel:
@@ -91,7 +92,7 @@ class ParticleFamily:
                                aux.censored, rng)
 
     def m_step(self, stats: SuffStats) -> ParticleParams:
-        return m_step(stats, self.prior, self.fixed_sigma_ft)
+        return m_step(stats, self.prior, self.fixed_sigma_ft, self.obs_nu)
 
 
 @jax.jit
@@ -146,18 +147,28 @@ def saem(
     rng = np.random.default_rng([seed, 1])
     fb = filter_batch(batch, options.shards)
     theta = init
-    model = family.model(theta, batch, options)
-    path = run_filter(model, fb, config.n_particles, jax.random.fold_in(key, 0), keep_path=True,
-                      skip_idle=options.skip_idle).path
+
+    def filtered(theta: P, k: int, reference: Any) -> tuple[Any, Any]:
+        """The filter at θ (the model, the result), again with twice the step cap whenever a step crossed
+        more elements than its crossing passes allow (the cap only bounds the passes: the model is the same)."""
+        nonlocal options
+        while True:
+            model = family.model(theta, batch, options)
+            try:
+                return model, run_filter(model, fb, config.n_particles, jax.random.fold_in(key, k),
+                                         reference=reference, keep_path=True, skip_idle=options.skip_idle)
+            except CrossingCapExceeded:
+                options = replace(options, max_step_ft=2 * options.max_step_ft)
+                print(f"  (iteration {k}: step cap raised to {options.max_step_ft:.0f} ft)", flush=True)
+
+    path = filtered(theta, 0, None)[1].path
     valid = np.arange(batch.n_steps + 1)[:, None] <= batch.last[None]
     averaged: St | None = None
     trace: list[P] = []
     info: list[IterationInfo] = []
     for k in range(1, config.n_iter + 1):
         t0 = time.perf_counter()
-        model = family.model(theta, batch, options)
-        res = run_filter(model, fb, config.n_particles, jax.random.fold_in(key, k), reference=path, keep_path=True,
-                         skip_idle=options.skip_idle)
+        model, res = filtered(theta, k, path)
         new = to_host(res.path)
         t1 = time.perf_counter()
         moved = np.abs(np.asarray(model.positions(new)) - np.asarray(model.positions(path))) > 1e-9

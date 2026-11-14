@@ -44,7 +44,7 @@ from aaata_gtfs.model.particle.discrete import (  # noqa: E402
 )
 from aaata_gtfs.model.particle.forecast import forecast, forecast_horizons, propagate  # noqa: E402
 from aaata_gtfs.model.particle.layout import ParticleElement, ParticleLayout  # noqa: E402
-from aaata_gtfs.model.particle.model import ParticleModel, RefAux, State, Walk, crossing_cap  # noqa: E402
+from aaata_gtfs.model.particle.model import MODEL_META, ParticleModel, RefAux, State, Walk, crossing_cap  # noqa: E402
 from aaata_gtfs.model.particle.params import ParticleParams, uninformed_params  # noqa: E402
 from aaata_gtfs.model.particle.saem import ParticleFamily, SaemConfig, saem  # noqa: E402
 from aaata_gtfs.model.particle.simulate import (  # noqa: E402
@@ -110,7 +110,8 @@ def key(seed: int) -> Any:
 def lanes(n: int, x: float, k: int, mode: int, kind: int = NONE, entry: int = -1) -> State:
     """`n` lanes of one trip, all in the same state (`[1, n]`)."""
     return State(jnp.full((1, n), x, dtype=jnp.float64), *(jnp.full((1, n), v, dtype=jnp.int32)
-                                                           for v in (k, mode, kind, entry)))
+                                                           for v in (k, mode, kind, entry)),
+                 still=jnp.ones((1, n), dtype=bool))
 
 
 def start_lanes(n: int, start_x: float | None, layout: ParticleLayout) -> State:
@@ -374,7 +375,7 @@ def test_light_stopping_hazard() -> None:
                         (x0, hi, q, a, b)
 
 
-@pytree("n_el", "nmax", "n_cross", "compact", "compact_frac")
+@pytree(*MODEL_META)
 @dataclass(frozen=True)
 class EqualWeightsParticle(ParticleModel):
     """Deliberately broken (power checks): every ancestor weight equal."""
@@ -383,7 +384,7 @@ class EqualWeightsParticle(ParticleModel):
         return jnp.zeros(s.x.shape)
 
 
-@pytree("n_el", "nmax", "n_cross", "compact", "compact_frac")
+@pytree(*MODEL_META)
 @dataclass(frozen=True)
 class NoSurvivalParticle(ParticleModel):
     """Deliberately broken (power check): ancestor weights without the `1 / S(x)` factor of a
@@ -439,7 +440,7 @@ def ancestor_weight_failures(model: ParticleModel) -> list[str]:
     nxt = [tuple(np.asarray(getattr(s, f)[0, 0]) for f in ("x", "k", "mode", "kind", "entry")) for s in nxt]
     m = len(particles)
     ps = State(*(jnp.asarray([[v[i] for v in particles]], dtype=jnp.float64 if i == 0 else jnp.int32)
-                 for i in range(5)))
+                 for i in range(5)), still=jnp.ones((1, len(particles)), dtype=bool))
     log_ancestor = jax.jit(lambda mdl, *a: mdl.log_ancestor(*a))
     fails = []
     for (rx, rk, rmode, rkind, rentry), half in refs:
@@ -450,12 +451,13 @@ def ancestor_weight_failures(model: ParticleModel) -> list[str]:
             counts.append(int(hit.sum()))
         grid = np.linspace(rx - half, rx + half, 21) if half else np.array([rx])
         g = len(grid)
-        ref = State(jnp.asarray(grid), *(jnp.full(g, v, jnp.int32) for v in (rk, rmode, rkind, rentry)))
+        ref = State(jnp.asarray(grid), *(jnp.full(g, v, jnp.int32) for v in (rk, rmode, rkind, rentry)),
+                    still=jnp.ones(g, dtype=bool))
         dep = jnp.full(g, t + 10 if rentry < t + 1 else -1, jnp.int32)
         la_grid = np.asarray(log_ancestor(model, State(*(jnp.broadcast_to(f, (g, m)) for f in
-                                                         (ps.x, ps.k, ps.mode, ps.kind, ps.entry))),
+                                                         (ps.x, ps.k, ps.mode, ps.kind, ps.entry, ps.still))),
                                           ref, jnp.int32(t), jnp.broadcast_to(trip, (g, trip.shape[1])),
-                                          RefAux(dep, jnp.zeros(g, bool))))
+                                          RefAux(dep, jnp.zeros(g, bool), jnp.zeros(g), jnp.zeros(g, jnp.int32))))
         la = np.logaddexp.reduce(la_grid, 0) - math.log(g)
         ok = [i for i, c in enumerate(counts) if c >= 400]
         if len(ok) < (1 if rentry < t else 2):
@@ -745,14 +747,15 @@ def geweke_failures(case: dict[str, Any], equal_weights: bool) -> list[int]:
     model = ParticleModel.build(layout, p)
     if equal_weights:
         model = broken(model, EqualWeightsParticle)
-    path = State(*(jnp.asarray(start[i], dtype=jnp.float64 if i == 0 else jnp.int32) for i in range(5)))
+    path = State(*(jnp.asarray(start[i], dtype=jnp.float64 if i == 0 else jnp.int32) for i in range(5)),
+                 still=jnp.ones(np.shape(start[0]), dtype=bool))
     for sweep in range(12):
         x = np.asarray(path.x)
         ys = [observe_x(x[GEWEKE_STEPS, b], p, layout.length_ft, rng) for b in range(chains)]
         fb = make_filter_batch(batch_of([ParticleTrip(GEWEKE_STEPS, y, GEWEKE_SCHED, np.zeros(3, dtype=bool))
                                          for y in ys]))
         path = run_filter(model, fb, 4, key(40 + sweep), reference=path, keep_path=True).path
-    arr = [np.asarray(getattr(path, f.name)) for f in fields(State)]
+    arr = [np.asarray(getattr(path, f.name)) for f in fields(State)[:5]]
     got = np.array([geweke_summary(*(a[:, b] for a in arr)) for b in range(chains)])
     fails = []
     for q in range(reference.shape[1]):
@@ -790,7 +793,7 @@ def test_pgas_is_calibrated() -> None:
     for it in range(48):
         path = run_filter(model, fb, 30, key(100 + it), reference=path, keep_path=True).path
         if it >= 12 and it % 4 == 3:
-            x, k, mode, kind, entry = (np.asarray(getattr(path, f.name)) for f in fields(State))
+            x, k, mode, kind, entry = (np.asarray(getattr(path, f.name)) for f in fields(State)[:5])
             draws.append([summaries(x[:, b], k[:, b], mode[:, b], kind[:, b], entry[:, b], trips[b].sched_steps,
                                     int(trips[b].steps[-1])) for b in range(n_rep)])
     d = np.array(draws)  # [L, n_rep, 4]

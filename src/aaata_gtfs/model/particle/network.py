@@ -231,7 +231,7 @@ def shared_from_shapes(per_shape: Sequence[ParticleParams], layouts: Sequence[Sh
                 np.add.at(num, row_of(sl), w * np.asarray(getattr(p, name), dtype=float))
                 np.add.at(den, row_of(sl), w)
             d[name] = np.where(den > 0, num / np.maximum(den, 1e-300), d[name])
-    for name in ("queue_exit", "red_tau", "red_q_sigma", "sigma_ft", "outlier"):
+    for name in ("queue_exit", "red_tau", "red_q_sigma", "sigma_ft", "outlier", "held_still", "held_moved", "obs_nu"):
         d[name] = np.asarray(np.mean([float(getattr(p, name)) for p in per_shape]))
     return ParticleParams.from_dict(d)
 
@@ -286,13 +286,14 @@ class NetworkFamily:
     prior: Prior = Prior()
     nmax: int = NMAX
     fixed_sigma_ft: float | None = None  # hold the observation noise σ here instead of fitting it
+    obs_nu: float = 0.0  # Student-t errors with these degrees of freedom (fixed); 0: normal
 
     @property
     def sizes(self) -> tuple[int, int, int]:
         return shared_sizes(self.rows)
 
     def family(self, i: int) -> ParticleFamily:
-        return ParticleFamily(self.shapes[i].layout, self.prior, self.nmax, self.fixed_sigma_ft)
+        return ParticleFamily(self.shapes[i].layout, self.prior, self.nmax, self.fixed_sigma_ft, self.obs_nu)
 
     def params_for(self, shared: ParticleParams, i: int) -> ParticleParams:
         return gather(shared, self.shapes[i])
@@ -307,7 +308,7 @@ class NetworkFamily:
         return scatter(st, self.shapes[i], self.sizes)
 
     def m_step(self, stats: SuffStats) -> ParticleParams:
-        return m_step(stats, self.prior, self.fixed_sigma_ft)
+        return m_step(stats, self.prior, self.fixed_sigma_ft, self.obs_nu)
 
 
 @dataclass(frozen=True)
