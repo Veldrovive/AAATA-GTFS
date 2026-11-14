@@ -70,6 +70,15 @@ particle Gibbs with ancestor sampling** (PGAS-SAEM). Background: [bus-position-m
   iteration 140 when stopped. **To decide with the user** before more real fits: how to
   stop the σ → 0 degeneracy (σ floor or prior, bounded steps), and whether to choose starts
   on forecast CRPS rather than likelihood.
+- **E030 (2026-11-14, the speed law; "The speed law" below):** three optional parts, exact and
+  tested (regimes per segment visit, time-of-day offsets, empirical-Bayes shrinkage of the
+  step laws), on `shp-4-55` with σ held at 45 ft (CPU, 60 trips, N 200, 100 iterations). None
+  stops the step spreads widening (p90 of σ_s 0.73–0.83 in every variant); the worst tail is a
+  pair of signals 412 ft apart that the fits jump through (median step 60–100 mph). Time-of-day
+  offsets cut CRPS at 600 / 900 s by 3.5–6.5% / 6–8% in two chains; regimes (fitted as rare
+  crawls) and shrinkage (EB pools σ_s: ν0 → ∞ inside SAEM) are within chain noise. Two sampler
+  seeds of the same model differ by 0.27 per observation in held-out likelihood: compare
+  variants over several chains.
 - **Next (before E024):** P003's first experiment: the particle model against E019 / E023 on the same
   test trips (`particle_study.py real` with E019's data range, seed and validation days,
   from a clean commit).
@@ -531,6 +540,15 @@ and pulls a 3-step segment to the shared spread; SAEM recovers time-of-day offse
 regression: on trips with a regime mixture (40% of visits at 40% speed), started at the truth,
 the plain model drifts (in simulation through the queue: entry ×3+, exit down; σ_s barely moves),
 the regime model stays at the truth, and from uninformed values finds Δ and P(slow).
+
+**Results (E030).** See the notebook entry for the tables. In short: the step spreads widen in
+every variant; time-of-day offsets are the one gain beyond the chain's own spread (CRPS at 10 /
+15 min −3.5 to −6.5% / −6 to −8%, weekday afternoons and evenings slowest); regimes are fitted
+as rare crawls (P(slow) ~0.05 at a third of the speed), not as a fast / slow mixture; empirical
+Bayes inside SAEM pools every segment's spread (the imputed statistics inherit the start's
+homogeneity, so ν0 → ∞). The widest tails come from element artefacts (segment 44 of
+`shp-4-55`: two OSM signals 412 ft apart that the fits jump through), so the next step is to
+look at what the wide steps explain on those segments, not more speed-law structure.
 
 A finding from writing the regression test: in simulation the plain model absorbs regime-type
 overdispersion with **queueing**, not with σ_s, and σ_s moves slowly from wherever it starts

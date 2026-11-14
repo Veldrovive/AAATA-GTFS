@@ -4,6 +4,10 @@
   after 2 of 8 starts: both reached a degenerate σ → 1 ft optimum that beats E019 on test
   likelihood but forecasts worse. Needs a decision (σ floor / prior, bounded steps, or
   choosing starts on CRPS) before the rest of E024 and the comparison below.
+- **E030 (2026-11-14, the speed law, CPU):** with σ held at 45 ft, regimes per segment visit,
+  time-of-day offsets and empirical-Bayes shrinkage of the step laws (optional parts, all
+  exact); only the time-of-day offsets help beyond chain noise (CRPS 600 / 900 s −3.5 to −6.5% /
+  −6 to −8%), none stops the step spreads widening. Single chains need repeating to compare.
 - **Design, implementation and earlier results:** [tasks/particle-model.md](../../tasks/particle-model.md).
 
 ## Why

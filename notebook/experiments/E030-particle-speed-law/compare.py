@@ -88,7 +88,31 @@ def main() -> None:
                 bs = d[boot].sum(1) / np.maximum(n[boot].sum(1), 1)
                 cells.append(f"{est:+.1f} [{np.quantile(bs, 0.025):+.1f}, {np.quantile(bs, 0.975):+.1f}]")
             out(f"| {v} | " + " | ".join(cells) + " |")
+    if "baseline_s1" in runs and "tod_s1" in runs:
+        out("\n## Sampler seed 1: tod_s1 against baseline_s1 (paired, as above)\n")
+        out("| Δ log-lik per obs | Δ CRPS 60 s | 300 s | 600 s | 900 s |")
+        out("|---|---|---|---|---|")
+        out("| " + " | ".join(paired(runs["baseline_s1"][1], runs["tod_s1"][1])) + " |")
     (RUNS / "compare.txt").write_text("\n".join(lines) + "\n")
+
+
+def paired(zb: dict[str, np.ndarray], z: dict[str, np.ndarray]) -> list[str]:
+    """`z` − `zb` per test trip: log-lik per observation and CRPS per horizon, with 95% bootstrap intervals."""
+    rng = np.random.default_rng(0)
+    n_trips = len(zb["test_n_obs"])
+    boot = rng.integers(0, n_trips, (2000, n_trips))
+    hs = list(zb["horizons"])
+    nobs = zb["test_n_obs"].astype(float)
+    d_ll = z["test_ll"].mean(0) - zb["test_ll"].mean(0)
+    bs = d_ll[boot].sum(1) / nobs[boot].sum(1)
+    cells = [f"{d_ll.sum() / nobs.sum():+.4f} [{np.quantile(bs, 0.025):+.4f}, {np.quantile(bs, 0.975):+.4f}]"]
+    for h in HORIZONS:
+        k = hs.index(h)
+        n = zb["test_trip_n"][:, k]
+        d = z["test_trip_crps"][:, k] - zb["test_trip_crps"][:, k]
+        bs = d[boot].sum(1) / np.maximum(n[boot].sum(1), 1)
+        cells.append(f"{d.sum() / n.sum():+.1f} [{np.quantile(bs, 0.025):+.1f}, {np.quantile(bs, 0.975):+.1f}]")
+    return cells
 
 
 if __name__ == "__main__":

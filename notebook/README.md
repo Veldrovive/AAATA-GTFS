@@ -123,7 +123,11 @@ every experiment.
 The particle model (plan P003) builds hypotheses 1–4 and 6 into one continuous-position
 model fitted by PGAS-SAEM. Its first experiment (E024, stopped after 2 of 8 starts) found a
 degenerate optimum at σ → 0 (paths threading the pings, unbounded step tails) that wins on
-likelihood but forecasts worse than E019 / E023: its likelihood can't choose its starts as is.
+likelihood but forecasts worse than E019 / E023: its likelihood can't choose its starts as is. E030
+(σ held at 45 ft, one shape, CPU) found time-of-day offsets in the particle model's speed law worth
+5–8% of CRPS at 10–15 min, as E020 did for the grid model (hypotheses 16, 17), while per-visit
+regimes and shrinkage don't stop the step spreads widening; single SAEM chains of 100 iterations
+differ by 0.27 per observation in held-out likelihood, so particle variants need several chains.
 
 ## Plans
 
@@ -174,4 +178,4 @@ Held-out log-likelihood is per observation (higher is better); CRPS in ft at 60 
 | [E024](experiments/E024-particle-start-dependence/README.md) | 11-12 | The particle model (P003) on route 4, E019's split: how do its fits depend on the start, sampler seed and settings? Against E019 / E023 on the same test trips? | Stopped after 2 of 8 starts (GPUs needed). Both low-σ starts reach a degenerate optimum, σ → 1 ft with unbounded step tails: test log-lik −6.86 (better than E019's −6.98) but CRPS +90 to +190 ft worse than E019 / E023 at 60–900 s. Validation likelihood would choose it | stopped |
 | [E025](experiments/E025-particle-network-washtenaw/README.md) | 11-12 | Does the particle model fit routes 4 and 104 with parameters shared through the street network (P002), and how do its per-shape test scores compare with E019 / E023? | Stopped by the user after ~120 of 400 burn-in iterations of the first start (GPUs needed); nothing saved but the log. σ fell 58 → 6.6 ft from iteration 40 (low-σ collapse, as E024) while a few groups' step laws widened without bound (step cap doubled to 12,000 ft, 4× slower) | stopped |
 | [E026](experiments/E026-particle-network-fixed-sigma/README.md) | 11-13 | E025 (routes 4 and 104 sharing the network) with σ held at 45 ft: does it stop the collapse, and how do per-shape forecasts compare with E019 / E023? | | planned |
-| [E030](experiments/E030-particle-speed-law/README.md) | 11-14 | The particle model's speed law on `shp-4-55` (CPU, 60 trips, σ held at 45 ft): do regimes per segment visit, time-of-day offsets or empirical-Bayes shrinkage stop the step spreads widening, and do they forecast better? | | planned |
+| [E030](experiments/E030-particle-speed-law/README.md) | 11-14 | The particle model's speed law on `shp-4-55` (CPU, 60 trips, σ held at 45 ft): do regimes per segment visit, time-of-day offsets or empirical-Bayes shrinkage stop the step spreads widening, and do they forecast better? | None stops the widening (p90 of σ_s 0.73–0.83 in all; the worst tail is a signal pair the model jumps). Time-of-day offsets: CRPS 600 / 900 s −40 to −76 / −82 to −111 ft vs baseline in two chains (1,093 / 1,223 vs E019's 1,126 / 1,312); regimes fit rare crawls (P 0.05, ×0.3), EB shrinkage pools σ_s (ν0 → ∞): both within the chain's own spread (two seeds of baseline differ by 0.27 log-lik, ~30 ft CRPS) | done |

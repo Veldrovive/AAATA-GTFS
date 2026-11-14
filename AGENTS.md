@@ -627,3 +627,7 @@ restarted (E019).
   particle model's per-light queue position `Q`; its several local optima (the same
   lesson) are why real fits run `--starts` chosen on validation days. Real trips get the
   main line's `trim_terminal_waits` (by default; `--keep-layovers` not to).
+  Single SAEM chains differ a lot: two sampler seeds of the same 100-iteration real fit differed
+  by 0.27 per observation in held-out likelihood and ~30 ft of CRPS (E030), so compare variants
+  over several chains. Empirical-Bayes hyperparameters estimated inside SAEM from imputed
+  statistics inherit the start's homogeneity (E030: the step-law prior went to ν0 → ∞).
