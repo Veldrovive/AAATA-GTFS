@@ -672,6 +672,13 @@ restarted (E019).
   particle model's per-light queue position `Q`; its several local optima (the same
   lesson) are why real fits run `--starts` chosen on validation days. Real trips get the
   main line's `trim_terminal_waits` (by default; `--keep-layovers` not to).
+  **σ free collapses on full-size fits** (E031: routes 4 and 104, 150 trips per shape, 400
+  iterations): σ → 1 ft by iteration ~200 in every seed even with Student-t errors and the
+  E029 / E030 parts; E028's non-collapsing σ-free fits were small and short. The collapsed fits
+  win on likelihood and lose on CRPS. The visualiser doubles the step cap like the scripts
+  (their step tails are huge). Ping density along a shape measures time spent there (pings are
+  ~31 s apart): a stretch with few pings (the US-23 interchange on Washtenaw, E031) gets a fast
+  step law from the data, not from the model.
   Single SAEM chains differ a lot: two sampler seeds of the same 100-iteration real fit differed
   by 0.27 per observation in held-out likelihood and ~30 ft of CRPS (E030), so compare variants
   over several chains. Empirical-Bayes hyperparameters estimated inside SAEM from imputed

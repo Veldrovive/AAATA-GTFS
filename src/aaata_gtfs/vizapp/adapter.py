@@ -515,10 +515,27 @@ def _display_modes(mode: np.ndarray, kind: np.ndarray) -> np.ndarray:
     return out
 
 
-def _model(model: ModelData) -> Any:
-    from aaata_gtfs.model.particle.model import ParticleModel
+def _model(model: ModelData, max_step_ft: float | None = None) -> Any:
+    from aaata_gtfs.model.particle.model import MAX_STEP_FT, ParticleModel
 
-    return ParticleModel.build(model.layout, model.params)
+    return ParticleModel.build(model.layout, model.params, MAX_STEP_FT if max_step_ft is None else max_step_ft)
+
+
+def _capped_filter(model: ModelData, *args: Any, **kwargs: Any) -> Any:
+    """`smc.run_filter` on the model, again with twice the step cap whenever a step crossed more elements than
+    its crossing passes allow (fits with wide step laws; the cap only bounds the passes, as in the scripts)."""
+    from aaata_gtfs.model.particle.model import MAX_STEP_FT
+    from aaata_gtfs.model.particle.smc import CrossingCapExceeded
+    from aaata_gtfs.model.particle.smc import run_filter as smc_filter
+
+    cap = MAX_STEP_FT
+    while True:
+        try:
+            return smc_filter(_model(model, cap), *args, **kwargs)
+        except CrossingCapExceeded:
+            if cap > 1e9:
+                raise
+            cap *= 2
 
 
 def _padded(n: int) -> int:
@@ -764,9 +781,8 @@ def run_filter(model: ModelData, trip: TripData, n: int, seed: int, n_bins: int 
     from aaata_gtfs.model.particle.smc import to_host
 
     t_start = time.perf_counter()
-    pm = _model(model)
     n_steps = int(trip.steps[-1])
-    res = smc_filter(pm, _batch(trip), n, _key(seed), keep_particles=True)
+    res = _capped_filter(model, _batch(trip), n, _key(seed), keep_particles=True)
     parts, anc, lw = to_host(res.particles), np.asarray(res.ancestors)[:, 0], np.asarray(res.log_weights)[:, 0]
     x_all, mode_all, kind_all = parts.x[:, 0], parts.mode[:, 0], parts.kind[:, 0]
     rng = np.random.default_rng([seed, 6])
@@ -849,7 +865,7 @@ def smoothed_paths(model: ModelData, trip: TripData, n: int, m: int, seed: int) 
     out = []
     ref = None
     for i in range(m):
-        ref = smc_filter(pm, batch, n, jax.random.fold_in(key, i), reference=ref, keep_path=True).path
+        ref = _capped_filter(model, batch, n, jax.random.fold_in(key, i), reference=ref, keep_path=True).path
         out.append(np.asarray(pm.positions(ref))[: n_steps + 1, 0].astype(np.float32))
     return np.stack(out), time.perf_counter() - t0
 

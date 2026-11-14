@@ -1,8 +1,8 @@
 # E031: the overnight keepers combined, routes 4 and 104 sharing the network (GPU)
 
 - **Date:** 2026-11-14
-- **Status:** planned
-- **Commit:** (the commit that adds this entry; each log's `code:` line)
+- **Status:** done
+- **Commit:** 5c37790 (every log's `code:` line, clean)
 - **Data:** E025 / E026's: `--start 2026-10-25T19:00 --end 2026-11-08T06:20` (local), the main
   database (`/scratch4/home/adempst/projects/AAATA-GTFS/data`, read-only), E019's split (`--seed 0
   --holdout 0.25`, validation days 11-04 and 11-07), at most 150 training trips per shape; test
@@ -120,5 +120,95 @@ JAX_PLATFORMS=cpu uv run scripts/viz_app.py --data-path /scratch4/home/adempst/p
 ```
 
 ## Results
+Ran 2026-11-14 on GPUs 0 and 1 (tmux `AAATA:E031-g0`, `E031-g1`, `E031-g0b`), all from 5c37790
+(clean). Timing as measured: 8.7–10.3 s per iteration (~1 h per seed; the step cap doubled to
+6,000–12,000 ft on every shape, 28 / 38 times, without slowing the GPU step much); validation
+scoring 1–3 min per seed, test scoring ~10 min. `combined` 11:40–14:55, `trip` 11:39–15:05,
+`e026` (rescoring) 14:55–15:10, `combined_start0` (scoring the log-likelihood choice) 15:12–15:25.
+The `notod` ablation was **not run** (see Conclusions: on collapsed fits it would answer nothing).
+Note: `--seed-starts` starts from the base values, so the starts began at σ 50 ft (the uninformed
+value), not the 45 ft of `--start-sigmas` (only `start_values` uses that); immaterial here.
+Logs, `compare.py`'s output (`runs/compare.txt`), fits (`runs/<run>/`) in `runs/`.
+
+**σ collapsed to the 1 ft floor in every seed of both runs** (σ 66 ft at iteration 1, 21–27 ft
+at 100, 1.1–1.3 ft at 200, 1.0 ft at 400; the trip run's chosen seed 5.4 ft), as in E024 / E025,
+despite the Student-t errors; ESS/N fell to 0.10 and the share of each path that changed per
+sweep to 0.23–0.32 (paths threading the pings). Hypothesis 1 (σ 60–140 ft) was wrong: E028's
+σ-free fits that didn't collapse were 100 iterations at N 200 on 60 trips; with 150 trips per
+shape, N 500 and 400 iterations, the collapse happens.
+
+Starts (validation N 4,000; CRPS = mean over 60–900 s):
+
+| run | seed 0 | seed 1 | seed 2 | chosen by CRPS / by log-lik |
+|---|---|---|---|---|
+| combined | −6.869, 1,127 ft | −6.890, 1,146 ft | −6.872, 1,127 ft | 2 / 0 |
+| trip | −7.302, 2,400 ft | −7.280, 1,586 ft | −7.153, 1,345 ft | 2 / 2 |
+
+Test, CRPS ft at 60 / 300 / 600 / 900 s (paired differences against E026 rescored here, 95%
+bootstrap over test trips, in `runs/compare.txt`):
+
+| shape | E031 combined (chosen, seed 2) | seed 0 (log-lik choice) | E031 trip | E026 (rescored) | E019 / E023 |
+|---|---|---|---|---|---|
+| shp-4-55 (216 trips) | −6.752; 385 / 853 / 1,225 / 1,416 | −6.749; 443 / 901 / 1,254 / 1,430 | −7.095; 488 / 1,056 / 1,581 / 1,910 | −6.929; 316 / 786 / 1,153 / 1,351 | 309 / 774 / 1,126 / 1,312 · 301 / 765 / 1,111 / 1,298 |
+| shp-4-06 (197) | −6.980; 455 / 850 / 1,063 / 1,171 | −7.004; 419 / 819 / 1,034 / 1,144 | −7.047; 554 / 1,062 / 1,437 / 1,642 | −7.080; 373 / 807 / 1,070 / 1,227 | 320 / 714 / 928 / 1,017 · 314 / 716 / 949 / 1,050 |
+| shp-104-02 (3) | −7.059; 456 / 1,550 / 1,991 / 2,680 | −7.067; 432 / 1,333 / 1,838 / 2,457 | −7.266; 600 / 1,932 / 3,284 / 4,527 | −7.255; 381 / 1,170 / 1,674 / 2,423 | 423 / 861 / 1,030 / 1,224 · 423 / 829 / 946 / 1,051 |
+| shp-104-52 (38) | −5.771; 467 / 973 / 1,369 / 1,564 | −5.827; 499 / 1,006 / 1,401 / 1,583 | −7.189; 800 / 1,324 / 1,827 / 2,146 | −6.469; 331 / 778 / 1,121 / 1,301 | 290 / 731 / 997 / 1,090 · 258 / 719 / 1,060 / 1,207 |
+| all four | −6.754; 423 / 867 / 1,177 / 1,338 | −6.768; 439 / 880 / 1,182 / 1,336 | −7.085; 547 / 1,089 / 1,553 / 1,836 | −6.949; 341 / 795 / 1,119 / 1,301 | |
+
+(Constant speed, all four: 636 / 1,836 / 2,430 / 2,446. E026 rescored matches its own log within
+±3 ft and 0.01 on route 4's shapes; within 9–26 ft and 0.03 on route 104's (new forecast and
+likelihood draws on few trips).)
+
+- **combined vs E026 (paired):** test log-likelihood **higher** on every shape (`shp-4-55` +0.177
+  [+0.127, +0.224], `shp-4-06` +0.100, `shp-104-52` +0.70) but CRPS **worse** at every horizon on
+  `shp-4-55` (+65 to +71 ft, all intervals above 0) and `shp-104-52` (+136 to +263 ft); on `shp-4-06`
+  worse at 60–300 s (+82 / +43) and better at 900 s (−55 [−90, −16]). E024's pattern: the σ → 1 ft
+  optimum wins on likelihood and loses on forecasts. 80% coverage similar (0.75–0.77 at 60 s).
+- **trip vs combined:** worse everywhere (−0.07 to −1.4 log-lik; +100 to +500 ft CRPS at 900 s on
+  route 4), running slow (bias −1,231 / −1,551 ft at 600 / 900 s on `shp-4-55`; E027's sign), and
+  two of its seeds are far worse on validation (2,400 and 1,586 ft): the trip factor is not kept.
+- **Seed choice:** validation CRPS chose seed 2 (1,127.0 ft), log-likelihood seed 0 (−6.869 vs
+  −6.872), a near tie on both. On test seed 2 is better on `shp-4-55` (−57 [−162, +3] ft at 60 s)
+  and `shp-104-52`, worse on `shp-4-06` (+27 to +36 ft, intervals above 0): seed noise of
+  ~30–60 ft, as E029 found.
+- **Sanity (chosen combined):** effective speed 20–22 mph on the three sampled shapes (E026: 27–28)
+  and 498 mph on the 10-trip `shp-104-02` (absurd; E026: 57); model end-to-end 46.8 / 45.8 min vs
+  observed 41.1 / 39.2 min on route 4 (slow, as the negative biases); P(hold) 0.05–0.10 at route 4's
+  timepoints (E026 0.29–0.41: the collapsed paths explain early waits as queues); Q medians
+  122–156 ft; P(red) medians 0.39–0.50; queue exit r 0.029 (~35 s queues). Shared parts:
+  acceleration factors 0.04, 0.15, 0.30, 0.32, 0.37, 0.52, 0.66, 0.82 (a ~2.5 ft/s² start over the
+  first ~4 s, then slower: physical, like E029); time-of-day offsets all ×1.12–1.28 (a common shift
+  against `seg_mu`, the levels identified only by their weak prior) with weekday 15–18 h the slowest
+  (×1.12) and weekend mornings the fastest (×1.27): a ~15% range, as E030; t errors with ε 0.010.
+  Step spreads: median σ_s 0.54, 90th percentile 0.78, max 2.88; 17 of 202 groups above 0.8 (E026:
+  36, with σ held); widest step at its 1e-6 quantile 21,000–175,000 ft on the three sampled shapes
+  (5.9 × 10⁸ on `shp-104-02`): the tails still blow up.
+- **Viewer:** `scripts/viz_app.py --models-dir .../runs` lists all 16 shape fits (4 runs × 4
+  shapes) without errors; simulate, filter and forecast work on the chosen fits after making the
+  visualiser double the step cap like the scripts (`vizapp.adapter._capped_filter`; the collapsed
+  fits' step tails crossed more elements than the default cap). The visualiser uses time code 0 for
+  the time-of-day offsets (its trips carry none): a small display approximation.
 
 ## Conclusions
+- **σ free collapses on the network fit even with the overnight keepers** (Student-t errors,
+  acceleration, time-of-day offsets, and with the trip factor): every seed reaches σ ≈ 1 ft by
+  iteration 200. The likelihood rewards it (+0.10 to +0.70 per observation over E026 on test) and
+  forecasts pay for it (+40 to +260 ft CRPS on three of four shapes). E028's "σ free is fine" held
+  only for short, small runs. So the observation-noise question is not settled by these parts:
+  **decision for the user** — hold σ (E026's 45 ft, which forecast best of everything here), put a
+  floor / prior on it, or keep it free but choose by CRPS *over iterations* (not just over seeds).
+- **Validation CRPS and likelihood point in opposite directions across models** (combined beats
+  E026 on likelihood, loses on CRPS), and disagree on seeds within a model (near ties). Choosing
+  seeds by CRPS was the right call for `shp-4-55` here; the seed effect (~30–60 ft) is as large as
+  E029 / E030 measured.
+- **The per-trip speed factor hurts** in the network fit (slow bias, worse on every shape, unstable
+  seeds): not kept, as hypothesised (and E027).
+- **The parts themselves behave physically** (acceleration ~2.5 ft/s², ~15% time-of-day range,
+  t errors take the backward jumps) but can't be judged on collapsed fits; the time-of-day level is
+  confounded with `seg_mu` (only its weak prior pins it), harmless for forecasts.
+- **Segment 44** is a ping hole on the US-23 interchange, not a signal-modelling problem
+  (Part 3 above); `--merge-lights-ft` exists but isn't recommended as a default.
+- **Not run:** the `notod` ablation (on collapsed fits it would compare two degenerate optima).
+  **Next** (for the user to choose): the combined parts with σ held at 45 ft (E026's setting) and
+  three seeds chosen by CRPS — the direct test of the keepers on top of E026; or a σ floor
+  (e.g. 20–30 ft) with σ otherwise free.

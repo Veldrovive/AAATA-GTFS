@@ -11,6 +11,11 @@
   time-of-day offsets and empirical-Bayes shrinkage of the step laws (optional parts, all
   exact); only the time-of-day offsets help beyond chain noise (CRPS 600 / 900 s −3.5 to −6.5% /
   −6 to −8%), none stops the step spreads widening. Single chains need repeating to compare.
+- **E031 (2026-11-14, GPUs 0/1, routes 4 and 104 on the network):** the four overnight branches
+  merged (all parts exact, any combination; `test_particle_combined.py`). Acceleration +
+  time-of-day offsets + Student-t errors with σ free: σ collapsed to 1 ft in every seed; test
+  likelihood above E026, CRPS worse on 3 of 4 shapes; the per-trip factor worse still. Pending a
+  decision: hold σ at 45 ft (E026) or floor it, then rerun the combination with seeds chosen by CRPS.
 - **Design, implementation and earlier results:** [tasks/particle-model.md](../../tasks/particle-model.md).
 
 ## Why

@@ -132,23 +132,22 @@ model fitted by PGAS-SAEM. Its first experiment (E024, stopped after 2 of 8 star
 degenerate optimum at σ → 0 (paths threading the pings, unbounded step tails) that wins on
 likelihood but forecasts worse than E019 / E023: its likelihood can't choose its starts as is.
 E028: TheRide's AVL repeats a standing bus's fix exactly (12% of pings), but modelling that
-(held fixes) makes forecasts worse; σ isn't GPS noise but absorbs the dynamics' misfit, and the
-forecasts are best with σ free and large (σ 80–140 ft; Student-t errors a little better on
-likelihood). A prior or floor near GPS accuracy hurts. On 60 trips of `shp-4-55`, σ-free particle
-fits match E019's CRPS from 5 min ahead and lose ~20 ft at 60 s; choose by validation CRPS.
-likelihood but forecasts worse than E019 / E023: its likelihood can't choose its starts as is. E030
-(σ held at 45 ft, one shape, CPU) found time-of-day offsets in the particle model's speed law worth
-5–8% of CRPS at 10–15 min, as E020 did for the grid model (hypotheses 16, 17), while per-visit
-regimes and shrinkage don't stop the step spreads widening; single SAEM chains of 100 iterations
-differ by 0.27 per observation in held-out likelihood, so particle variants need several chains.
-likelihood but forecasts worse than E019 / E023: its likelihood can't choose its starts as is. E027 (CPU,
-`shp-4-55`, 60 trips): the step-spread widening comes partly from speed that persists over time
-(simulated persistent-speed trips make the plain model drift, a matching variant doesn't), but on
-real trips a per-trip speed factor gains only +0.04 per observation and forecasts slow at
-10–15 min, and an AR(1) speed deviation can't be fitted by SAEM as is (the sampler mixes too
-slowly at ρ ≈ 0.998, so EM stops short of the likelihood's maximum). σ free settles at ~100–140
-ft from a 45 ft start, where the plain model forecasts as well as E019 at 5–15 min. Bootstrap
-held-out likelihoods at N 1,000 are ~0.1 per observation low.
+(held fixes) makes forecasts worse; σ isn't GPS noise but absorbs the dynamics' misfit; on 60
+trips of `shp-4-55` (100 iterations, N 200) σ-free fits settled at 80–140 ft and matched E019's
+CRPS from 5 min ahead (Student-t errors a little better on likelihood). E030 (σ held at 45 ft)
+found time-of-day offsets in the particle model's speed law worth 5–8% of CRPS at 10–15 min, as
+E020 did for the grid model (hypotheses 16, 17), while per-visit regimes and shrinkage don't stop
+the step spreads widening; single SAEM chains differ by 0.27 per observation, so particle variants
+need several chains. E027: a per-trip speed factor gains +0.04 per observation on one shape but
+forecasts slow at 10–15 min; an AR(1) speed deviation can't be fitted by SAEM as is. Bootstrap
+held-out likelihoods at N 1,000 are ~0.1 per observation low (use N ≥ 4,000).
+**E031 (the keepers combined, routes 4 and 104 on the network, 150 trips per shape, 400
+iterations): σ free collapses to 1 ft in every seed after all**, with Student-t errors,
+acceleration and time-of-day offsets; the collapsed fits beat E026 (σ held at 45 ft) on test
+likelihood and lose on CRPS on three of four shapes; the trip factor makes everything worse. So
+on full-size fits σ must be held or bounded; which (and whether to choose iterates by CRPS) is a
+decision pending with the user. Gaps in the pings (segment 44: the US-23 interchange) drive some
+of the widest step laws.
 
 ## Plans
 
@@ -203,4 +202,4 @@ Held-out log-likelihood is per observation (higher is better); CRPS in ft at 60 
 | [E029](experiments/E029-particle-stops-signals/README.md) | 11-14 | Particle model, literature-driven stop / signal parts on `shp-4-55` (E027's protocol): acceleration from standstill, early-aware dwells; against the plain model and E019 | Two sampler seeds of the *same* model differ by 0.33 log-lik / 28 ft CRPS 60 s, as much as any variant. Acceleration (fitted ~2–3 ft/s²) is the only consistent gain: +0.06 to +0.18 log-lik vs base of the same seed (one tie), CRPS 60 s −0 to −47 ft, nothing beyond 5 min; moves delay out of dwells / reds / queues, step-spread p90 0.74 → 0.67, tails unchanged. Early dwells: real at the main timepoint (early 63% stop ~75 s, late 3%), no score gain, worse with acceleration. Stop offsets not needed (AVL snaps to stops) | done |
 | [E030](experiments/E030-particle-speed-law/README.md) | 11-14 | The particle model's speed law on `shp-4-55` (CPU, 60 trips, σ held at 45 ft): do regimes per segment visit, time-of-day offsets or empirical-Bayes shrinkage stop the step spreads widening, and do they forecast better? | None stops the widening (p90 of σ_s 0.73–0.83 in all; the worst tail is a signal pair the model jumps). Time-of-day offsets: CRPS 600 / 900 s −40 to −76 / −82 to −111 ft vs baseline in two chains (1,093 / 1,223 vs E019's 1,126 / 1,312); regimes fit rare crawls (P 0.05, ×0.3), EB shrinkage pools σ_s (ν0 → ∞): both within the chain's own spread (two seeds of baseline differ by 0.27 log-lik, ~30 ft CRPS) | done |
 | [E027](experiments/E027-persistent-speed/README.md) | 11-13 | A persistent speed state in the particle model (per-trip factor, AR(1) deviation, both): does it stop the step-spread drift (simulated and `shp-4-55`, CPU) and improve likelihood, CRPS and coverage against plain and E019? | Simulated: yes (plain's σ_s 90% 0.75, variants 0.58–0.64, parameters recovered). Real: σ_s bulk lower but tails stay; trip factor +0.04 held-out ll but worse 600–900 s CRPS (slow bias); AR(1) fits worse (SAEM not at a likelihood maximum: the sampler mixes too slowly at ρ ≈ 0.998); coverage not improved. Bootstrap ll at N 1,000 ~0.1 low | done |
-| [E031](experiments/E031-particle-network-combined/README.md) | 11-14 | The overnight keepers combined (acceleration, time-of-day offsets, Student-t errors; and the per-trip speed factor on GPU 1), σ free, routes 4 and 104 sharing the network, three sampler seeds chosen on validation: better than E026 on the same test trips? | | planned |
+| [E031](experiments/E031-particle-network-combined/README.md) | 11-14 | The overnight keepers combined (acceleration, time-of-day offsets, Student-t errors; + per-trip speed factor on GPU 1), σ free, routes 4 and 104 sharing the network, three sampler seeds chosen on validation: better than E026 on the same test trips? | No: σ collapsed to 1 ft in every seed (as E024/E025), Student-t notwithstanding. Combined: test log-lik +0.10 to +0.70 over E026 rescored, CRPS worse on 3 of 4 shapes (`shp-4-55` +65–71 ft); trip factor worse everywhere (slow bias). Validation CRPS chose seed 2, log-lik seed 0 (near ties; ~30–60 ft seed noise). Parts physical (accel ~2.5 ft/s², ~15% tod range). Segment 44 = ping hole on the US-23 interchange. Decision needed: hold / floor σ | done |

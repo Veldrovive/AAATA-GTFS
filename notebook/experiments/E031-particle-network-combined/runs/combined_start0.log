@@ -1,0 +1,390 @@
+command: scripts/particle_study.py network --device gpu --data-path /scratch4/home/adempst/projects/AAATA-GTFS/data --start 2026-10-25T19:00 --end 2026-11-08T06:20 --seed 0 --holdout 0.25 --val-dates 20261104,20261107 --routes 4,104 --max-trips 150 --init-speeds observed --max-step-ft 3000 --ll-particles 4000 --ll-repeats 2 --val-ll-particles 4000 --forecast-particles 500 --forecast-samples 200 --max-horizon 900 --score-only --init notebook/experiments/E031-particle-network-combined/runs/combined/start0.npz --particles 500 --accel-steps 8 --tod-offsets --obs-nu 4 --out notebook/experiments/E031-particle-network-combined/runs/combined_start0
+code: 5c37790; data: 2026-10-25T19:00:00-04:00 to 2026-11-08T06:20:00-05:00
+JAX on 1 gpu device(s), 1 shard(s)
+network and trips: loaded from /scratch4/home/adempst/projects/AAATA-GTFS/data/cache/trips/484fac469d51bbed3141fc59.pkl
+network (static 18b3288bc4f1, routes 4,104): 202 parameter groups (median 352 ft), 84 lights, 83 (stop, route) rows
+  static:18b3288bc4f1:shp-4-55: 45391 ft, 88 speed segments (15 boundaries, 86 groups), 34 stops (5 timepoints), 38 lights; shared 87%; 150 training trips (11790 observations; 0 longer than 7200 s left out), 97 validation, 216 held out; 0 with pings in one second dropped
+  static:18b3288bc4f1:shp-4-06: 44833 ft, 88 speed segments (17 boundaries, 87 groups), 33 stops (5 timepoints), 37 lights; shared 78%; 150 training trips (11511 observations; 0 longer than 7200 s left out), 81 validation, 197 held out; 0 with pings in one second dropped
+  static:18b3288bc4f1:shp-104-02: 43827 ft, 72 speed segments (33 boundaries, 72 groups), 6 stops (6 timepoints), 32 lights; shared 78%; 10 training trips (454 observations; 0 longer than 7200 s left out), 0 validation, 3 held out; 0 with pings in one second dropped
+  static:18b3288bc4f1:shp-104-52: 41828 ft, 71 speed segments (31 boundaries, 70 groups), 6 stops (6 timepoints), 33 lights; shared 93%; 101 training trips (9182 observations; 0 longer than 7200 s left out), 12 validation, 38 held out; 0 with pings in one second dropped
+starting speeds observed per group: median 19.9 mph (10–90%: 14.0–26.3)
+[start 0] SAEM: 400 iterations in 104 s
+
+per iteration: 61.21 s (filter 59.75 s; first 61.2 s); mean ESS/N at pings 0.121; share of path seconds changed: 0.418 (burn-in), nan (after), 0.418 (last 10)
+  (step cap raised to 6000 ft)
+  (step cap raised to 6000 ft)
+start 0: validation log-lik -6.8693 ± 0.0110, mean CRPS over 60-900 s 1127.4 ft (186 s)
+
+shared: σ 1.0 ft, outliers 0.0113, τ 0.197, s_Q 0.432, queue exit r 0.029 (mean queue 35 s)
+
+===== shp-4-55 (route 4) =====
+
+| stop | timepoint | p_hold true | p_hold fitted | arrivals | early (informative) |
+|---|---|---|---|---|---|
+| 0 | 1 | nan | 0.50 | 0.0 | 0.0 |
+| 1 | 0 | nan | 0.18 | 146.0 | 1.0 |
+| 2 | 0 | nan | 0.32 | 147.0 | 12.0 |
+| 3 | 0 | nan | 0.03 | 147.0 | 17.0 |
+| 4 | 0 | nan | 0.03 | 147.0 | 28.0 |
+| 5 | 1 | nan | 0.03 | 147.0 | 22.0 |
+| 6 | 0 | nan | 0.19 | 147.0 | 20.0 |
+| 7 | 0 | nan | 0.02 | 147.0 | 31.0 |
+| 8 | 0 | nan | 0.04 | 148.0 | 21.0 |
+| 9 | 0 | nan | 0.04 | 147.0 | 23.0 |
+| 10 | 0 | nan | 0.02 | 147.0 | 22.0 |
+| 11 | 0 | nan | 0.02 | 147.0 | 23.0 |
+| 12 | 0 | nan | 0.02 | 147.0 | 28.0 |
+| 13 | 0 | nan | 0.01 | 147.0 | 31.0 |
+| 14 | 0 | nan | 0.01 | 147.0 | 30.0 |
+| 15 | 0 | nan | 0.01 | 147.0 | 36.0 |
+| 16 | 0 | nan | 0.01 | 147.0 | 39.0 |
+| 17 | 1 | nan | 0.03 | 147.0 | 34.0 |
+| 18 | 0 | nan | 0.01 | 148.0 | 69.0 |
+| 19 | 0 | nan | 0.01 | 148.0 | 72.0 |
+| 20 | 1 | nan | 0.10 | 148.0 | 31.0 |
+| 21 | 0 | nan | 0.20 | 148.0 | 15.0 |
+| 22 | 0 | nan | 0.14 | 148.0 | 14.0 |
+| 23 | 1 | nan | 0.02 | 148.0 | 12.0 |
+| 24 | 0 | nan | 0.02 | 148.0 | 23.0 |
+| 25 | 0 | nan | 0.01 | 148.0 | 30.0 |
+| 26 | 0 | nan | 0.01 | 148.0 | 44.0 |
+| 27 | 0 | nan | 0.01 | 148.0 | 48.0 |
+| 28 | 0 | nan | 0.04 | 148.0 | 62.0 |
+| 29 | 0 | nan | 0.01 | 148.0 | 71.0 |
+| 30 | 0 | nan | 0.01 | 148.0 | 82.0 |
+| 31 | 0 | nan | 0.01 | 148.0 | 84.0 |
+| 32 | 0 | nan | 0.01 | 148.0 | 84.0 |
+| 33 | 0 | nan | 0.01 | 146.0 | 87.0 |
+
+queue position: s_Q 0.432; corr(log Q, W) over sampled reds: -0.001 within lights, +0.122 pooled
+| light | at ft | room ft | prev | Q true | Q fitted | P(red) | red wait s | approaches | reds |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 53 | 53 | stop | nan | 197 | 1.00 | 278 | 3.0 | 3.0 |
+| 1 | 388 | 334 | light | nan | 123 | 0.94 | 22 | 38.0 | 35.0 |
+| 2 | 763 | 375 | light | nan | 106 | 0.65 | 45 | 127.0 | 79.0 |
+| 3 | 1113 | 350 | light | nan | 27 | 0.78 | 20 | 145.0 | 110.0 |
+| 4 | 1688 | 450 | stop | nan | 69 | 0.13 | 24 | 146.0 | 17.0 |
+| 5 | 2513 | 200 | stop | nan | 101 | 0.77 | 16 | 147.0 | 123.0 |
+| 6 | 3513 | 275 | stop | nan | 144 | 0.61 | 21 | 147.0 | 106.0 |
+| 7 | 3988 | 475 | light | nan | 117 | 0.46 | 39 | 147.0 | 66.0 |
+| 8 | 4313 | 325 | light | nan | 67 | 0.12 | 22 | 147.0 | 12.0 |
+| 9 | 4863 | 550 | light | nan | 90 | 0.90 | 17 | 147.0 | 133.0 |
+| 10 | 5888 | 200 | stop | nan | 106 | 0.84 | 23 | 147.0 | 125.0 |
+| 11 | 7988 | 925 | stop | nan | 142 | 0.58 | 34 | 147.0 | 75.0 |
+| 12 | 8638 | 500 | stop | nan | 271 | 0.72 | 17 | 148.0 | 110.0 |
+| 13 | 9088 | 450 | light | nan | 82 | 0.46 | 20 | 148.0 | 83.0 |
+| 14 | 10388 | 1225 | stop | nan | 169 | 0.54 | 20 | 147.0 | 66.0 |
+| 15 | 12938 | 750 | stop | nan | 150 | 0.28 | 17 | 147.0 | 39.0 |
+| 16 | 13738 | 700 | stop | nan | 135 | 0.56 | 22 | 147.0 | 78.0 |
+| 17 | 16963 | 600 | stop | nan | 174 | 0.56 | 40 | 147.0 | 84.0 |
+| 18 | 17638 | 275 | stop | nan | 185 | 0.72 | 18 | 147.0 | 115.0 |
+| 19 | 20013 | 2375 | light | nan | 185 | 0.29 | 31 | 147.0 | 41.0 |
+| 20 | 21338 | 1125 | stop | nan | 199 | 0.52 | 50 | 148.0 | 83.0 |
+| 21 | 23188 | 1175 | stop | nan | 243 | 0.30 | 151 | 148.0 | 48.0 |
+| 22 | 23963 | 525 | stop | nan | 454 | 0.05 | 33 | 148.0 | 11.0 |
+| 23 | 24388 | 425 | light | nan | 103 | 0.00 | 31 | 148.0 | 0.0 |
+| 24 | 25688 | 1300 | light | nan | 111 | 0.38 | 40 | 148.0 | 43.0 |
+| 25 | 25913 | 225 | light | nan | 135 | 0.05 | 28 | 148.0 | 12.0 |
+| 26 | 27813 | 150 | stop | nan | 104 | 0.61 | 17 | 148.0 | 102.0 |
+| 27 | 29388 | 1575 | light | nan | 166 | 0.32 | 16 | 148.0 | 57.0 |
+| 28 | 31488 | 1625 | stop | nan | 178 | 0.58 | 18 | 148.0 | 79.0 |
+| 29 | 32838 | 950 | stop | nan | 177 | 0.39 | 16 | 148.0 | 57.0 |
+| 30 | 33138 | 150 | stop | nan | 122 | 0.20 | 18 | 148.0 | 31.0 |
+| 31 | 35438 | 875 | stop | nan | 110 | 0.36 | 24 | 148.0 | 52.0 |
+| 32 | 38338 | 1300 | stop | nan | 111 | 0.28 | 14 | 148.0 | 46.0 |
+| 33 | 40513 | 825 | stop | nan | 121 | 0.06 | 24 | 148.0 | 8.0 |
+| 34 | 41188 | 125 | stop | nan | 71 | 0.52 | 16 | 148.0 | 84.0 |
+| 35 | 41838 | 650 | light | nan | 16 | 0.14 | 20 | 148.0 | 28.0 |
+| 36 | 43463 | 175 | stop | nan | 142 | 0.48 | 14 | 140.0 | 93.0 |
+| 37 | 43913 | 450 | light | nan | 103 | 0.17 | 17 | 118.0 | 20.0 |
+p_hold (stops after the first): 85% below 0.1, 0% above 0.9; timepoints mean 0.04, others mean 0.05
+last sampled paths: 4.1% of training pings labelled outliers, rms residual of the rest 1.2 ft
+end to end: model 47.2 min without holds (effective speed 19.5 mph length-weighted); training trips 41.1 min (median, scaled to the full length)
+  (step cap raised to 6000 ft)
+held-out log-likelihood per observation: -6.7487 ± 0.0146 (216 trips)
+shp-4-55: held-out forecasts (28 s); constant-speed baseline 12.5 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                  particle            constant speed
+     0  17391        162 (0.54)     132          0 ( nan)       0
+    60  15262        610 (0.77)     443        644 ( nan)     644
+   120  15240        823 (0.80)     596       1026 ( nan)    1026
+   180  15040        970 (0.81)     708       1349 ( nan)    1349
+   240  14962       1112 (0.81)     810       1659 ( nan)    1659
+   300  14780       1242 (0.82)     901       1926 ( nan)    1926
+   360  14619       1353 (0.82)     981       2163 ( nan)    2163
+   420  14533       1445 (0.83)    1053       2350 ( nan)    2350
+   480  14374       1553 (0.83)    1127       2477 ( nan)    2477
+   540  14294       1648 (0.83)    1188       2570 ( nan)    2570
+   600  14135       1743 (0.84)    1254       2614 ( nan)    2614
+   660  14042       1838 (0.84)    1315       2624 ( nan)    2624
+   720  13901       1902 (0.84)    1360       2614 ( nan)    2614
+   780  13823       1953 (0.84)    1397       2574 ( nan)    2574
+   840  13659       1982 (0.85)    1416       2529 ( nan)    2529
+   900  13613       1999 (0.85)    1430       2501 ( nan)    2501
+
+===== shp-4-06 (route 4) =====
+
+| stop | timepoint | p_hold true | p_hold fitted | arrivals | early (informative) |
+|---|---|---|---|---|---|
+| 0 | 1 | nan | 0.50 | 0.0 | 0.0 |
+| 1 | 0 | nan | 0.74 | 148.0 | 3.0 |
+| 2 | 0 | nan | 0.09 | 148.0 | 1.0 |
+| 3 | 0 | nan | 0.53 | 148.0 | 3.0 |
+| 4 | 0 | nan | 0.36 | 148.0 | 3.0 |
+| 5 | 0 | nan | 0.05 | 148.0 | 6.0 |
+| 6 | 0 | nan | 0.05 | 148.0 | 8.0 |
+| 7 | 0 | nan | 0.10 | 148.0 | 13.0 |
+| 8 | 0 | nan | 0.02 | 148.0 | 11.0 |
+| 9 | 0 | nan | 0.02 | 148.0 | 22.0 |
+| 10 | 0 | nan | 0.09 | 148.0 | 11.0 |
+| 11 | 0 | nan | 0.02 | 149.0 | 21.0 |
+| 12 | 1 | nan | 0.11 | 149.0 | 9.0 |
+| 13 | 0 | nan | 0.15 | 149.0 | 5.0 |
+| 14 | 0 | nan | 0.03 | 149.0 | 4.0 |
+| 15 | 1 | nan | 0.33 | 150.0 | 9.0 |
+| 16 | 0 | nan | 0.03 | 150.0 | 13.0 |
+| 17 | 0 | nan | 0.03 | 150.0 | 15.0 |
+| 18 | 0 | nan | 0.04 | 150.0 | 20.0 |
+| 19 | 1 | nan | 0.04 | 150.0 | 14.0 |
+| 20 | 0 | nan | 0.04 | 150.0 | 27.0 |
+| 21 | 0 | nan | 0.01 | 150.0 | 34.0 |
+| 22 | 0 | nan | 0.01 | 150.0 | 45.0 |
+| 23 | 0 | nan | 0.01 | 150.0 | 46.0 |
+| 24 | 0 | nan | 0.01 | 150.0 | 52.0 |
+| 25 | 0 | nan | 0.01 | 150.0 | 60.0 |
+| 26 | 0 | nan | 0.01 | 150.0 | 55.0 |
+| 27 | 0 | nan | 0.01 | 150.0 | 62.0 |
+| 28 | 0 | nan | 0.01 | 150.0 | 58.0 |
+| 29 | 0 | nan | 0.01 | 149.0 | 56.0 |
+| 30 | 1 | nan | 0.11 | 149.0 | 27.0 |
+| 31 | 0 | nan | 0.01 | 148.0 | 70.0 |
+| 32 | 0 | nan | 0.00 | 145.0 | 89.0 |
+
+queue position: s_Q 0.432; corr(log Q, W) over sampled reds: +0.038 within lights, +0.088 pooled
+| light | at ft | room ft | prev | Q true | Q fitted | P(red) | red wait s | approaches | reds |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 1975 | 1975 | stop | nan | 2281 | 0.97 | 92 | 0.0 | 0.0 |
+| 1 | 2425 | 175 | stop | nan | 150 | 0.34 | 22 | 148.0 | 56.0 |
+| 2 | 3175 | 750 | light | nan | 315 | 0.06 | 26 | 148.0 | 7.0 |
+| 3 | 3850 | 500 | stop | nan | 118 | 0.35 | 21 | 148.0 | 49.0 |
+| 4 | 4475 | 625 | light | nan | 69 | 0.55 | 21 | 148.0 | 79.0 |
+| 5 | 5150 | 575 | stop | nan | 175 | 0.53 | 27 | 148.0 | 74.0 |
+| 6 | 7350 | 1200 | stop | nan | 57 | 0.56 | 17 | 148.0 | 85.0 |
+| 7 | 10250 | 350 | stop | nan | 211 | 0.66 | 25 | 148.0 | 105.0 |
+| 8 | 12550 | 1600 | stop | nan | 31 | 0.24 | 17 | 148.0 | 50.0 |
+| 9 | 12825 | 150 | stop | nan | 99 | 0.75 | 18 | 148.0 | 103.0 |
+| 10 | 13119 | 294 | light | nan | 31 | 0.24 | 17 | 148.0 | 13.0 |
+| 11 | 14500 | 425 | stop | nan | 186 | 0.23 | 30 | 148.0 | 24.0 |
+| 12 | 16600 | 175 | stop | nan | 129 | 0.69 | 16 | 149.0 | 104.0 |
+| 13 | 18175 | 1575 | light | nan | 453 | 0.69 | 23 | 149.0 | 107.0 |
+| 14 | 20100 | 650 | stop | nan | 178 | 0.27 | 45 | 149.0 | 39.0 |
+| 15 | 20350 | 250 | light | nan | 80 | 0.02 | 30 | 149.0 | 0.0 |
+| 16 | 21650 | 1300 | light | nan | 190 | 0.38 | 18 | 149.0 | 62.0 |
+| 17 | 22075 | 425 | light | nan | 64 | 0.13 | 22 | 149.0 | 22.0 |
+| 18 | 22875 | 250 | stop | nan | 152 | 0.68 | 22 | 150.0 | 108.0 |
+| 19 | 24325 | 1450 | light | nan | 505 | 0.41 | 32 | 150.0 | 59.0 |
+| 20 | 25987 | 884 | stop | nan | 196 | 0.19 | 27 | 150.0 | 25.0 |
+| 21 | 28387 | 1525 | stop | nan | 294 | 0.45 | 24 | 150.0 | 62.0 |
+| 22 | 28987 | 500 | stop | nan | 101 | 0.00 | 31 | 150.0 | 0.0 |
+| 23 | 32237 | 1800 | stop | nan | 95 | 0.48 | 20 | 150.0 | 77.0 |
+| 24 | 33037 | 650 | stop | nan | 121 | 0.26 | 18 | 150.0 | 37.0 |
+| 25 | 35587 | 600 | stop | nan | 47 | 0.38 | 22 | 150.0 | 61.0 |
+| 26 | 36912 | 1200 | stop | nan | 168 | 0.31 | 22 | 150.0 | 43.0 |
+| 27 | 37362 | 250 | stop | nan | 173 | 0.69 | 21 | 150.0 | 103.0 |
+| 28 | 38062 | 700 | light | nan | 166 | 0.81 | 21 | 150.0 | 127.0 |
+| 29 | 39562 | 300 | stop | nan | 206 | 0.75 | 20 | 149.0 | 112.0 |
+| 30 | 40687 | 900 | stop | nan | 107 | 0.42 | 16 | 148.0 | 65.0 |
+| 31 | 41612 | 850 | stop | nan | 14 | 0.44 | 22 | 147.0 | 65.0 |
+| 32 | 42037 | 425 | light | nan | 256 | 0.61 | 18 | 147.0 | 85.0 |
+| 33 | 43062 | 625 | stop | nan | 121 | 0.62 | 19 | 141.0 | 92.0 |
+| 34 | 43387 | 325 | light | nan | 171 | 0.89 | 15 | 140.0 | 128.0 |
+| 35 | 44262 | 875 | light | nan | 225 | 0.43 | 21 | 137.0 | 64.0 |
+| 36 | 44807 | 545 | light | nan | 197 | 1.00 | 278 | 102.0 | 102.0 |
+p_hold (stops after the first): 78% below 0.1, 0% above 0.9; timepoints mean 0.15, others mean 0.09
+last sampled paths: 6.3% of training pings labelled outliers, rms residual of the rest 1.2 ft
+end to end: model 45.9 min without holds (effective speed 21.7 mph length-weighted); training trips 39.2 min (median, scaled to the full length)
+held-out log-likelihood per observation: -7.0044 ± 0.0057 (197 trips)
+shp-4-06: held-out forecasts (25 s); constant-speed baseline 13.0 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                  particle            constant speed
+     0  14895        123 (0.54)      98          0 ( nan)       0
+    60  12983        588 (0.76)     419        600 ( nan)     600
+   120  12893        787 (0.78)     565        919 ( nan)     919
+   180  12688        907 (0.79)     663       1176 ( nan)    1176
+   240  12507       1039 (0.79)     754       1414 ( nan)    1414
+   300  12288       1131 (0.78)     819       1595 ( nan)    1595
+   360  12067       1222 (0.77)     880       1727 ( nan)    1727
+   420  11900       1296 (0.76)     931       1807 ( nan)    1807
+   480  11775       1340 (0.74)     968       1847 ( nan)    1847
+   540  11533       1400 (0.73)    1003       1878 ( nan)    1878
+   600  11367       1444 (0.71)    1034       1874 ( nan)    1874
+   660  11250       1501 (0.69)    1068       1888 ( nan)    1888
+   720  11033       1537 (0.68)    1087       1885 ( nan)    1885
+   780  10902       1571 (0.66)    1110       1900 ( nan)    1900
+   840  10645       1593 (0.64)    1125       1903 ( nan)    1903
+   900  10547       1626 (0.63)    1144       1915 ( nan)    1915
+
+===== shp-104-02 (route 104) =====
+
+| stop | timepoint | p_hold true | p_hold fitted | arrivals | early (informative) |
+|---|---|---|---|---|---|
+| 0 | 1 | nan | 0.29 | 8.0 | 0.0 |
+| 1 | 1 | nan | 0.53 | 10.0 | 3.0 |
+| 2 | 1 | nan | 0.20 | 10.0 | 0.0 |
+| 3 | 1 | nan | 0.84 | 10.0 | 0.0 |
+| 4 | 1 | nan | 0.68 | 10.0 | 0.0 |
+| 5 | 1 | nan | 0.47 | 9.0 | 1.0 |
+
+queue position: s_Q 0.432; corr(log Q, W) over sampled reds: +0.082 within lights, +0.080 pooled
+| light | at ft | room ft | prev | Q true | Q fitted | P(red) | red wait s | approaches | reds |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 3924 | 3900 | stop | nan | 118 | 0.35 | 21 | 8.0 | 4.0 |
+| 1 | 4544 | 620 | light | nan | 69 | 0.55 | 21 | 9.0 | 8.0 |
+| 2 | 5214 | 574 | stop | nan | 175 | 0.53 | 27 | 10.0 | 7.0 |
+| 3 | 7405 | 2191 | light | nan | 57 | 0.56 | 17 | 10.0 | 6.0 |
+| 4 | 10282 | 2876 | light | nan | 211 | 0.66 | 25 | 10.0 | 5.0 |
+| 5 | 12568 | 2286 | light | nan | 31 | 0.24 | 17 | 10.0 | 3.0 |
+| 6 | 14274 | 574 | stop | nan | 186 | 0.23 | 30 | 10.0 | 2.0 |
+| 7 | 16348 | 2074 | light | nan | 129 | 0.69 | 16 | 10.0 | 3.0 |
+| 8 | 17923 | 1575 | light | nan | 453 | 0.69 | 23 | 10.0 | 5.0 |
+| 9 | 19799 | 1876 | light | nan | 178 | 0.27 | 45 | 10.0 | 1.0 |
+| 10 | 20049 | 250 | light | nan | 80 | 0.02 | 30 | 10.0 | 0.0 |
+| 11 | 21349 | 1300 | light | nan | 190 | 0.38 | 18 | 10.0 | 3.0 |
+| 12 | 21774 | 425 | light | nan | 64 | 0.13 | 22 | 10.0 | 0.0 |
+| 13 | 22542 | 240 | stop | nan | 152 | 0.68 | 22 | 10.0 | 5.0 |
+| 14 | 23995 | 1453 | light | nan | 505 | 0.41 | 32 | 10.0 | 4.0 |
+| 15 | 25315 | 1321 | light | nan | 196 | 0.19 | 27 | 10.0 | 3.0 |
+| 16 | 27698 | 2382 | light | nan | 294 | 0.45 | 24 | 10.0 | 2.0 |
+| 17 | 28301 | 497 | stop | nan | 101 | 0.00 | 31 | 10.0 | 0.0 |
+| 18 | 31542 | 3241 | light | nan | 95 | 0.48 | 20 | 10.0 | 6.0 |
+| 19 | 32334 | 792 | light | nan | 121 | 0.26 | 18 | 10.0 | 1.0 |
+| 20 | 34872 | 2538 | light | nan | 47 | 0.38 | 22 | 10.0 | 3.0 |
+| 21 | 36187 | 1314 | light | nan | 168 | 0.31 | 22 | 10.0 | 1.0 |
+| 22 | 36629 | 442 | light | nan | 173 | 0.69 | 21 | 10.0 | 4.0 |
+| 23 | 37292 | 663 | light | nan | 142 | 0.58 | 34 | 10.0 | 7.0 |
+| 24 | 38675 | 925 | stop | nan | 101 | 0.09 | 31 | 6.0 | 1.0 |
+| 25 | 39725 | 1050 | light | nan | 108 | 0.10 | 30 | 6.0 | 0.0 |
+| 26 | 40630 | 905 | light | nan | 14 | 0.44 | 22 | 6.0 | 2.0 |
+| 27 | 41053 | 423 | light | nan | 256 | 0.61 | 18 | 6.0 | 3.0 |
+| 28 | 42064 | 1011 | light | nan | 71 | 0.22 | 30 | 4.0 | 0.0 |
+| 29 | 42875 | 811 | light | nan | 113 | 0.51 | 29 | 3.0 | 2.0 |
+| 30 | 43450 | 575 | light | nan | 100 | 0.33 | 29 | 3.0 | 1.0 |
+| 31 | 43800 | 350 | light | nan | 197 | 1.00 | 278 | 3.0 | 3.0 |
+p_hold (stops after the first): 0% below 0.1, 0% above 0.9; timepoints mean 0.54, others mean nan
+last sampled paths: 6.8% of training pings labelled outliers, rms residual of the rest 1.3 ft
+end to end: model 39.1 min without holds (effective speed 29.4 mph length-weighted); training trips 27.5 min (median, scaled to the full length)
+held-out log-likelihood per observation: -7.0666 ± 0.0974 (3 trips)
+shp-104-02: held-out forecasts (15 s); constant-speed baseline 18.1 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                  particle            constant speed
+     0    153         77 (0.42)      59          0 ( nan)       0
+    60    135        597 (0.70)     432        906 ( nan)     906
+   120    131        963 (0.68)     700       1284 ( nan)    1284
+   180    130       1272 (0.67)     914       1593 ( nan)    1593
+   240    128       1716 (0.66)    1173       1906 ( nan)    1906
+   300    126       1962 (0.57)    1333       2050 ( nan)    2050
+   360    120       2307 (0.52)    1518       2127 ( nan)    2127
+   420    119       2341 (0.46)    1637       2135 ( nan)    2135
+   480    115       2469 (0.46)    1704       1958 ( nan)    1958
+   540    111       2662 (0.48)    1782       1716 ( nan)    1716
+   600    104       2687 (0.45)    1838       1632 ( nan)    1632
+   660    100       2992 (0.39)    2036       1383 ( nan)    1383
+   720    100       3121 (0.42)    2110       1331 ( nan)    1331
+   780     97       3368 (0.33)    2244       1416 ( nan)    1416
+   840     95       3435 (0.33)    2306       1465 ( nan)    1465
+   900     90       3695 (0.27)    2457       1551 ( nan)    1551
+
+===== shp-104-52 (route 104) =====
+
+| stop | timepoint | p_hold true | p_hold fitted | arrivals | early (informative) |
+|---|---|---|---|---|---|
+| 0 | 1 | nan | 0.50 | 0.0 | 0.0 |
+| 1 | 1 | nan | 0.36 | 101.0 | 30.0 |
+| 2 | 1 | nan | 0.02 | 101.0 | 30.0 |
+| 3 | 1 | nan | 0.14 | 101.0 | 35.0 |
+| 4 | 1 | nan | 0.41 | 101.0 | 16.0 |
+| 5 | 1 | nan | 0.05 | 101.0 | 30.0 |
+
+queue position: s_Q 0.432; corr(log Q, W) over sampled reds: -0.078 within lights, +0.164 pooled
+| light | at ft | room ft | prev | Q true | Q fitted | P(red) | red wait s | approaches | reds |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 227 | 227 | stop | nan | 172 | 0.75 | 257 | 0.0 | 0.0 |
+| 1 | 788 | 561 | light | nan | 62 | 0.50 | 28 | 95.0 | 47.0 |
+| 2 | 1113 | 325 | light | nan | 92 | 0.72 | 34 | 101.0 | 78.0 |
+| 3 | 1950 | 837 | light | nan | 101 | 0.77 | 16 | 101.0 | 68.0 |
+| 4 | 2950 | 1000 | light | nan | 144 | 0.61 | 21 | 101.0 | 45.0 |
+| 5 | 3389 | 439 | light | nan | 61 | 0.26 | 27 | 101.0 | 23.0 |
+| 6 | 4200 | 811 | light | nan | 161 | 0.57 | 25 | 101.0 | 55.0 |
+| 7 | 5250 | 1050 | light | nan | 569 | 0.22 | 155 | 101.0 | 21.0 |
+| 8 | 5897 | 496 | stop | nan | 271 | 0.72 | 17 | 101.0 | 79.0 |
+| 9 | 6349 | 452 | light | nan | 82 | 0.46 | 20 | 101.0 | 39.0 |
+| 10 | 7649 | 1300 | light | nan | 169 | 0.54 | 20 | 101.0 | 65.0 |
+| 11 | 10199 | 2551 | light | nan | 150 | 0.28 | 17 | 101.0 | 33.0 |
+| 12 | 10999 | 800 | light | nan | 135 | 0.56 | 22 | 101.0 | 61.0 |
+| 13 | 14210 | 3211 | light | nan | 174 | 0.56 | 40 | 101.0 | 55.0 |
+| 14 | 14875 | 271 | stop | nan | 185 | 0.72 | 18 | 101.0 | 69.0 |
+| 15 | 17247 | 2372 | light | nan | 185 | 0.29 | 31 | 101.0 | 35.0 |
+| 16 | 18557 | 1310 | light | nan | 199 | 0.52 | 50 | 101.0 | 50.0 |
+| 17 | 20018 | 1461 | light | nan | 243 | 0.30 | 151 | 101.0 | 15.0 |
+| 18 | 20786 | 520 | stop | nan | 454 | 0.05 | 33 | 101.0 | 6.0 |
+| 19 | 21211 | 425 | light | nan | 103 | 0.00 | 31 | 101.0 | 0.0 |
+| 20 | 22515 | 1304 | light | nan | 111 | 0.38 | 40 | 101.0 | 53.0 |
+| 21 | 22741 | 225 | light | nan | 135 | 0.05 | 28 | 101.0 | 4.0 |
+| 22 | 24624 | 1883 | light | nan | 104 | 0.61 | 17 | 101.0 | 43.0 |
+| 23 | 26199 | 1575 | light | nan | 166 | 0.32 | 16 | 101.0 | 30.0 |
+| 24 | 28268 | 2069 | light | nan | 178 | 0.58 | 18 | 101.0 | 58.0 |
+| 25 | 29655 | 988 | stop | nan | 122 | 0.20 | 18 | 101.0 | 15.0 |
+| 26 | 31942 | 2288 | light | nan | 110 | 0.36 | 24 | 101.0 | 46.0 |
+| 27 | 34817 | 2875 | light | nan | 111 | 0.28 | 14 | 101.0 | 17.0 |
+| 28 | 36977 | 2160 | light | nan | 121 | 0.06 | 24 | 101.0 | 10.0 |
+| 29 | 37646 | 115 | stop | nan | 71 | 0.52 | 16 | 101.0 | 44.0 |
+| 30 | 38301 | 655 | light | nan | 16 | 0.14 | 20 | 101.0 | 14.0 |
+| 31 | 39918 | 1617 | light | nan | 142 | 0.48 | 14 | 95.0 | 23.0 |
+| 32 | 40369 | 451 | light | nan | 103 | 0.17 | 17 | 92.0 | 17.0 |
+p_hold (stops after the first): 40% below 0.1, 0% above 0.9; timepoints mean 0.20, others mean nan
+last sampled paths: 4.9% of training pings labelled outliers, rms residual of the rest 1.1 ft
+end to end: model 40.4 min without holds (effective speed 20.0 mph length-weighted); training trips 50.2 min (median, scaled to the full length)
+held-out log-likelihood per observation: -5.8270 ± 0.0015 (38 trips)
+shp-104-52: held-out forecasts (14 s); constant-speed baseline 9.5 mph
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                  particle            constant speed
+     0   3440        293 (0.56)     235          0 ( nan)       0
+    60   3207        685 (0.61)     499        736 ( nan)     736
+   120   3138        883 (0.59)     649       1194 ( nan)    1194
+   180   3104       1049 (0.59)     782       1618 ( nan)    1618
+   240   3041       1198 (0.58)     894       1997 ( nan)    1997
+   300   2998       1371 (0.59)    1006       2374 ( nan)    2374
+   360   2948       1512 (0.58)    1104       2709 ( nan)    2709
+   420   2906       1651 (0.57)    1192       3037 ( nan)    3037
+   480   2866       1779 (0.57)    1281       3342 ( nan)    3342
+   540   2819       1862 (0.56)    1340       3585 ( nan)    3585
+   600   2783       1956 (0.55)    1401       3796 ( nan)    3796
+   660   2724       2035 (0.53)    1448       3942 ( nan)    3942
+   720   2686       2100 (0.53)    1493       4090 ( nan)    4090
+   780   2643       2155 (0.52)    1536       4221 ( nan)    4221
+   840   2598       2180 (0.50)    1562       4301 ( nan)    4301
+   900   2564       2184 (0.49)    1583       4367 ( nan)    4367
+
+===== all shapes =====
+held-out log-likelihood per observation: -6.7676
+held-out forecasts, all shapes (weighted by forecasts)
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                  particle            constant speed
+     0  35879        158 (0.54)     127          0 ( nan)       0
+    60  31587        609 (0.75)     439        636 ( nan)     636
+   120  31402        815 (0.77)     589       1000 ( nan)    1000
+   180  30962        953 (0.78)     698       1306 ( nan)    1306
+   240  30638       1093 (0.78)     797       1593 ( nan)    1593
+   300  30192       1212 (0.78)     880       1836 ( nan)    1836
+   360  29754       1319 (0.78)     955       2040 ( nan)    2040
+   420  29458       1409 (0.77)    1020       2198 ( nan)    2198
+   480  29130       1493 (0.77)    1080       2306 ( nan)    2306
+   540  28757       1573 (0.76)    1131       2389 ( nan)    2389
+   600  28389       1647 (0.76)    1182       2430 ( nan)    2430
+   660  28116       1726 (0.75)    1232       2453 ( nan)    2453
+   720  27720       1780 (0.75)    1267       2462 ( nan)    2462
+   780  27465       1826 (0.74)    1300       2461 ( nan)    2461
+   840  26997       1853 (0.73)    1319       2449 ( nan)    2449
+   900  26814       1875 (0.72)    1336       2446 ( nan)    2446
+
+wrote notebook/experiments/E031-particle-network-combined/runs/combined_start0/summary.json and params.npz

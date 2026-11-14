@@ -7,7 +7,23 @@ particle Gibbs with ancestor sampling** (PGAS-SAEM). Background: [bus-position-m
 (the planned grid-based continuous V1, which this is an alternative to). Notebook plan:
 [P003](../notebook/plans/P003-particle-model.md).
 
-## Current state (2026-11-12)
+## Current state (2026-11-14)
+
+- **E031 (2026-11-14):** the four overnight branches (E027 persistent speed, E028 observation
+  model, E029 stops / acceleration, E030 speed law) are merged; every part stays optional, off by
+  default, nests the plain model draw for draw, and any combination runs (one joint step-law
+  M-step over the cells `[segment, acceleration index, tod bin, regime]`; the trip factor's Gibbs
+  draw uses the other parts' residuals; `tests/test_particle_combined.py` checks E031's combination
+  against the spec, the simulator, Monte Carlo ancestor weights and Geweke, with power checks, and
+  the M-step's stationarity). On the network fit of routes 4 and 104 with σ free, the combination
+  (acceleration K 8, time-of-day offsets, t errors ν 4) **collapsed σ to 1 ft in every seed**: test
+  likelihood above E026's, CRPS worse on 3 of 4 shapes; adding the per-trip speed factor was worse
+  everywhere. Segment 44 of `shp-4-55` (412 ft between the US-23 interchange's signals) is a hole
+  in the pings (their density implies ~70 mph), so its fast step law follows the data;
+  `--merge-lights-ft` can fold close lights but isn't a fix. Next, pending the user: σ held or
+  floored, then the combination again with seeds chosen by validation CRPS.
+
+## State on 2026-11-12
 
 - **The model** (below): continuous position along the shape; log-normal one-second steps
   per segment; a queued mode (stopped in traffic); per light P(red), a per-cycle red time

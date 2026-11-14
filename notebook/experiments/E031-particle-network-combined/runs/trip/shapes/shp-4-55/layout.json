@@ -1,0 +1,455 @@
+{
+ "key": "static:18b3288bc4f1:shp-4-55",
+ "length_ft": 45390.638488556906,
+ "boundaries": [
+  26.570556093491785,
+  79.69218022367671,
+  1712.506633882875,
+  3937.500042909633,
+  7937.504256043958,
+  20737.502322424287,
+  20837.50463241775,
+  21637.5141765986,
+  21812.51778083393,
+  22206.073832398364,
+  32912.519534621526,
+  33112.50112666903,
+  33162.517387419764,
+  33287.501706933326,
+  45362.50259624508
+ ],
+ "elements": [
+  {
+   "kind": "stop",
+   "dist_ft": 0.0,
+   "ref": "1599",
+   "stop_sequence": 1
+  },
+  {
+   "kind": "light",
+   "dist_ft": 53.14111218698558,
+   "ref": "62593486",
+   "stop_sequence": null
+  },
+  {
+   "kind": "light",
+   "dist_ft": 387.51046034006026,
+   "ref": "62559632",
+   "stop_sequence": null
+  },
+  {
+   "kind": "light",
+   "dist_ft": 762.5000207280887,
+   "ref": "62542022+3992085326",
+   "stop_sequence": null
+  },
+  {
+   "kind": "light",
+   "dist_ft": 1112.5057945422425,
+   "ref": "62542023+3902262974+4603222247+4603222248+4603222249",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 1237.5037445329763,
+   "ref": "62",
+   "stop_sequence": 2
+  },
+  {
+   "kind": "light",
+   "dist_ft": 1687.5063784255574,
+   "ref": "62484815+3992085325+4603222261+4603222262+4603222263",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 2312.51444100262,
+   "ref": "344",
+   "stop_sequence": 3
+  },
+  {
+   "kind": "light",
+   "dist_ft": 2512.5145200401475,
+   "ref": "62500597+3913128938+4509271740+4509271745+4509271746",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 3237.5002089474924,
+   "ref": "78",
+   "stop_sequence": 4
+  },
+  {
+   "kind": "light",
+   "dist_ft": 3512.500889925592,
+   "ref": "62542026+3913128929+3913128941+14227970446",
+   "stop_sequence": null
+  },
+  {
+   "kind": "light",
+   "dist_ft": 3987.5,
+   "ref": "62542029",
+   "stop_sequence": null
+  },
+  {
+   "kind": "light",
+   "dist_ft": 4312.502973843802,
+   "ref": "62514388+4509271796+4966581408",
+   "stop_sequence": null
+  },
+  {
+   "kind": "light",
+   "dist_ft": 4862.50235693163,
+   "ref": "1454500946+5615363539+5615363546+5615363547+5615363548+10893396971+10893396973",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 4919.732322530825,
+   "ref": "79",
+   "stop_sequence": 5
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 5687.502013789686,
+   "ref": "526",
+   "stop_sequence": 6
+  },
+  {
+   "kind": "light",
+   "dist_ft": 5887.500052069249,
+   "ref": "62514254+5964787444+5964787445+5964787446+5964787449",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 6337.5,
+   "ref": "491",
+   "stop_sequence": 7
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 7062.501570293538,
+   "ref": "492",
+   "stop_sequence": 8
+  },
+  {
+   "kind": "light",
+   "dist_ft": 7987.513275328595,
+   "ref": "3913135713+3913135714+3913135727+3913135728+4728721041+4728721042+4943238208+5468449714+5468449715+5481488816+10893280946+10893280947+10893280948+10893280949+10893280950",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 8137.500039378942,
+   "ref": "370",
+   "stop_sequence": 9
+  },
+  {
+   "kind": "light",
+   "dist_ft": 8637.501208659321,
+   "ref": "62514292+4943238244",
+   "stop_sequence": null
+  },
+  {
+   "kind": "light",
+   "dist_ft": 9087.505946544286,
+   "ref": "62596831",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 9162.500022292033,
+   "ref": "527",
+   "stop_sequence": 10
+  },
+  {
+   "kind": "light",
+   "dist_ft": 10387.501421351673,
+   "ref": "62578814+2229515283+2229515289+2229515290+2229515309",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 10512.507923627169,
+   "ref": "528",
+   "stop_sequence": 11
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 11387.501087271035,
+   "ref": "529",
+   "stop_sequence": 12
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 12187.50033524724,
+   "ref": "530",
+   "stop_sequence": 13
+  },
+  {
+   "kind": "light",
+   "dist_ft": 12937.502108904193,
+   "ref": "62539442+4729180587+4729268642+4729268643+4729268648",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 13037.500566555927,
+   "ref": "531",
+   "stop_sequence": 14
+  },
+  {
+   "kind": "light",
+   "dist_ft": 13737.50114986039,
+   "ref": "62609566",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 14012.50288965233,
+   "ref": "532",
+   "stop_sequence": 15
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 15637.502245888072,
+   "ref": "533",
+   "stop_sequence": 16
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 16362.502579805541,
+   "ref": "534",
+   "stop_sequence": 17
+  },
+  {
+   "kind": "light",
+   "dist_ft": 16962.511209786913,
+   "ref": "29311341+29314518+4564678573",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 17362.515083472652,
+   "ref": "535",
+   "stop_sequence": 18
+  },
+  {
+   "kind": "light",
+   "dist_ft": 17637.506522969226,
+   "ref": "62493581+3083924737+4564678601+4564678602+4564678603",
+   "stop_sequence": null
+  },
+  {
+   "kind": "light",
+   "dist_ft": 20012.50362758915,
+   "ref": "62517097",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 20212.514601108433,
+   "ref": "536",
+   "stop_sequence": 19
+  },
+  {
+   "kind": "light",
+   "dist_ft": 21337.5044490462,
+   "ref": "62565682",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 22012.51959552229,
+   "ref": "537",
+   "stop_sequence": 20
+  },
+  {
+   "kind": "light",
+   "dist_ft": 23187.50480891699,
+   "ref": "62588513+2041276569",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 23437.513145595658,
+   "ref": "376",
+   "stop_sequence": 21
+  },
+  {
+   "kind": "light",
+   "dist_ft": 23962.514342197173,
+   "ref": "32765281+2035063782+2198688201",
+   "stop_sequence": null
+  },
+  {
+   "kind": "light",
+   "dist_ft": 24387.502135918938,
+   "ref": "62477237",
+   "stop_sequence": null
+  },
+  {
+   "kind": "light",
+   "dist_ft": 25687.502999797263,
+   "ref": "2041276548",
+   "stop_sequence": null
+  },
+  {
+   "kind": "light",
+   "dist_ft": 25912.501786758246,
+   "ref": "62524161+10164715498+10164715499",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 26212.506851550923,
+   "ref": "538",
+   "stop_sequence": 22
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 27662.505038179,
+   "ref": "539",
+   "stop_sequence": 23
+  },
+  {
+   "kind": "light",
+   "dist_ft": 27812.50268926569,
+   "ref": "62566451",
+   "stop_sequence": null
+  },
+  {
+   "kind": "light",
+   "dist_ft": 29387.50023277252,
+   "ref": "1090009827",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 29862.504570811278,
+   "ref": "540",
+   "stop_sequence": 24
+  },
+  {
+   "kind": "light",
+   "dist_ft": 31487.506776800055,
+   "ref": "62538433+9664785935",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 31887.50202694409,
+   "ref": "542",
+   "stop_sequence": 25
+  },
+  {
+   "kind": "light",
+   "dist_ft": 32837.50825600834,
+   "ref": "1089844915",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 32987.503111207276,
+   "ref": "543",
+   "stop_sequence": 26
+  },
+  {
+   "kind": "light",
+   "dist_ft": 33137.509257044396,
+   "ref": "1089844915",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 34562.50676423336,
+   "ref": "544",
+   "stop_sequence": 27
+  },
+  {
+   "kind": "light",
+   "dist_ft": 35437.50239549743,
+   "ref": "62571854",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 35662.51071498009,
+   "ref": "545",
+   "stop_sequence": 28
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 37037.50028300426,
+   "ref": "546",
+   "stop_sequence": 29
+  },
+  {
+   "kind": "light",
+   "dist_ft": 38337.5149190689,
+   "ref": "62554230",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 38437.50792926234,
+   "ref": "547",
+   "stop_sequence": 30
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 39687.50828350737,
+   "ref": "548",
+   "stop_sequence": 31
+  },
+  {
+   "kind": "light",
+   "dist_ft": 40512.50563480732,
+   "ref": "62530372+4650408834+4650408838+13527013297+13527013300",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 41062.50617596207,
+   "ref": "311",
+   "stop_sequence": 32
+  },
+  {
+   "kind": "light",
+   "dist_ft": 41187.500481422925,
+   "ref": "1916910920+9773329981",
+   "stop_sequence": null
+  },
+  {
+   "kind": "light",
+   "dist_ft": 41837.503727943295,
+   "ref": "62571835",
+   "stop_sequence": null
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 41937.504861592184,
+   "ref": "549",
+   "stop_sequence": 33
+  },
+  {
+   "kind": "stop",
+   "dist_ft": 43287.50242051954,
+   "ref": "550",
+   "stop_sequence": 34
+  },
+  {
+   "kind": "light",
+   "dist_ft": 43462.51689026852,
+   "ref": "62571822",
+   "stop_sequence": null
+  },
+  {
+   "kind": "light",
+   "dist_ft": 43912.50364933955,
+   "ref": "62566810",
+   "stop_sequence": null
+  }
+ ]
+}
