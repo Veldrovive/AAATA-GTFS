@@ -32,7 +32,7 @@ from aaata_gtfs.model.chain import ModelParams, ReferenceChain
 from aaata_gtfs.model.data import TripObservations
 from aaata_gtfs.model.layout import Layout
 from aaata_gtfs.model.particle.data import TripBatch, make_trip_batch
-from aaata_gtfs.model.particle.smc import FilterBatch, pytree
+from aaata_gtfs.model.particle.smc import FilterBatch, pytree, set_lane0
 
 #: The most stops a dense discrete model is built for (2^n matrices).
 MAX_STOPS = 8
@@ -98,6 +98,9 @@ class DiscreteModel:
     def log_ancestor(self, s: DState, ref_next: DState, t: Array, trip: DTrip, aux_next: None) -> Array:
         pattern = self._pattern(jnp.broadcast_to(t + 1, (s.idx.shape[0],)), trip.sched)
         return self.log_mat[pattern[:, None], s.idx, ref_next.idx[:, None]]
+
+    def condition_initial(self, s: DState, ref0: DState) -> DState:
+        return set_lane0(s, ref0)
 
     def continue_reference(self, ref_t: DState, prev: DState, t: Array) -> DState:
         return ref_t
@@ -244,6 +247,10 @@ class DiscreteFamily:
 
     def model(self, params: ModelParams, batch: TripBatch, options: object = None) -> DiscreteModel:
         return discrete_model(ReferenceChain(self.layout, params), batch)
+
+    def gibbs(self, params: ModelParams, model: DiscreteModel, path: DState, batch: TripBatch,
+              rng: np.random.Generator) -> DState:
+        return path
 
     def statistics(self, params: ModelParams, model: DiscreteModel, path: DState, batch: TripBatch,
                    rng: np.random.Generator) -> DiscreteStats:

@@ -283,6 +283,17 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     empirical-Bayes shrinkage of the step laws (`stats.SpeedPrior`);
     `test_particle_speedlaw.py` checks them to the same standard (power checks included).
     `saem` doubles the step cap on `CrossingCapExceeded`, as `network_saem` does.
+    **Persistent speed (E027, optional, off at 0):** `ParticleParams.speed_trip_tau` (a
+    per-trip log speed factor `u`) and `speed_ar_rho` / `speed_ar_tau` (an AR(1) log speed
+    deviation `z`, moved first every second); steps are log-normal around `mu_s + u + z_t`.
+    `State.u` / `State.z` (None when off); `MODEL_META` lists `ParticleModel`'s static
+    fields (broken test subclasses register with `@pytree(*MODEL_META)`). In the
+    conditional filter `u` is fixed per trip (`condition_initial`, a protocol method) and
+    redrawn by `Family.gibbs` (`stats.draw_trip_speed`) between sweeps; `z` is sampled by the
+    filter (the AR(1) density is in the ancestor weights) and its path also redrawn by FFBS
+    in `Family.gibbs` (`stats.draw_ar_speed`; `ParticleFamily.ar_gibbs`). `saem` doubles the
+    step cap on `CrossingCapExceeded`, as `network_saem` does. `stats.ar1_mle` is the (ρ, τ_z)
+    M-step. `test_particle_speed.py` checks it all, with power checks.
   - `datasync.py` — copying the data between machines through an rclone remote (cloud
     drive folder): `push` (consistent snapshot via SQLite's backup API, gzipped, plus a
     `Manifest` and the blobs) and `pull` (replaces the local DB, deleting its stale
@@ -354,6 +365,8 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   parts, `--test-trips N` scores only the first N test trips, and forecasts are also scored by
   origin (`at_stop`, `light_queue`, `moving`); `network` fits `--routes`' shapes with parameters shared through the network as
   `real --regimes`, `--tod-offsets`, `--shrink-steps eb` (E030's speed-law parts);
+  `--speed-trip-tau T` / `--speed-ar-tau T --speed-ar-rho R` turn on the persistent speed
+  parts at those starting values (E027); `--test-trips N` scores the first N test trips;
   `network` fits `--routes`' shapes with parameters shared through the network as
   `fit_network.py` (same per-shape trips, trimming and split, so test trips match E019's
   per shape), scores each shape as `real` does, and saves the shared `params.npz` plus
@@ -656,3 +669,13 @@ restarted (E019).
   by 0.27 per observation in held-out likelihood and ~30 ft of CRPS (E030), so compare variants
   over several chains. Empirical-Bayes hyperparameters estimated inside SAEM from imputed
   statistics inherit the start's homogeneity (E030: the step-law prior went to ν0 → ∞).
+  **Persistent speed (E027):** real 30-s speeds vary far more than iid one-second steps
+  allow, which is what widened the step laws in E024–E026. The AR(1) deviation's EM moves
+  slowly (per-second complete-data information, per-ping observed): start ρ near 0.99.
+  Geweke's test of `u`'s Gibbs step needs a summary pairing `u` with the path's own speed
+  (`u` times the mean residual log step), and of `z` its innovations' size; a test of a
+  continuous state's ancestor weights bins the reference in that state too. On real trips SAEM
+  doesn't reach the AR(1)'s likelihood maximum (sampler too slow at ρ ≈ 0.998; E027): check a
+  persistent-state fit by profiling the bootstrap likelihood around it. Bootstrap held-out
+  likelihoods at N 1,000 are ~0.1 per observation low on real `shp-4-55` trips: compare at
+  N ≥ 4,000 (`notebook/experiments/E027-persistent-speed/diag_ll.py`).

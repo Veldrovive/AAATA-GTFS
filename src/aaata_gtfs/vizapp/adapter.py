@@ -669,9 +669,12 @@ def _initial_state(model: ModelData, start_ft: float, start_mode: StartMode, sch
             holds = (rng.random(n) < p.p_hold[stop.index]) & (sched[stop.index] >= 0)
             kind[:] = np.where(holds, DWELL_HOLD, DWELL)
 
+    # The persistent speed state (when the model has it) from its prior.
+    u = jnp.asarray(p.speed_trip_tau * rng.standard_normal(n))[None] if p.speed_trip else None
+    z = jnp.asarray(p.speed_ar_tau * rng.standard_normal(n))[None] if p.speed_ar else None
     return State(jnp.asarray(x[None], dtype=jnp.float64),
                  *(jnp.asarray(a[None], dtype=jnp.int32) for a in (k, mode, kind, entry)),
-                 still=jnp.ones((1, n), dtype=bool))
+                 still=jnp.ones((1, n), dtype=bool), u=u, z=z)
 
 
 def _simulate_vectorised(model: ModelData, start_ft: float, start_mode: StartMode, sched: np.ndarray, n: int,
@@ -793,7 +796,8 @@ def run_filter(model: ModelData, trip: TripData, n: int, seed: int, n_bins: int 
             x, disp = x[pick], disp[pick]
             pings.append(PingRecord(t, float(trip.dist_ft[trip.steps == t][0]), prior_x.astype(np.float32), prior_mode,
                                     x.astype(np.float32), disp, ess, inc))
-            states.append(tuple(np.asarray(getattr(parts, f)[t, 0])[pick] for f in ("x", "k", "mode", "kind", "entry")))
+            states.append(tuple(None if getattr(parts, f) is None else np.asarray(getattr(parts, f)[t, 0])[pick]
+                                for f in ("x", "k", "mode", "kind", "entry", "u", "z")))
         density[t] = histogram(x, bins)
         quant[t] = weighted_quantiles(x, None)
         mode_frac[t] = np.bincount(disp, minlength=len(DISPLAY_MODES))[: len(DISPLAY_MODES)] / n
@@ -818,9 +822,10 @@ def forecast(model: ModelData, run: FilterRun, trip: TripData, ping_index: int, 
 
     t0 = time.perf_counter()
     origin = run.pings[ping_index].step
-    x, k, mode, kind, entry = run.states[ping_index]
+    x, k, mode, kind, entry, u, z = run.states[ping_index]
     s = State(jnp.asarray(x[None]), *(jnp.asarray(a[None], dtype=jnp.int32) for a in (k, mode, kind, entry)),
-              still=jnp.ones((1, len(x)), dtype=bool))
+              still=jnp.ones((1, len(x)), dtype=bool),
+              u=None if u is None else jnp.asarray(u[None]), z=None if z is None else jnp.asarray(z[None]))
     after = _propagate(_model(model), s, origin, trip.sched_steps, horizon_s, seed)
     xs = np.concatenate([x[None], after.x[:horizon_s, 0]]).astype(float)
     density = np.stack([histogram(row, run.bins) for row in xs]).astype(np.float32)

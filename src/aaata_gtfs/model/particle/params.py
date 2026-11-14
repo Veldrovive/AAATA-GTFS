@@ -51,6 +51,15 @@ model without them is exactly the plain one:
 
 So a moving step is `log D ~ Normal(seg_mu[s] + tod_offset[h(t)] + c
 regime_shift, seg_sigma[s])` for regime `c` in {0, 1}.
+
+Persistent speed (E027; off by default): a per-trip log speed factor `u ~
+N(0, speed_trip_tau²)` and / or a per-second AR(1) deviation `z_t` (stationary
+sd `speed_ar_tau`, autocorrelation `speed_ar_rho`) add to every step's mean
+log step (`simulate.py`).
+
+With every part on, a moving step is `log D ~ Normal(seg_mu[s] +
+accel_log_factor[a] + tod_offset[h(t)] + c regime_shift + u + z_t,
+seg_sigma[s])`.
 """
 
 import math
@@ -108,6 +117,9 @@ class ParticleParams:
     tod_offset: np.ndarray | None = None  # [N_TOD] added to the mean log step (off: None)
     regime_p: np.ndarray | None = None  # [n_segments] P(slow) per segment visit (off: None)
     regime_shift: float = 0.0  # mean log step of the slow regime minus the free one's
+    speed_trip_tau: float = 0.0  # sd of the per-trip log speed factor u (0: off)
+    speed_ar_rho: float = 0.0  # per-second autocorrelation of the AR(1) log speed deviation z
+    speed_ar_tau: float = 0.0  # stationary sd of z (0: off)
 
     @property
     def held(self) -> bool:
@@ -117,6 +129,16 @@ class ParticleParams:
     @property
     def regimes(self) -> bool:
         return self.regime_p is not None
+
+    @property
+    def speed_trip(self) -> bool:
+        """The per-trip speed factor is part of the model."""
+        return self.speed_trip_tau > 0
+
+    @property
+    def speed_ar(self) -> bool:
+        """The AR(1) speed deviation is part of the model."""
+        return self.speed_ar_tau > 0
 
     @property
     def n_accel(self) -> int:
@@ -161,7 +183,8 @@ class ParticleParams:
             q_mean, q_sigma = a("red_q_log_mean"), float(a("red_q_sigma"))
         else:  # saved before the queue position existed: buses waited at the light
             q_mean, q_sigma = np.full(len(p_red), math.log(0.01)), 0.01
-        def opt(name: str) -> np.ndarray:  # optional parts: absent in older files (off)
+
+        def opt(name: str) -> np.ndarray:  # optional array parts: absent in older files (off)
             return a(name) if prefix + name in d else np.zeros(0)
 
         return ParticleParams(
@@ -173,7 +196,8 @@ class ParticleParams:
             tod_offset=a("tod_offset") if prefix + "tod_offset" in d else None,
             regime_p=a("regime_p") if prefix + "regime_p" in d else None,
             regime_shift=float(a("regime_shift")) if prefix + "regime_shift" in d else 0.0,
-            **{k: float(a(k)) for k in ("held_still", "held_moved", "obs_nu") if prefix + k in d},
+            **{k: float(a(k)) for k in ("held_still", "held_moved", "obs_nu", "speed_trip_tau", "speed_ar_rho",
+                                        "speed_ar_tau") if prefix + k in d},
         )
 
     # ------------------------------------------------------------ physical units

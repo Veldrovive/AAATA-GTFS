@@ -46,8 +46,14 @@ starting at P(repeat | still) 0.5, P(repeat | moved) 0.01, both fitted),
 (an inverse-gamma prior on σ², MAP; default one at 20 ft). The held-out
 log-likelihood is also reported over the pings that aren't repeats
 (`log_lik_fresh`, per such ping: densities in feet under every observation
-model, so fits with and without held fixes compare on it). `--test-trips N`
-scores only the first N test trips (a paired subset of the grid fits' test set).
+model, so fits with and without held fixes compare on it).
+
+Persistent speed (E027; off by default): `--speed-trip-tau T` adds a per-trip
+log speed factor, `--speed-ar-tau T --speed-ar-rho R` an AR(1) log speed
+deviation (`ParticleParams.speed_trip` / `speed_ar`), starting at those
+values and fitted with the rest (the starts of `--starts` share them).
+`--test-trips N` scores only the first N test trips (a paired subset of the
+grid fits' test set).
 
 Each run prints and saves (`summary.json`, `params.npz`) its command, the git
 commit (`-dirty` with uncommitted changes) and, for real data, the data range,
@@ -163,6 +169,25 @@ def obs_prior(args: argparse.Namespace) -> Any:
     return prior
 
 
+def speed_text(theta: ParticleParams) -> str:
+    """The persistent speed parts, for progress lines ("" when off)."""
+    out = []
+    if theta.speed_trip:
+        out.append(f"τ_u {theta.speed_trip_tau:.3f}")
+    if theta.speed_ar:
+        out.append(f"ρ {theta.speed_ar_rho:.4f} τ_z {theta.speed_ar_tau:.3f}")
+    return (", " + ", ".join(out)) if out else ""
+
+
+def with_speed_start(p: ParticleParams, args: argparse.Namespace) -> ParticleParams:
+    """`p` with the persistent speed parts of `--speed-*` (their starting values; unchanged if not given)."""
+    if args.speed_trip_tau is not None:
+        p = replace(p, speed_trip_tau=args.speed_trip_tau)
+    if args.speed_ar_tau is not None:
+        p = replace(p, speed_ar_tau=args.speed_ar_tau, speed_ar_rho=args.speed_ar_rho)
+    return p
+
+
 class Runner:
     """The filters' options and keys: one key per call, from one seed."""
 
@@ -230,13 +255,13 @@ class Runner:
                       + (f", regimes P(slow) median {np.median(theta.regime_p):.2f} shift {theta.regime_shift:.2f}"
                          if theta.regime_p is not None else "")
                       + (f", tod offsets {np.min(theta.tod_offset):+.2f} … {np.max(theta.tod_offset):+.2f}"
-                         if theta.tod_offset is not None else ""), flush=True)
+                         if theta.tod_offset is not None else "") + speed_text(theta), flush=True)
 
         config = SaemConfig(args.particles, args.iters, args.burn_in, args.alpha)
         try:
             if args.fixed_sigma_ft is not None:
                 start = replace(start, sigma_ft=args.fixed_sigma_ft)
-            start = with_obs_start(start, args)
+            start = with_speed_start(with_obs_start(start, args), args)
             family = ParticleFamily(layout, obs_prior(args), fixed_sigma_ft=args.fixed_sigma_ft, obs_nu=start.obs_nu,
                                     early_dwell=start.early_dwell, speed_prior=speed_prior(args))
             res = saem(family, start, batch_of(trips), config, self.seed + seed_offset, progress, self.options)
@@ -353,6 +378,9 @@ def trace_series(trace: list[ParticleParams], lengths: np.ndarray) -> dict[str, 
         "regime_p_median": np.array([np.median(t.regime_p) if t.regime_p is not None else np.nan for t in trace]),
         "regime_shift": np.array([t.regime_shift if t.regime_p is not None else np.nan for t in trace]),
         "tod_range": np.array([np.ptp(t.tod_offset) if t.tod_offset is not None else np.nan for t in trace]),
+        "speed_trip_tau": np.array([t.speed_trip_tau for t in trace]),
+        "speed_ar_rho": np.array([t.speed_ar_rho for t in trace]),
+        "speed_ar_tau": np.array([t.speed_ar_tau for t in trace]),
     }
 
 
@@ -477,7 +505,8 @@ def fit_summary(layout: ParticleLayout, fitted: ParticleParams) -> dict[str, Any
             "dwell_s_median": float(np.median(fitted.mean_dwell_s()[1:])) if len(fitted.p_stop) > 1 else float("nan"),
             "step_sd_median": float(np.median(fitted.seg_sigma)), "step_sd_q90": float(np.quantile(fitted.seg_sigma, 0.9)),
             "step_tail_ft": tail_step_ft(fitted), "held_still": fitted.held_still, "held_moved": fitted.held_moved,
-            "obs_nu": fitted.obs_nu,
+            "obs_nu": fitted.obs_nu, "speed_trip_tau": fitted.speed_trip_tau,
+            "speed_ar_rho": fitted.speed_ar_rho, "speed_ar_tau": fitted.speed_ar_tau,
             **spread_summary(fitted),
             **({"accel_factor": fitted.accel_factor().tolist()} if fitted.n_accel else {}),
             **({"p_stop_early_median": float(np.median(fitted.p_stop_early[1:])),
@@ -878,6 +907,7 @@ def real(args: argparse.Namespace) -> None:
     sigmas = tuple(float(v) for v in args.start_sigmas.split(",")) if args.start_sigmas else START_SIGMAS_FT
     starts = (start_values(base, args.starts, args.seed, sigmas) if args.starts > 1 or args.start_sigmas
               else [(base, {"start": 0.0, "sigma_ft": base.sigma_ft})])
+    starts = [(with_speed_start(p, args), w) for p, w in starts]
     fits, rows = [], []
     for i, (p0, what) in enumerate(starts):
         res, row, arrays = fit_and_score(runner, setup, p0, {**base_what, **what}, i, args)
@@ -1141,7 +1171,7 @@ def network(args: argparse.Namespace) -> None:
     if args.fixed_sigma_ft is not None:  # σ is held, so every start begins there too
         starts = [(replace(p, sigma_ft=args.fixed_sigma_ft), {**w, "sigma_ft": args.fixed_sigma_ft})
                   for p, w in starts]
-    starts = [(with_obs_start(p, args), w) for p, w in starts]
+    starts = [(with_speed_start(with_obs_start(p, args), args), w) for p, w in starts]
     config = SaemConfig(args.particles, args.iters, args.burn_in, args.alpha)
     fits, fit_rows = [], []
     for i, (p0, what) in enumerate(starts):
@@ -1152,7 +1182,8 @@ def network(args: argparse.Namespace) -> None:
                 print(f"  [start {i}] iter {k}: {it.seconds:.2f} s (filters {it.filter_seconds:.2f} s), ESS/N "
                       f"{it.ess:.3f}, changed {it.changed:.3f}, γ {it.gamma:.3f}, σ {theta.sigma_ft:.1f} ft, "
                       f"ε {theta.outlier:.4f}, r {theta.queue_exit:.3f}, widest step (1e-6 quantile) "
-                      f"{float(np.exp(theta.seg_mu + 4.75 * theta.seg_sigma).max()):.0f} ft", flush=True)
+                      f"{float(np.exp(theta.seg_mu + 4.75 * theta.seg_sigma).max()):.0f} ft{speed_text(theta)}",
+                      flush=True)
 
         res = network_saem(family, p0, batches, config, runner.seed + 1000 * i, progress, runner.options)
         print(f"[start {i}] SAEM: {args.iters} iterations in {time.time() - t0:.0f} s", flush=True)
@@ -1320,6 +1351,12 @@ def main() -> None:
                         help="Centre of σ's pseudo-observations (ft; default 20, Prior.sigma_ft)")
     common.add_argument("--sigma-prior-weight", type=float,
                         help="How many pseudo-observations of σ (an inverse-gamma prior on σ², MAP; default 1)")
+    common.add_argument("--speed-trip-tau", type=float,
+                        help="Add the per-trip log speed factor, starting with this sd (E027; default: off)")
+    common.add_argument("--speed-ar-tau", type=float,
+                        help="Add the AR(1) log speed deviation, starting with this sd (E027; default: off)")
+    common.add_argument("--speed-ar-rho", type=float, default=0.99,
+                        help="... and this per-second autocorrelation (default: 0.99)")
     common.add_argument("--out", type=Path, required=True, help="Output directory")
 
     rec = sub.add_parser("recovery", parents=[common], help="Parameter recovery and forecasts on simulated trips")
@@ -1342,8 +1379,8 @@ def main() -> None:
     data.add_argument("--holdout", type=float, default=0.25, help="Share of trips held out for test (default: 0.25)")
     data.add_argument("--val-dates", type=lambda v: set(v.split(",")), default=set(),
                       help="Comma-separated service dates (YYYYMMDD) of the non-test trips held apart for validation")
+    data.add_argument("--test-trips", type=int, help="Score only the first N test trips (default: all)")
     data.add_argument("--max-trips", type=int, help="Use at most this many training trips (per shape; default: all)")
-    data.add_argument("--test-trips", type=int, help="Score only the first this many test trips (default: all)")
     data.add_argument("--max-steps", type=int, default=7200,
                       help="Leave training trips observed longer than this out (s; the filters pad to the longest)")
     data.add_argument("--keep-layovers", action="store_true",

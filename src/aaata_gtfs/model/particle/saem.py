@@ -2,7 +2,8 @@
 
 Each iteration `k` draws one path per trip from the conditional particle
 filter with ancestor sampling (the previous iteration's path as the
-reference), computes the complete-data sufficient statistics `s_k` (with
+reference), redraws what the filter holds fixed per trip given it
+(`Family.gibbs`: the per-trip speed factor), computes the complete-data sufficient statistics `s_k` (with
 their Gibbs draws, numpy), averages them `S_k = (1 - γ_k) S_{k-1} + γ_k s_k`,
 and sets `θ_k` to the closed-form M-step of `S_k`. `γ_k = 1` for a burn-in
 (a stochastic EM), then `(k - burn_in)^-alpha`. The first reference comes
@@ -35,7 +36,10 @@ from aaata_gtfs.model.particle.layout import ParticleLayout
 from aaata_gtfs.model.particle.model import MAX_STEP_FT, ParticleModel, RefAux, State
 from aaata_gtfs.model.particle.params import FTPS_PER_MPH, ParticleParams
 from aaata_gtfs.model.particle.smc import CrossingCapExceeded, SmcModel, filter_batch, run_filter, to_host
-from aaata_gtfs.model.particle.stats import Prior, SpeedPrior, SuffStats, m_step, path_statistics
+from aaata_gtfs.model.particle.stats import (
+    Prior, SpeedPrior, SuffStats, draw_ar_speed, draw_trip_speed, m_step, path_statistics, with_ar_speed,
+    with_trip_speed,
+)
 from aaata_gtfs.model.particle.tables import NMAX, ModelTables
 
 
@@ -49,6 +53,12 @@ St = TypeVar("St", bound=Blendable)
 
 class Family(Protocol[P, St]):
     def model(self, params: P, batch: TripBatch, options: "FitOptions") -> SmcModel[Any]: ...
+
+    def gibbs(self, params: P, model: Any, path: Any, batch: TripBatch, rng: np.random.Generator) -> Any:
+        """Latent values the conditional filter holds fixed per trip, redrawn
+        from their exact conditionals given the new path (an extra Gibbs step;
+        the path unchanged if there are none)."""
+        ...
 
     def statistics(self, params: P, model: Any, path: Any, batch: TripBatch, rng: np.random.Generator) -> St: ...
 
@@ -82,10 +92,25 @@ class ParticleFamily:
     obs_nu: float = 0.0  # Student-t errors with these degrees of freedom (fixed); 0: normal
     early_dwell: bool = False  # early-aware stops: fit early arrivals' P(dwell) and dwell law apart (E029)
     speed_prior: SpeedPrior | None = None  # hierarchical shrinkage of the step laws (E030 variant a)
+    ar_gibbs: bool = True  # redraw the AR(1) deviation's path by FFBS between sweeps (`gibbs`)
 
     def model(self, params: ParticleParams, batch: TripBatch | None = None,
               options: FitOptions = FitOptions()) -> ParticleModel:
         return ParticleModel.build(self.layout, params, options.max_step_ft, compact=options.compact, nmax=self.nmax)
+
+    def gibbs(self, params: ParticleParams, model: ParticleModel, path: State, batch: TripBatch,
+              rng: np.random.Generator) -> State:
+        """With the per-trip speed factor, each trip's `u` from its conditional given the path; with
+        the AR(1) deviation and `ar_gibbs`, then each trip's `z` path from its conditional given the
+        path and `u` (forward filtering, backward sampling)."""
+        if not (params.speed_trip or (params.speed_ar and self.ar_gibbs)):
+            return path
+        tb = ModelTables.build(self.layout, params, self.nmax)
+        if params.speed_trip:
+            path = with_trip_speed(path, draw_trip_speed(tb, path, batch, rng))
+        if params.speed_ar and self.ar_gibbs:
+            path = with_ar_speed(path, draw_ar_speed(tb, path, batch, rng))
+        return path
 
     def statistics(self, params: ParticleParams, model: ParticleModel, path: State, batch: TripBatch,
                    rng: np.random.Generator) -> SuffStats:
@@ -177,6 +202,7 @@ def saem(
         t1 = time.perf_counter()
         moved = np.abs(np.asarray(model.positions(new)) - np.asarray(model.positions(path))) > 1e-9
         changed = float((moved & valid).sum()) / float(valid.sum())
+        new = family.gibbs(theta, model, new, batch, rng)
         stats = family.statistics(theta, model, new, batch, rng)
         g = gamma(k, config.burn_in, config.alpha)
         averaged = stats if averaged is None else averaged.blend(stats, g)

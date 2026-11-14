@@ -89,6 +89,17 @@ particle Gibbs with ancestor sampling** (PGAS-SAEM). Background: [bus-position-m
   crawls) and shrinkage (EB pools σ_s: ν0 → ∞ inside SAEM) are within chain noise. Two sampler
   seeds of the same model differ by 0.27 per observation in held-out likelihood: compare
   variants over several chains.
+- **E027 (2026-11-13/14, CPU): persistent speed** ("Persistent speed" below). A per-trip log
+  speed factor and an AR(1) log speed deviation, optional and exact (simulator, step, ancestor
+  weights, Gibbs blocks, M-step; tested with power checks). Simulated persistent-speed data make
+  the plain model's step spread drift and a matching variant holds it and recovers τ_u, ρ, τ_z.
+  On `shp-4-55` the trip factor gains +0.04 per observation held out but forecasts slow at
+  10–15 min (CRPS +80 / +150 ft); the AR(1) fits are *not* likelihood maxima (profile check:
+  lower ρ and larger τ_z are better at the fitted θ): PGAS (and an added FFBS block for `z`)
+  mixes too slowly at ρ ≈ 0.998, so SAEM stops short. **To decide with the user:** hold ρ, or
+  choose (ρ, τ_z) by bootstrap likelihood, or a non-centred parameterisation. Also: bootstrap
+  held-out likelihoods at N 1,000 are ~0.1 per observation low on real trips (−7.147 → −7.038
+  at N 16,000 for the plain fit).
 - **Next (before E024):** P003's first experiment: the particle model against E019 / E023 on the same
   test trips (`particle_study.py real` with E019's data range, seed and validation days,
   from a clean commit).
@@ -235,7 +246,119 @@ It didn't materialise (E2 in "History"): a third to a half of each path changes 
 iteration and the ESS at pings is 35–45% of N, even with σ = 5 ft and N = 20–50; ancestor
 sampling at waits does most of the work.
 
-## Implementation
+## Persistent speed (E027; added 2026-11-13)
+
+**Why.** In every real fit the step spread `σ_s` widened without bound (E024–E026). Diagnosis
+(2026-11-13, scratch): real 30-s mean speeds between pings have a CV of ~0.25 within
+2,000 ft stretches (0.46 overall), but iid log-normal one-second steps at `σ_s` 0.4 give
+~0.08; the plain model can only fit that dispersion with `σ_s` ≈ 1.2 (Monte Carlo
+log-likelihood of the displacements peaks there), whose 1e-6 step quantile is 4,000–12,000 ft.
+A persistent speed factor (log sd ≈ 0.3) with `σ_s` 0.4 fits the same displacements as well
+or better (−5,918 vs −5,947), and simulated trips with a per-trip factor drift under SAEM as
+real ones do, while iid ones don't. So speed variation has to persist over time.
+
+### How the literature represents persistent speed
+
+DOIs checked against Crossref / OpenAlex (Perplexity was unavailable; the descriptions are of
+the papers' models as published, summarised from memory of the papers and their abstracts,
+so check the details before citing):
+
+- **Per-trip random effect + Markov congestion state along the route.** Woodard, Nogin, Koch,
+  Racz, Goldszmidt & Horvitz (2017), "Predicting travel time reliability using mobile phone GPS
+  data", *Transportation Research C* 75, [10.1016/j.trc.2016.10.011](https://doi.org/10.1016/j.trc.2016.10.011)
+  (the "TRIP" model behind Bing Maps' travel-time distributions): log travel time on each road
+  link = a **trip-level effect** shared by all of a trip's links (driver / conditions) + a
+  link-level effect from a **hidden congestion state that is a Markov chain along the trip's
+  links** + noise. Both parts are needed for calibrated intervals; the trip effect carries much
+  of the variance.
+- **Correlated link travel times within a trip.** Jenelius & Koutsopoulos (2013), "Travel time
+  estimation for urban road networks using low frequency probe vehicle data", *Transportation
+  Research B* 53, [10.1016/j.trb.2013.03.008](https://doi.org/10.1016/j.trb.2013.03.008):
+  link travel times (log) regressed on link and time-of-day covariates, with **trip-specific
+  correlation between consecutive links** (a spatially autocorrelated within-trip error).
+  Westgate, Woodard, Matteson & Henderson (2013), "Travel time estimation for ambulances using
+  Bayesian data augmentation", *Annals of Applied Statistics* 7(2),
+  [10.1214/13-AOAS626](https://doi.org/10.1214/13-AOAS626): log-normal link travel times with
+  the paths and link times augmented between sparse GPS points (independent links given the
+  path, the starting point for Woodard et al.'s trip effect).
+- **Hidden congestion states (HMM / DBN).** Ramezani & Geroliminis (2012), "On the estimation of
+  arterial route travel time distribution with Markov chains", *Transportation Research B* 46,
+  [10.1016/j.trb.2012.08.004](https://doi.org/10.1016/j.trb.2012.08.004): link speed states
+  form a Markov chain from link to link (correlation along the route). Hofleitner, Herring,
+  Abbeel & Bayen (2012), "Learning the dynamics of arterial traffic from probe data using a
+  dynamic Bayesian network", *IEEE T-ITS* 13(4),
+  [10.1109/TITS.2012.2200474](https://doi.org/10.1109/TITS.2012.2200474): a hidden
+  under-/over-saturated state per link evolving in time, learnt by EM from sparse probes.
+- **Speed in a filter's state (random walk / AR).** Cathey & Dailey (2003), "A prescription for
+  transit arrival/departure prediction using automatic vehicle location data", *Transportation
+  Research C* 11, [10.1016/S0968-090X(03)00023-8](https://doi.org/10.1016/S0968-090X(03)00023-8):
+  a Kalman filter on the bus's position and **speed**, the speed a slowly varying state.
+  Elliott & Lumley (2020), "Modelling the travel time of transit vehicles in real-time through a
+  GTFS-based road network using GPS vehicle locations", *ANZ Journal of Statistics* 62(2),
+  [10.1111/anzs.12294](https://doi.org/10.1111/anzs.12294): a **particle filter per bus with its
+  speed in the state**, speeds evolving by a random walk between steps, the resulting segment
+  travel times feeding a Kalman filter of network road speeds. Hans, Chiabaut, Leclercq &
+  Bertini (2015), "Real-time bus route state forecasting using particle filter and mesoscopic
+  modeling", *Transportation Research C* 61,
+  [10.1016/j.trc.2015.10.017](https://doi.org/10.1016/j.trc.2015.10.017): a particle filter on a
+  mesoscopic traffic model, so the bus's speed persists through the (shared) traffic state.
+- Background on the size of the effect: Mazloumi, Currie & Rose (2010), "Using GPS data to gain
+  insight into public transport travel time variability", *Journal of Transportation Engineering*
+  136(7), [10.1061/(ASCE)TE.1943-5436.0000126](https://doi.org/10.1061/(ASCE)TE.1943-5436.0000126).
+
+**What we take from it** (the simplest forms consistent with it): (a) a **per-trip log speed
+factor** (Woodard et al.'s trip effect), and (b) a **latent log speed deviation that persists in
+time**: an AR(1) per second, the discrete-time Ornstein–Uhlenbeck process (the continuous
+analogue of Elliott & Lumley's and Cathey & Dailey's random-walk speed, but stationary, so it
+can't wander off over a long trip; Woodard et al.'s Markov congestion chain along the route is
+the discrete-state version); (c) both. Per-link-per-trip effects (Jenelius & Koutsopoulos) and
+congestion shared between buses (Hans et al., Hofleitner et al.) are left for later: a link
+effect needs many parameters per trip, and sharing between buses couples the trips, which the
+filters treat as independent.
+
+### The variants (implemented 2026-11-13; E027)
+
+Both are optional parts of the model, off at 0 (`ParticleParams.speed_trip_tau`,
+`speed_ar_rho`, `speed_ar_tau`; the plain model draws exactly as before):
+
+- **Moving step:** `log D ~ Normal(mu_s + u + z_t, sigma_s)`. `u ~ N(0, τ_u²)` once per trip;
+  `z_0 ~ N(0, τ_z²)`, `z_t = ρ z_{t-1} + sqrt(1 − ρ²) τ_z ε_t` at the start of **every** second
+  (whatever the bus is doing: waits, queues and the end included; no reset at stops — the
+  simplest choice), before the step moves.
+- **Filters:** the state carries `u` and / or `z` (`State.u`, `State.z`, None when off). The
+  step moves `z` first, then draws the step around `mu + u + z_t`. Departure hazards and the
+  light stopping hazard are unchanged (waits don't depend on speed).
+- **Ancestor weights** gain the AR(1) density `N(z_ref; ρ z_i, (1 − ρ²) τ_z²)` in every case
+  (whatever the position does), and the move's log-normal density / survival use
+  `mu_s + u_i + z_ref,t+1` (the reference's new deviation). `u` is static, so a particle is
+  compatible only with the reference's `u`.
+- **`u` in the conditional filter** is fixed per trip (`condition_initial` gives every lane
+  the reference's), and redrawn between sweeps by an exact Gibbs step given the path
+  (`Family.gibbs` → `stats.draw_trip_speed`: censored log steps drawn at the current `u`, then
+  `u` from its normal conditional, conjugate to the log steps). In the particle state with
+  ancestor sampling a continuous static value would leave only the reference's own line
+  compatible. The bootstrap filter (likelihood, forecasts) draws `u` per particle from its
+  prior and keeps it.
+- **Statistics / M-step:** segment laws from the residuals `log D − u − z_t` (censored steps
+  drawn around the shifted mean); `τ_u² = (Σu² + w τ_0²) / (B + w)`; (ρ, τ_z) of the stationary
+  AR(1) from `Σz_0²`, `Σz_{t-1}²`, `Σz_t²`, `Σz_{t-1}z_t`: τ_z² closed form given ρ, ρ by a
+  bounded scalar search of the profile likelihood on [0, 0.9999] (`stats.ar1_mle`).
+- **`z`'s path is also redrawn whole between sweeps** (`stats.draw_ar_speed`: forward
+  filtering, backward sampling of the linear Gaussian model `log D_t − seg_mu − u = z_t +
+  seg_sigma ε` at the steps that drew one, the censored ones imputed first;
+  `ParticleFamily.ar_gibbs`, on by default), an extra exact Gibbs block. It didn't change the
+  real fits (E027): given the path, `z` is pinned by its ~10³ one-second log steps.
+- **Real data: SAEM doesn't reach the AR(1)'s MLE** (E027): at the fitted θ (ρ 0.9985, τ_z
+  0.65) the bootstrap likelihood rises for larger τ_z and for ρ 0.99 (by 0.08 per observation),
+  so the fixed point isn't stationary: the sampler doesn't move the slow part of `z` (and the
+  positions with it) enough per sweep at such ρ, and EM's ρ drifts up.
+- **EM is slow for (ρ, τ_z):** the complete data have per-second information, the pings one
+  ping's worth per 30 s, so the fraction of missing information is near 1. On a simulated
+  mile (truth ρ 0.98, τ_z 0.25) SAEM from ρ 0.95 / τ 0.15 reached the truth's neighbourhood
+  within ~40 iterations, but from ρ 0.9 / τ 0.1 (memory shorter than a ping interval) it
+  stayed at ρ ≈ 0.88 for 100 iterations: start ρ near 0.99 (`--speed-ar-rho`'s default).
+  With both parts on, a slow AR(1) and the trip factor trade off (on ~4-min trips; less so on
+  hour-long real trips).
 
 `aaata_gtfs.model.particle` (its `__init__` docstring and AGENTS.md list the modules).
 
@@ -930,6 +1053,14 @@ the real overdispersion is not only between segment visits (see E030's results).
 | `test_held_fix_ancestor_factor` | the held-fix factor where it isn't common to the compatible particles (a reference at the trip's end) | the definition; **power:** weights without the factor fail (Geweke's test doesn't: the factor is common elsewhere) |
 | `test_saem_recovers_observation_parts` | σ, π_s, π_m with held fixes; σ under t errors (ν 3) | the truth |
 | `test_sigma_prior_m_step` | the σ prior's pseudo-observations; held fixes on only with their statistics; ν carried | closed forms |
+**Persistent speed (`tests/test_particle_speed.py`, 12 tests, E027):** the simulator against
+the spec (u, z's AR(1), shifted log steps); the step against the simulator for each variant, and
+the plain step against a variant's simulator (power); `log_ancestor` against Monte Carlo
+transitions binned in `x` and `z` (power: no AR(1) density, the move weighed with the old `z`,
+equal weights; a particle with another `u` must get weight 0); Geweke's joint test with the
+Gibbs blocks for `u` and `z` (power: no AR(1) density without FFBS, `u` from its prior, FFBS at
+twice the sd); the AR(1) M-step against a grid; SAEM recovery of τ_u and of ρ, τ_z on a mile;
+forecasts calibrated at the truth.
 
 The torch-era comparisons (JAX step, hazards and ancestor weights against torch to float
 precision, the two SAEM backends against each other) were replaced by these independent
