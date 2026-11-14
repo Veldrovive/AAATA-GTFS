@@ -47,7 +47,7 @@ import numpy as np
 
 from aaata_gtfs.model.network import Network, NetworkRows, parameter_groups
 from aaata_gtfs.model.particle.data import ParticleTrip, TripBatch
-from aaata_gtfs.model.particle.layout import ParticleElement, ParticleLayout
+from aaata_gtfs.model.particle.layout import ParticleElement, ParticleLayout, merge_close_lights
 from aaata_gtfs.model.particle.model import ParticleModel, State
 from aaata_gtfs.model.particle.params import FTPS_PER_MPH, ParticleParams, uninformed_sized
 from aaata_gtfs.model.particle.saem import FitOptions, IterationInfo, ParticleFamily, SaemConfig, gamma
@@ -114,12 +114,14 @@ def _segment_groups(starts: np.ndarray, length: float, dist: np.ndarray, edge_gr
 
 def particle_network_layouts(
     net: Network, keys: Iterable[str] | None = None, max_group_ft: float | None = None,
-    min_gap_ft: float = MIN_BOUNDARY_GAP_FT,
+    min_gap_ft: float = MIN_BOUNDARY_GAP_FT, merge_lights_ft: float | None = None,
 ) -> tuple[NetworkRows, dict[str, SharedLayout]]:
     """Particle layouts for the network's shapes (these keys, else all) and
     the rows they share (the groups of `parameter_groups(net, max_group_ft)`,
     the light nodes and the (stop node, route) pairs of these shapes; as
-    `network.network_layouts` for the grid model)."""
+    `network.network_layouts` for the grid model). With `merge_lights_ft`, a
+    light within that distance after another light is folded into it
+    (`layout.merge_close_lights`; its row stays, unused by that shape)."""
     groups, group_ft = parameter_groups(net, max_group_ft)
     paths = [net.paths[k] for k in (keys if keys is not None else net.paths)]
     light_nodes = sorted({p.nodes[i] for p in paths for i in p.lights})
@@ -144,6 +146,8 @@ def particle_network_layouts(
             node = net.nodes[path.nodes[i]]
             tagged.append((ParticleElement("light", d, "+".join(map(str, node.light or ()))), light_index[node.id]))
         tagged.sort(key=lambda t: t[0].dist_ft)
+        if merge_lights_ft is not None:
+            tagged = [tagged[i] for i in merge_close_lights([e for e, _ in tagged], merge_lights_ft)]
         elements = tuple(e for e, _ in tagged)
         pos = np.array([e.dist_ft for e in elements], dtype=float)
 

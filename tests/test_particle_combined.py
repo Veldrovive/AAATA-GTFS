@@ -476,3 +476,25 @@ def test_m_step_on_true_paths_combined() -> None:
     assert np.abs((fit.seg_mu + fit.tod_offset[0])[1:4] - (p.seg_mu + TOD[0])[1:4]).max() < 0.06
     assert np.abs(fit.seg_sigma[1:4] - p.seg_sigma[1:4]).max() < 0.05
     assert abs(fit.speed_trip_tau - TRIP_TAU) < 0.03 and fit.obs_nu == NU
+
+
+# ------------------------------------------------------------------ 6. folding close lights (segment 44)
+
+
+def test_merge_close_lights() -> None:
+    """A light within the distance after another light (nothing between) is folded into it; runs of lights
+    merge into their first while within the distance of it; stops break a run; None keeps everything."""
+    from aaata_gtfs.model.particle.layout import ParticleElement, ParticleLayout, merge_close_lights, with_merged_lights
+
+    els = [ParticleElement("stop", 0.0, "s0", 1), ParticleElement("light", 100.0, "a"),
+           ParticleElement("light", 400.0, "b"), ParticleElement("light", 550.0, "c"),
+           ParticleElement("stop", 600.0, "s1", 2), ParticleElement("light", 700.0, "d"),
+           ParticleElement("light", 1300.0, "e")]
+    assert merge_close_lights(els, None) == list(range(7))
+    assert merge_close_lights(els, 450.0) == [0, 1, 3, 4, 5, 6]  # b folds into a; c is 450 ft from a: kept
+    assert merge_close_lights(els, 500.0) == [0, 1, 4, 5, 6]  # b and c fold into a; d after a stop is kept
+    assert merge_close_lights(els, 600.0) == [0, 1, 4, 5, 6] and merge_close_lights(els, 601.0) == [0, 1, 4, 5]
+    layout = ParticleLayout("t", 1500.0, tuple(els), (650.0,))
+    merged = with_merged_lights(layout, 500.0)
+    assert [e.ref for e in merged.lights] == ["a", "d", "e"] and merged.boundaries == (650.0,)
+    assert merged.n_segments == layout.n_segments - 2 and with_merged_lights(layout, None) is layout

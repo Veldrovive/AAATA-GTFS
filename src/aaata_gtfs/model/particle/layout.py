@@ -146,6 +146,29 @@ def build_particle_layout(geometry: ShapeGeometry, lights: Sequence[LightPositio
     return ParticleLayout(geometry.key, length, _sorted(candidates))
 
 
+def merge_close_lights(elements: Sequence[ParticleElement], merge_ft: float | None) -> list[int]:
+    """Indices of the `elements` (sorted by distance) to keep when a light that follows another light within
+    `merge_ft` (nothing in between) is folded into it: the pair acts as one signal at the first light, whose
+    queue reaches back from there (E031: the signal pair of the US-23 interchange on Washtenaw, 412 ft apart,
+    where buses almost never stop at the second). Chains merge into their first light. None: keep all."""
+    keep: list[int] = []
+    for i, e in enumerate(elements):
+        # (The previous element is a light, so the last kept one heads this run of lights.)
+        if (merge_ft is not None and e.kind == "light" and i > 0 and elements[i - 1].kind == "light"
+                and e.dist_ft - elements[keep[-1]].dist_ft < merge_ft):
+            continue
+        keep.append(i)
+    return keep
+
+
+def with_merged_lights(layout: ParticleLayout, merge_ft: float | None) -> ParticleLayout:
+    """`layout` with lights within `merge_ft` after a light folded into it (`merge_close_lights`)."""
+    keep = merge_close_lights(layout.elements, merge_ft)
+    if len(keep) == layout.n_elements:
+        return layout
+    return ParticleLayout(layout.key, layout.length_ft, tuple(layout.elements[i] for i in keep), layout.boundaries)
+
+
 def layout_from_discrete(layout: Layout, length_ft: float) -> ParticleLayout:
     """The discrete layout's elements at their exact distances (elements the
     discrete layout dropped for want of a free cell stay dropped)."""

@@ -950,6 +950,12 @@ def real(args: argparse.Namespace) -> None:
     prov = provenance(summary, (start, end))
     runner = Runner(args)
     prepared = prepare_real(args, start, end)
+    if args.merge_lights_ft:  # (the trips don't depend on the lights)
+        from aaata_gtfs.model.particle.layout import with_merged_lights
+
+        prepared = replace(prepared, layout=with_merged_lights(prepared.layout, args.merge_lights_ft))
+        print(f"lights within {args.merge_lights_ft:.0f} ft after a light folded into it: "
+              f"{len(prepared.layout.lights)} lights left", flush=True)
     layout = prepared.layout
     idx = list(range(len(prepared.trips)))
     train_i, val_i, test_i = split_trips(idx, [t.service_date for t in prepared.trips], args.holdout, args.seed,
@@ -1096,7 +1102,7 @@ def prepare_network(args: argparse.Namespace, start: float, end: float) -> dict[
         "signals": blob.name, "node_ft": args.node_ft, "match_ft": args.match_ft,
         "match_angle_deg": args.match_angle_deg, "group_ft": args.group_ft,
         "min_boundary_gap_ft": args.min_boundary_gap_ft, "trim": not args.keep_layovers,
-        "particle_code": particle_code,
+        "particle_code": particle_code, **({"merge_lights_ft": args.merge_lights_ft} if args.merge_lights_ft else {}),
     }))
     prepared = None if args.no_trip_cache else load_cached(cache_file)
     if prepared is not None:
@@ -1108,7 +1114,8 @@ def prepare_network(args: argparse.Namespace, start: float, end: float) -> dict[
     settings = NetworkSettings(args.node_ft, args.match_ft, args.match_angle_deg)
     net = build_network(shapes, load_signals(blob), settings)
     _, grid = network_layouts(net, max_group_ft=args.group_ft)
-    rows, layouts = particle_network_layouts(net, max_group_ft=args.group_ft, min_gap_ft=args.min_boundary_gap_ft)
+    rows, layouts = particle_network_layouts(net, max_group_ft=args.group_ft, min_gap_ft=args.min_boundary_gap_ft,
+                                             merge_lights_ft=args.merge_lights_ft)
     usual = {s.key: tuple(st.stop_id for st in s.geometry.stops) for s in shapes}
     trajectories = reconstruct_from_db(session, resolver, start, end).trajectories
     per_shape: dict[str, list[tuple[ParticleTrip, TripObservations]]] = {k: [] for k in layouts}
@@ -1535,6 +1542,9 @@ def main() -> None:
                     help="eb: shrink the segments' step laws to shared values, strength by empirical Bayes (E030)")
     data.add_argument("--shrink-nu0", type=float, help="With --shrink-steps eb: fix the prior's ν0 (pseudo-steps)")
     data.add_argument("--shrink-kappa0", type=float, help="With --shrink-steps eb: fix the prior's κ0 (pseudo-steps)")
+    data.add_argument("--merge-lights-ft", type=float,
+                      help="Fold a light within this distance after another light into it (one signal at the first; "
+                           "E031's segment 44: default: keep every light)")
     data.add_argument("--seed-starts", type=int, default=0,
                       help="K starts from the same starting values that differ only in the sampler seed (start i "
                            "uses --seed + 1000 i), chosen on the validation days (instead of --starts)")
