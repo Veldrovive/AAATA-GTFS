@@ -83,6 +83,22 @@ the only one in the ancestor weights: the reference's next ping after `t`
 (`RefAux.next_x`, `next_obs`) weighs particle `i` by whether the reference is
 then still where `i` was at the ping `t` (positions never decrease, so "not
 moved since" is "the same position").
+**Optional parts** (`ParticleParams`; static flags `n_acc` and `early`, so
+the plain model compiles to the same program):
+
+- *Acceleration from standstill* (`n_acc = K > 0`): a `MOVE` particle's
+  `entry` is the step it started moving in after its last standstill while
+  its next step is within the first `K` (else -1; `simulate.py`). A step's
+  law is `log D ~ Normal(mu_s + acc[a], sig_s)` with `a = t - entry < K`
+  (departing an episode or resuming from the queue in step `t`: `a = 0`).
+  Ancestor weights use the particle's step law, and a reference that ends
+  the step moving is compatible only with particles that reach the same
+  `entry` (deterministic given the particle's state and `t`).
+- *Early-aware stops* (`early`): at a stop reached before its scheduled
+  departure, P(dwell) and the dwell's tables are the early ones, both in a
+  crossing pass and in `_log_departure` (an episode is early when its entry
+  step is before the scheduled departure), and in ancestor weights' pass
+  probabilities.
 
 Build one with `ParticleModel.build(layout, params)`. The parameters are
 leaves of the pytree, so a new θ doesn't recompile; the layout's size,
@@ -126,7 +142,7 @@ class State:
     mode: Array  # MOVE, QUEUE, AT, DONE
     kind: Array  # episode kind while AT, else NONE
     entry: Array  # the step the episode began (AT), else -1
-    still: Array  # bool: not moved since the trip's previous ping (for held fixes)
+    still: Array | None = None  # bool: not moved since the trip's previous ping (held fixes only; else None)
 
 
 #: The kinds of a reference's next ping (`RefAux.next_obs`).
@@ -138,8 +154,8 @@ NO_PING, FRESH, REPEAT = 0, 1, 2
 class RefAux:
     departure: Array  # [T + 1, B] the last step of the episode in progress (AT), else -1
     censored: Array  # [T + 1, B] that episode lasts to the trip's last step
-    next_x: Array  # [T + 1, B] the reference's position at its first ping at or after t (held fixes)
-    next_obs: Array  # [T + 1, B] that ping: NO_PING (none up to the trip's last step), FRESH or REPEAT
+    next_x: Array | None = None  # [T + 1, B] the reference's position at its first ping at or after t (held fixes)
+    next_obs: Array | None = None  # [T + 1, B] that ping: NO_PING (none up to the trip's last step), FRESH or REPEAT
 
 
 @pytree()
@@ -261,8 +277,9 @@ def truncnorm(u: Array, mean: Array, sd: Array, lo: Array, hi: Array) -> Array:
     return mean + sd * jnp.where(flip, -z, z)
 
 
-#: `ParticleModel`'s static fields (subclasses register with the same).
-MODEL_META = ("n_el", "nmax", "n_cross", "compact", "compact_frac", "held", "student")
+#: `ParticleModel`'s static (compile-time) fields (subclasses register with `@pytree(*MODEL_META)`).
+MODEL_META = ("n_el", "nmax", "n_cross", "compact", "compact_frac", "held", "student", "n_acc", "early")
+STATIC_FIELDS = MODEL_META
 
 
 @pytree(*MODEL_META)
@@ -305,6 +322,12 @@ class ParticleModel:
     log_hm: Array
     log1m_hm: Array
     nu: Array  # Student-t degrees of freedom (unused unless `student`)
+    acc: Array  # [max(K, 1)] log speed factor of the a-th step after a standstill (acceleration)
+    p_stop_early_e: Array  # [E + 1] early-aware stops (the late ones' when off)
+    log1m_stop_early_e: Array
+    log_pmf_early: Array  # [E + 1, nmax + 1] (when off: the same arrays as log_pmf …)
+    log_sge_early: Array
+    log_cdf_early: Array
     n_el: int
     nmax: int
     n_cross: int
@@ -312,6 +335,8 @@ class ParticleModel:
     compact_frac: float = COMPACT_FRAC
     held: bool = False  # the held-fix observation model
     student: bool = False  # Student-t errors
+    n_acc: int = 0  # K: acceleration from standstill over K steps (0: off)
+    early: bool = False  # early-aware stops
 
     @staticmethod
     def build(layout: ParticleLayout, params: ParticleParams, max_step_ft: float = MAX_STEP_FT,
@@ -341,6 +366,15 @@ class ParticleModel:
         seg_queue = np.asarray(p.seg_queue, dtype=float)
         r = float(p.queue_exit)
         log_floor = math.log(LOG_FLOOR)
+        log_pmf, log_sge = a(clip_log(tb.pmf), log_floor), a(clip_log(tb.sge), log_floor)
+        log_cdf = a(clip_log(np.cumsum(tb.pmf, 1)), log_floor)
+        early = bool(p.early_dwell)
+        if early:
+            e_pmf, e_sge = a(clip_log(tb.pmf_early), log_floor), a(clip_log(tb.sge_early), log_floor)
+            e_cdf = a(clip_log(np.cumsum(tb.pmf_early, 1)), log_floor)
+        else:
+            e_pmf, e_sge, e_cdf = log_pmf, log_sge, log_cdf
+        n_acc = int(p.n_accel)
         return ParticleModel(
             pos=a(tb.pos, math.inf), is_light=a(tb.is_light, False), stop_el=jnp.asarray(tb.stop_el, dtype=I32),
             prev_pos=a(tb.prev_pos), bounds=jnp.asarray(tb.bounds, dtype=jnp.float64), light_prev=a(tb.light_prev),
@@ -349,16 +383,18 @@ class ParticleModel:
             log1m_hold_e=a(clip_log(1 - p_hold), 0.0), q_mu_e=a(tb.q_mu_e, 0.0),
             mu=a(np.asarray(p.seg_mu, dtype=float)), sig=a(np.asarray(p.seg_sigma, dtype=float)), a=a(seg_queue),
             log_a=a(clip_log(seg_queue)), log1m_a=a(clip_log(1 - seg_queue)),
-            log_pmf=a(clip_log(tb.pmf), log_floor), log_sge=a(clip_log(tb.sge), log_floor),
-            log_cdf=a(clip_log(np.cumsum(tb.pmf, 1)), log_floor), f_start_e=a(tb.f_start(), 0.0),
+            log_pmf=log_pmf, log_sge=log_sge, log_cdf=log_cdf, f_start_e=a(tb.f_start(), 0.0),
             q_sig=s(float(p.red_q_sigma)), r=s(r), log_r=s(math.log(max(r, LOG_FLOOR))),
             log1m_r=s(math.log(max(1 - r, LOG_FLOOR))), sigma=s(float(p.sigma_ft)), eps=s(float(p.outlier)),
             length=s(tb.length), initial_hold_ft=s(tb.initial_hold_ft),
             log_hs=s(math.log(max(p.held_still, LOG_FLOOR))), log1m_hs=s(math.log(max(1 - p.held_still, LOG_FLOOR))),
             log_hm=s(math.log(max(p.held_moved, LOG_FLOOR))), log1m_hm=s(math.log(max(1 - p.held_moved, LOG_FLOOR))),
             nu=s(max(float(p.obs_nu), 1.0)), held=bool(p.held), student=bool(p.obs_nu > 0),
+            acc=a(np.asarray(p.accel_log_factor, dtype=float) if n_acc else np.zeros(1)),
+            p_stop_early_e=a(tb.p_stop_early_e, 0.0), log1m_stop_early_e=a(clip_log(1 - tb.p_stop_early_e), 0.0),
+            log_pmf_early=e_pmf, log_sge_early=e_sge, log_cdf_early=e_cdf,
             n_el=tb.n_el, nmax=tb.nmax, n_cross=crossing_cap(tb.pos, max_step_ft) if n_cross is None else n_cross,
-            compact=compact, compact_frac=compact_frac,
+            compact=compact, compact_frac=compact_frac, n_acc=n_acc, early=early,
         )
 
     # ------------------------------------------------------------------ helpers (one particle)
@@ -406,8 +442,15 @@ class ParticleModel:
         n0 = jnp.clip(t_cur - entry, 0, nmax + 1)
         n = jnp.clip(d - entry, 0, nmax)
         n_ge = jnp.clip(d - entry, 0, nmax + 1)
+        n_cdf = jnp.clip(sched - entry, 0, nmax)
         lp_pmf, lp_ge, lp_ge0 = self.log_pmf[e, n], self.log_sge[e, n_ge], self.log_sge[e, n0]
-        lp_cdf = self.log_cdf[e, jnp.clip(sched - entry, 0, nmax)]
+        lp_cdf = self.log_cdf[e, n_cdf]
+        if self.early:  # an episode at a stop reached before its scheduled departure: the early dwell
+            ea = (entry < sched) & (kind != LIGHT)
+            lp_pmf = jnp.where(ea, self.log_pmf_early[e, n], lp_pmf)
+            lp_ge = jnp.where(ea, self.log_sge_early[e, n_ge], lp_ge)
+            lp_ge0 = jnp.where(ea, self.log_sge_early[e, n0], lp_ge0)
+            lp_cdf = jnp.where(ea, self.log_cdf_early[e, n_cdf], lp_cdf)
         ninf = -jnp.inf
         plain = jnp.where(censored, lp_ge, lp_pmf) - lp_ge0
         dh_num = jnp.where(censored, jnp.where(sched >= d, 0.0, lp_ge),
@@ -428,14 +471,18 @@ class ParticleModel:
         go = (mode == AT) & (u0 < jnp.exp(lp))
         mode = jnp.where(go, MOVE, mode)
         kind = jnp.where(go, NONE, kind)
-        entry = jnp.where(go, -1, entry)
+        entry = jnp.where(go, t if self.n_acc else -1, entry)
 
         law = self._law(x, k)
         enter = (mode == MOVE) & (u1 < self.a[law])
         resume = (mode == QUEUE) & (u1 < self.r)
         moving = ((mode == MOVE) & ~enter) | resume
         mode = jnp.where(enter, QUEUE, jnp.where(resume, MOVE, mode))
-        target = x + jnp.exp(self.mu[law] + self.sig[law] * z)
+        log_d = self.mu[law] + self.sig[law] * z
+        if self.n_acc:  # acceleration from standstill
+            entry = jnp.where(enter, -1, jnp.where(resume, t, entry))
+            log_d = log_d + self._accel(entry, t, moving)
+        target = x + jnp.exp(log_d)
 
         # A served red: pass the light without a check, if the step gets there.
         srv = self._served(x, k)
@@ -443,6 +490,19 @@ class ParticleModel:
         xc = jnp.where(cross, self.prev_pos[k], x)
         walk = Walk(k, xc, moving & (~srv | cross), jnp.zeros((), bool), x, k, kind)
         return State(x, k, mode, kind, entry, s.still), moving, target, walk
+
+    def _accel(self, start: Array, t: Array, moving: Array) -> Array:
+        """The log speed factor of step `t` of a bus that started moving in step `start` after a standstill
+        (-1: not in the acceleration zone)."""
+        a = t - start
+        zone = moving & (start >= 0) & (a < self.n_acc)
+        return jnp.where(zone, self.acc[jnp.clip(a, 0, self.n_acc - 1)], 0.0)
+
+    def _p_stop(self, e: Array, early: Array) -> Array:
+        """P(dwell) at element `e`, reached early (before its scheduled departure) or not."""
+        if self.early:
+            return jnp.where(early, self.p_stop_early_e[e], self.p_stop_e[e])
+        return self.p_stop_e[e]
 
     def _cross(self, w: "Walk", target: Array, t: Array, b: Array, trip: Array, u1: Array, u2: Array, first: bool,
                place: bool) -> tuple["Walk", "RedStop"]:
@@ -462,8 +522,9 @@ class ParticleModel:
         pr = self.p_red_e[e]
         stop_l = u1 < jnp.clip(pr * (f_hi - f_lo) / jnp.maximum(1 - pr * f_lo, LOG_FLOOR), 0.0, 1.0)
         f_s = f_lo + u2 * (f_hi - f_lo)
-        dwell, hold = u1 < self.p_stop_e[e], u2 < self.p_hold_e[e]
-        wait = reach & (dwell | (hold & (t < trip[b, e])))
+        early = t < trip[b, e]
+        dwell, hold = u1 < self._p_stop(e, early), u2 < self.p_hold_e[e]
+        wait = reach & (dwell | (hold & early))
         kind_stop = jnp.where(light, LIGHT, jnp.where(dwell, jnp.where(hold, DWELL_HOLD, DWELL), HOLD))
         stop = w.walking & jnp.where(light, stop_l, wait)
         passing = w.walking & ~stop & reach
@@ -489,6 +550,8 @@ class ParticleModel:
         mode = jnp.where(w.stopped, AT, jnp.where(fin & done, DONE, s.mode))
         kind = jnp.where(w.stopped, w.kind_stop, s.kind)
         entry = jnp.where(w.stopped, t, s.entry)
+        if self.n_acc:  # a moving bus keeps its start only while its next step is in the acceleration zone
+            entry = jnp.where((mode == AT) | ((mode == MOVE) & (t + 1 - entry < self.n_acc)), entry, -1)
         return State(x, k, mode, kind, entry, s.still), cut
 
     def _subset(self, mask: Array, frac: float, fn: Any, args: Any, default: Any) -> Any:
@@ -560,7 +623,7 @@ class ParticleModel:
             mode = jnp.where(held, AT, mode)
             kind = jnp.where(held, START, kind)
             entry = jnp.where(held, 0, entry)
-        return State(x, k, mode, kind, entry, jnp.ones((b, n), dtype=bool))
+        return State(x, k, mode, kind, entry, jnp.ones((b, n), dtype=bool) if self.held else None)
 
     def step(self, key: Array, s: State, t: Array, trip: Array) -> tuple[State, Array]:
         b_size, n = s.x.shape
@@ -591,7 +654,9 @@ class ParticleModel:
 
             w = self._subset(w.walking, self.compact_frac, rest, (w, target, t_l, b_l), w)
         out, cut = jax.vmap(self._finish)(s1, moving, target, w, t_l)
-        out = replace(out, still=flat.still & (out.x == flat.x))
+        if self.held:
+            assert flat.still is not None
+            out = replace(out, still=flat.still & (out.x == flat.x))
         return tree_map(lambda f: f.reshape(b_size, n), out), cut.reshape(b_size, n)
 
     def _log_error(self, z: Array) -> Array:
@@ -605,11 +670,12 @@ class ParticleModel:
         if not self.held:
             return fresh
         rep = repeat[:, None]
+        assert s.still is not None
         return jnp.where(s.still, jnp.where(rep, self.log_hs, self.log1m_hs + fresh),
                          jnp.where(rep, self.log_hm, self.log1m_hm + fresh))
 
     def after_ping(self, s: State) -> State:
-        return replace(s, still=jnp.ones_like(s.still))
+        return replace(s, still=jnp.ones_like(s.still)) if s.still is not None else s
 
     def positions(self, s: State) -> Array:
         return s.x
@@ -630,9 +696,8 @@ class ParticleModel:
         xs = (jnp.arange(n_steps, dtype=I32), at[:-1], at[1:], path.entry[:-1], path.entry[1:], path.k[:-1], path.k[1:])
         _, dep = jax.lax.scan(back, dep_last, xs, reverse=True)
         dep = jnp.concatenate([dep, dep_last[None]], 0).astype(I32)
-        next_x = jnp.zeros_like(path.x)
-        next_obs = jnp.zeros(path.x.shape, dtype=I32)
-        if mask is not None and repeat is not None:
+        next_x = next_obs = None
+        if self.held and mask is not None and repeat is not None:
             steps = jnp.arange(n_steps + 1, dtype=I32)[:, None]
             obs = jnp.where(mask.T & (steps <= last[None]), jnp.where(repeat.T, REPEAT, FRESH), NO_PING).astype(I32)
 
@@ -676,11 +741,18 @@ class ParticleModel:
 
         first = -self._log_approach_survival(x, k)  # a particle part-way along a light's approach: 1 / S(x)
         mu, sig = self.mu[seg], self.sig[seg]
+        moved_entry = jnp.ones((), bool)
+        if self.n_acc:  # the step's law after a standstill, and the start a moving reference must carry
+            start = jnp.where(departing | (mode == QUEUE), t1, jnp.where(mode == MOVE, entry, -1))
+            mu = mu + self._accel(start, t1, jnp.ones((), bool))
+            keep = (start >= 0) & (t1 + 1 - start < self.n_acc)
+            moved_entry = ref.entry == jnp.where(keep, start, -1)
         queued = origin & (ref.mode == QUEUE) & (x == ref.x) & (k == ref.k)
         out = jnp.where(queued, l_stay, out)
         gap = ref.x - x
         ref_served = self._served(ref.x, ref.k)
-        moved = origin & (ref.mode == MOVE) & (gap > 0) & (k <= ref.k) & (~ref_served | (k == ref.k))
+        moved = (origin & (ref.mode == MOVE) & (gap > 0) & (k <= ref.k) & (~ref_served | (k == ref.k))
+                 & moved_entry)
         lp_move = l_draw + lognormal_logpdf(jnp.maximum(gap, 1e-12), mu, sig) + passes(k, ref.k) + first
         out = jnp.where(moved, lp_move, out)
         if self.n_el:
@@ -695,13 +767,16 @@ class ParticleModel:
         assert isinstance(aux_next, RefAux)
         e = self.n_el
         early = (t + 1) < trip[:, :e]  # [P, E]
+        log1m_stop = self.log1m_stop_e[None, :e]
+        if self.early:
+            log1m_stop = jnp.where(early, self.log1m_stop_early_e[None, :e], log1m_stop)
         lpass = jnp.where(self.is_light[None, :e], self.log1m_red_e[None, :e],
-                          self.log1m_stop_e[None, :e] + jnp.where(early, self.log1m_hold_e[None, :e], 0.0))
+                          log1m_stop + jnp.where(early, self.log1m_hold_e[None, :e], 0.0))
         cum = jnp.concatenate([jnp.zeros((lpass.shape[0], 1)), jnp.cumsum(lpass, 1)], 1)  # [P, E + 1]
         one = jax.vmap(self._log_ancestor_one, in_axes=(0, None, None, None, None, None, None))
         out = jax.vmap(one, in_axes=(0, 0, None, 0, 0, 0, 0))(
             s, ref_next, t, trip, cum, aux_next.departure, aux_next.censored)
-        if self.held:  # the reference's next ping: repeat or fresh, given whether it's still where particle i was
+        if self.held and aux_next.next_x is not None and aux_next.next_obs is not None:  # the reference's next ping: repeat or fresh, given whether it's still where particle i was
             still = aux_next.next_x[:, None] == s.x
             rep = (aux_next.next_obs == REPEAT)[:, None]
             held = jnp.where(still, jnp.where(rep, self.log_hs, self.log1m_hs),
@@ -712,4 +787,5 @@ class ParticleModel:
     def continue_reference(self, ref_t: State, prev: State, t: Array) -> State:
         cont = (ref_t.mode == AT) & (ref_t.entry < t) & (prev.mode == AT) & (prev.k == ref_t.k) & (prev.x == ref_t.x)
         return State(ref_t.x, ref_t.k, ref_t.mode, jnp.where(cont, prev.kind, ref_t.kind),
-                     jnp.where(cont, prev.entry, ref_t.entry), prev.still & (ref_t.x == prev.x))
+                     jnp.where(cont, prev.entry, ref_t.entry),
+                     prev.still & (ref_t.x == prev.x) if self.held and prev.still is not None else None)

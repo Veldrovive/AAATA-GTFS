@@ -120,6 +120,13 @@ every experiment.
     better-calibrated spread; it doesn't move forecasts at 5–15 min. Time of day (E020, E022)
     is the bigger lever.
 
+19. **In the particle model, a bus accelerates from standstill over several seconds** (E029): slower first
+    steps after dwells, reds and queues (fitted ~2–3 ft/s²) explain part of what was dwell, red and queue
+    time, help one-step likelihood and 1–5 min forecasts a little, and leave longer horizons alone. Early
+    buses wait ~75 s at route 4's main timepoint, late ones barely stop: a timepoint effect, not a general
+    one. **Particle fits on 60 trips vary between sampler seeds as much as between variants**: compare
+    variants over ≥ 3 seeds.
+
 The particle model (plan P003) builds hypotheses 1–4 and 6 into one continuous-position
 model fitted by PGAS-SAEM. Its first experiment (E024, stopped after 2 of 8 starts) found a
 degenerate optimum at σ → 0 (paths threading the pings, unbounded step tails) that wins on
@@ -180,3 +187,4 @@ Held-out log-likelihood is per observation (higher is better); CRPS in ft at 60 
 | [E025](experiments/E025-particle-network-washtenaw/README.md) | 11-12 | Does the particle model fit routes 4 and 104 with parameters shared through the street network (P002), and how do its per-shape test scores compare with E019 / E023? | Stopped by the user after ~120 of 400 burn-in iterations of the first start (GPUs needed); nothing saved but the log. σ fell 58 → 6.6 ft from iteration 40 (low-σ collapse, as E024) while a few groups' step laws widened without bound (step cap doubled to 12,000 ft, 4× slower) | stopped |
 | [E026](experiments/E026-particle-network-fixed-sigma/README.md) | 11-13 | E025 (routes 4 and 104 sharing the network) with σ held at 45 ft: does it stop the collapse, and how do per-shape forecasts compare with E019 / E023? | No σ collapse; `shp-4-55` within 1–3% of E019's CRPS with better coverage (0.79–0.84); other shapes 5–20% worse, route 104 runs behind. Step spreads still blow up (not caused by σ; diagnosed as missing persistent speed); one start NaN (log(0) bug, fixed in 64230b4) | done |
 | [E028](experiments/E028-observation-model/README.md) | 11-14 | The particle model's observation model (`shp-4-55`, CPU): do held fixes (12% of pings repeat the last one exactly), Student-t errors or a prior on σ stop the σ → 0 collapse with σ free, and improve fresh-ping likelihood, CRPS and coverage against the current model and E019? | No collapse in 100 iterations from σ 45 (σ rose to 138 ft); from σ 10 plain drifts down (41 → 35 ft, steps widening), held fixes settle at 79 ft. Held fixes forecast worse (+20 to +60 ft CRPS); t errors (ν 4) slightly better fresh log-lik, same CRPS; a σ prior at 30 ft hurts (+27 to +89 ft). Best (plain / t, σ free): CRPS 322–328 / 774–776 / 1,123–1,126 / 1,295–1,301 vs E019 309 / 774 / 1,126 / 1,312; coverage 0.73–0.77. Choose fits by validation CRPS | done |
+| [E029](experiments/E029-particle-stops-signals/README.md) | 11-14 | Particle model, literature-driven stop / signal parts on `shp-4-55` (E027's protocol): acceleration from standstill, early-aware dwells; against the plain model and E019 | Two sampler seeds of the *same* model differ by 0.33 log-lik / 28 ft CRPS 60 s, as much as any variant. Acceleration (fitted ~2–3 ft/s²) is the only consistent gain: +0.06 to +0.18 log-lik vs base of the same seed (one tie), CRPS 60 s −0 to −47 ft, nothing beyond 5 min; moves delay out of dwells / reds / queues, step-spread p90 0.74 → 0.67, tails unchanged. Early dwells: real at the main timepoint (early 63% stop ~75 s, late 3%), no score gain, worse with acceleration. Stop offsets not needed (AVL snaps to stops) | done |

@@ -44,7 +44,9 @@ from aaata_gtfs.model.particle.discrete import (  # noqa: E402
 )
 from aaata_gtfs.model.particle.forecast import forecast, forecast_horizons, propagate  # noqa: E402
 from aaata_gtfs.model.particle.layout import ParticleElement, ParticleLayout  # noqa: E402
-from aaata_gtfs.model.particle.model import MODEL_META, ParticleModel, RefAux, State, Walk, crossing_cap  # noqa: E402
+from aaata_gtfs.model.particle.model import (  # noqa: E402
+    MODEL_META, STATIC_FIELDS, ParticleModel, RefAux, State, Walk, crossing_cap,
+)
 from aaata_gtfs.model.particle.params import ParticleParams, uninformed_params  # noqa: E402
 from aaata_gtfs.model.particle.saem import ParticleFamily, SaemConfig, saem  # noqa: E402
 from aaata_gtfs.model.particle.simulate import (  # noqa: E402
@@ -455,7 +457,9 @@ def ancestor_weight_failures(model: ParticleModel) -> list[str]:
                     still=jnp.ones(g, dtype=bool))
         dep = jnp.full(g, t + 10 if rentry < t + 1 else -1, jnp.int32)
         la_grid = np.asarray(log_ancestor(model, State(*(jnp.broadcast_to(f, (g, m)) for f in
-                                                         (ps.x, ps.k, ps.mode, ps.kind, ps.entry, ps.still))),
+                                                         (ps.x, ps.k, ps.mode, ps.kind, ps.entry)),
+                                                       still=None if ps.still is None else
+                                                       jnp.broadcast_to(ps.still, (g, m))),
                                           ref, jnp.int32(t), jnp.broadcast_to(trip, (g, trip.shape[1])),
                                           RefAux(dep, jnp.zeros(g, bool), jnp.zeros(g), jnp.zeros(g, jnp.int32))))
         la = np.logaddexp.reduce(la_grid, 0) - math.log(g)
@@ -747,8 +751,7 @@ def geweke_failures(case: dict[str, Any], equal_weights: bool) -> list[int]:
     model = ParticleModel.build(layout, p)
     if equal_weights:
         model = broken(model, EqualWeightsParticle)
-    path = State(*(jnp.asarray(start[i], dtype=jnp.float64 if i == 0 else jnp.int32) for i in range(5)),
-                 still=jnp.ones(np.shape(start[0]), dtype=bool))
+    path = State(*(jnp.asarray(start[i], dtype=jnp.float64 if i == 0 else jnp.int32) for i in range(5)))
     for sweep in range(12):
         x = np.asarray(path.x)
         ys = [observe_x(x[GEWEKE_STEPS, b], p, layout.length_ft, rng) for b in range(chains)]

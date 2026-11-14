@@ -23,10 +23,23 @@ is the model above exactly):
 - **Student-t errors** (`obs_nu > 0`): the non-outlier part is a Student-t
   with `obs_nu` degrees of freedom and scale `sigma_ft` instead of the normal
   (`obs_nu` fixed, not fitted).
+Optional parts (E029; each off when its arrays are empty, which is the plain
+model exactly):
+
+- **Acceleration from standstill** (`accel_log_factor`, `[K]`): the `a`-th
+  moving step (`a = 0 … K - 1`) after the bus last stood still (left an
+  element it waited at, or resumed from the queue) is `log D ~
+  Normal(seg_mu[s] + accel_log_factor[a], seg_sigma[s])`; from the `K`-th on
+  the segment's law. All zeros is the plain model's law (with `K` > 0).
+- **Early-aware stops** (`p_stop_early`, `dwell_mu_early`,
+  `dwell_sigma_early`, `[n_stops]`): a bus that reaches a stop before its
+  scheduled departure dwells with `p_stop_early` and `log dwell ~
+  Normal(dwell_mu_early, dwell_sigma_early)`; a late one with `p_stop`,
+  `dwell_mu`, `dwell_sigma`. Equal to the late ones is the plain model.
 """
 
 import math
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields, replace
 
 import numpy as np
 
@@ -60,6 +73,38 @@ class ParticleParams:
     def held(self) -> bool:
         """Whether the held-fix part of the observation model is on."""
         return self.held_still > 0
+    accel_log_factor: np.ndarray = field(default_factory=lambda: np.zeros(0))  # [K], or empty: off
+    p_stop_early: np.ndarray = field(default_factory=lambda: np.zeros(0))  # [n_stops], or empty: off
+    dwell_mu_early: np.ndarray = field(default_factory=lambda: np.zeros(0))
+    dwell_sigma_early: np.ndarray = field(default_factory=lambda: np.zeros(0))
+
+    @property
+    def n_accel(self) -> int:
+        """K: the steps after a standstill with their own speed factor (0: off)."""
+        return len(self.accel_log_factor)
+
+    @property
+    def early_dwell(self) -> bool:
+        """Whether early arrivals at stops have their own P(dwell) and dwell law."""
+        return len(self.p_stop_early) > 0
+
+    def stop_arrays(self, early: bool) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """`(p_stop, dwell_mu, dwell_sigma)` for arrivals before (`early`) or after the scheduled departure."""
+        if early and self.early_dwell:
+            return self.p_stop_early, self.dwell_mu_early, self.dwell_sigma_early
+        return self.p_stop, self.dwell_mu, self.dwell_sigma
+
+    def with_accel(self, k: int, accel_ftps2: float | None = None, cruise_ftps: float = 30.0) -> "ParticleParams":
+        """The same model with acceleration from standstill over `k` steps: every factor 1 (nothing changes
+        yet), or with `accel_ftps2`, `accel_start_factors`' constant-acceleration profile."""
+        f = np.zeros(k) if accel_ftps2 is None else accel_start_factors(k, accel_ftps2, cruise_ftps)
+        return replace(self, accel_log_factor=f)
+
+    def with_early_dwell(self) -> "ParticleParams":
+        """The same model with early-aware stops, the early parameters equal to the late ones."""
+        return replace(self, p_stop_early=np.array(self.p_stop, dtype=float),
+                       dwell_mu_early=np.array(self.dwell_mu, dtype=float),
+                       dwell_sigma_early=np.array(self.dwell_sigma, dtype=float))
 
     def as_dict(self) -> dict[str, np.ndarray]:
         return {f.name: np.asarray(getattr(self, f.name), dtype=float) for f in fields(self)}
@@ -75,10 +120,15 @@ class ParticleParams:
             q_mean, q_sigma = a("red_q_log_mean"), float(a("red_q_sigma"))
         else:  # saved before the queue position existed: buses waited at the light
             q_mean, q_sigma = np.full(len(p_red), math.log(0.01)), 0.01
+        def opt(name: str) -> np.ndarray:  # optional parts: absent in older files (off)
+            return a(name) if prefix + name in d else np.zeros(0)
+
         return ParticleParams(
             a("seg_mu"), a("seg_sigma"), a("seg_queue"), float(a("queue_exit")), p_red, a("red_log_mean"),
             float(a("red_tau")), q_mean, q_sigma, a("p_stop"), a("dwell_mu"), a("dwell_sigma"), a("p_hold"),
             float(a("sigma_ft")), float(a("outlier")),
+            accel_log_factor=opt("accel_log_factor"), p_stop_early=opt("p_stop_early"),
+            dwell_mu_early=opt("dwell_mu_early"), dwell_sigma_early=opt("dwell_sigma_early"),
             **{k: float(a(k)) for k in ("held_still", "held_moved", "obs_nu") if prefix + k in d},
         )
 
@@ -105,14 +155,27 @@ class ParticleParams:
         """Median distance short of the light where a bus waits for a red (ft)."""
         return np.exp(self.red_q_log_mean)
 
-    def mean_dwell_s(self) -> np.ndarray:
-        return np.exp(self.dwell_mu + self.dwell_sigma**2 / 2)
+    def mean_dwell_s(self, early: bool = False) -> np.ndarray:
+        _, mu, sig = self.stop_arrays(early)
+        return np.exp(mu + sig**2 / 2)
+
+    def accel_factor(self) -> np.ndarray:
+        """`[K]`: each step after a standstill as a share of the segment's step (median)."""
+        return np.exp(self.accel_log_factor)
 
     def light_delay_s(self) -> np.ndarray:
         return self.p_red * self.mean_red_wait_s()
 
     def stop_delay_s(self) -> np.ndarray:
         return self.p_stop * self.mean_dwell_s()
+
+
+def accel_start_factors(k: int, accel_ftps2: float = 4.0, cruise_ftps: float = 30.0) -> np.ndarray:
+    """`[k]` log speed factors of a bus accelerating at `accel_ftps2` from rest to `cruise_ftps`: its `a`-th
+    second covers `accel_ftps2 (a + 1/2)` ft, as a share of a cruising second (at most 1). Buses accelerate at
+    ~3–5 ft/s² (TCQSM; tasks/particle-model.md, "Stops, dwells, holds and signals")."""
+    a = np.arange(k, dtype=float)
+    return np.log(np.minimum(accel_ftps2 * (a + 0.5) / cruise_ftps, 1.0))
 
 
 def uninformed_params(layout: ParticleLayout) -> ParticleParams:

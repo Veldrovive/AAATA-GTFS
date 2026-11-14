@@ -47,6 +47,20 @@ Episode kinds: `LIGHT`, `DWELL` (dwell, no hold), `DWELL_HOLD`, `HOLD` (hold
 only, early), `START` (held at an early stop at the first observation; not a
 model choice, so it's left out of the statistics).
 
+Optional parts (`ParticleParams`; off by default, the plain model exactly):
+
+- **Acceleration from standstill** (`accel_log_factor`, `K` steps): the
+  bus's `a`-th moving step after it last stood still (`a = 0` is the step
+  after an episode's departure step, or the step it resumes from the queue
+  in) draws `log D ~ Normal(seg_mu[s] + accel_log_factor[a], seg_sigma[s])`
+  while `a < K`. In the state, a `MOVE` bus within that zone carries the
+  step it started moving in as `entry` (else -1): after step `t` it's kept
+  while step `t + 1` is still in the zone (`t + 1 - entry < K`), so the
+  state stays Markov. Entering the queue ends the zone.
+- **Early-aware stops** (`p_stop_early`, ...): at a stop reached before its
+  scheduled departure (`t < scheduled`), the dwell choice and dwell length
+  use the early parameters.
+
 The filters' model (`model.py`, JAX) propagates the same chain with the
 waits integrated out (per-step departure hazards); `test_particle.py`
 checks that the two agree in distribution.
@@ -111,6 +125,7 @@ class SimPath:
     arrivals: tuple[Arrival, ...]
     log_steps: np.ndarray  # log D of every step drawn
     step_segments: np.ndarray  # the speed segment of each
+    step_accel: np.ndarray | None = None  # the step's index a after a standstill (-1: the segment's own law)
 
     @property
     def n_steps(self) -> int:
@@ -174,6 +189,10 @@ def simulate_path(
     arrivals: list[Arrival] = []
     log_steps: list[float] = []
     step_segments: list[int] = []
+    step_accel: list[int] = []
+    n_acc = p.n_accel
+    acc = np.asarray(p.accel_log_factor, dtype=float)
+    since = -1  # the step the bus started moving in after its last standstill (acceleration), else -1
     if start is not None:
         x0, j0 = start
         if j0 is not None:
@@ -197,6 +216,7 @@ def simulate_path(
         if mode == AT:
             if t - 1 == dep:
                 mode, kind, entry = MOVE, NONE, -1
+                since = t if n_acc else -1
             else:
                 moving = None  # still waiting
         serving = served(layout, x, k)
@@ -207,15 +227,19 @@ def simulate_path(
             moving = rng.random() < p.queue_exit
             if moving:
                 mode = MOVE
+                since = t if n_acc else -1
         elif mode == MOVE:
             if rng.random() < p.seg_queue[seg]:
                 mode = QUEUE
+                since = -1
             else:
                 moving = True
         if moving:
-            log_d = p.seg_mu[seg] + p.seg_sigma[seg] * rng.standard_normal()
+            a_idx = t - since if since >= 0 and t - since < n_acc else -1
+            log_d = p.seg_mu[seg] + (acc[a_idx] if a_idx >= 0 else 0.0) + p.seg_sigma[seg] * rng.standard_normal()
             log_steps.append(float(log_d))
             step_segments.append(seg)
+            step_accel.append(a_idx)
             target = x + float(np.exp(log_d))
             stopped = False
             walking = True
@@ -245,12 +269,13 @@ def simulate_path(
                 else:
                     if pos[e] > target:
                         break
-                    dwell = bool(rng.random() < p.p_stop[i])
-                    hold = bool(rng.random() < p.p_hold[i])
                     early = bool(t < sched[i])
+                    p_stop, d_mu, d_sig = p.stop_arrays(early)
+                    dwell = bool(rng.random() < p_stop[i])
+                    hold = bool(rng.random() < p.p_hold[i])
                     arrivals.append(Arrival(e, t, None, dwell, hold, early))
                     if dwell:
-                        d_s = float(np.exp(p.dwell_mu[i] + p.dwell_sigma[i] * rng.standard_normal()))
+                        d_s = float(np.exp(d_mu[i] + d_sig[i] * rng.standard_normal()))
                         n = int(np.floor(d_s))
                         dep = max(t + n, int(sched[i])) if hold else t + n
                         kind = DWELL_HOLD if hold else DWELL
@@ -270,16 +295,19 @@ def simulate_path(
                     x, mode = length, DONE
                 else:
                     x = target
+        if mode != MOVE or (since >= 0 and t + 1 - since >= n_acc):
+            since = -1  # standing, done, or the next step is past the acceleration zone
         xs.append(x)
         ks.append(k)
         modes.append(mode)
         kinds.append(kind)
-        entries.append(entry)
+        entries.append(entry if mode == AT else since)
         if mode == DONE and done_steps >= linger:
             break
     return SimPath(
         np.array(xs), np.array(ks), np.array(modes), np.array(kinds), np.array(entries),
         tuple(episodes), tuple(arrivals), np.array(log_steps), np.array(step_segments, dtype=int),
+        np.array(step_accel, dtype=int),
     )
 
 

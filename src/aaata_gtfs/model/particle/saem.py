@@ -80,6 +80,7 @@ class ParticleFamily:
     nmax: int = NMAX
     fixed_sigma_ft: float | None = None  # hold the observation noise σ here instead of fitting it
     obs_nu: float = 0.0  # Student-t errors with these degrees of freedom (fixed); 0: normal
+    early_dwell: bool = False  # early-aware stops: fit early arrivals' P(dwell) and dwell law apart (E029)
 
     def model(self, params: ParticleParams, batch: TripBatch | None = None,
               options: FitOptions = FitOptions()) -> ParticleModel:
@@ -92,7 +93,7 @@ class ParticleFamily:
                                aux.censored, rng)
 
     def m_step(self, stats: SuffStats) -> ParticleParams:
-        return m_step(stats, self.prior, self.fixed_sigma_ft, self.obs_nu)
+        return m_step(stats, self.prior, self.fixed_sigma_ft, obs_nu=self.obs_nu, early_dwell=self.early_dwell)
 
 
 @jax.jit

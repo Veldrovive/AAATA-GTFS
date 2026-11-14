@@ -73,5 +73,10 @@ E019's data range, seed and validation days, its test trips per shape are E019's
   same test trips as E019), which the visualiser shows shape by shape. The per-shape start
   dependence is E024.
 - Deferred until after this comparison (decided 2026-11-12): a per-trip speed factor, a
-  per-stop stop position, a dwell that depends on being early.
+  per-stop stop position, a dwell that depends on being early. Tried on CPU in **E029** (2026-11-14):
+  - A per-stop stop position is not needed: the AVL snaps stopped buses to the stop.
+  - Early-aware dwells find a real effect at the main timepoint but give no score gain.
+  - Added from the literature: acceleration from standstill, a small consistent gain at 1–5 min.
+  - Particle fits on 60 trips vary between sampler seeds as much as between these variants, so
+    compare over ≥ 3 seeds.
 - GPU time for the real fits, or N = 100 on CPU devices first?

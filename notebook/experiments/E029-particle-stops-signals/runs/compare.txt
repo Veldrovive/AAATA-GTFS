@@ -1,0 +1,128 @@
+| run | test log-lik | CRPS 60 / 300 / 600 / 900 s | coverage 60 / 300 / 600 / 900 | bias 600 s |
+|---|---|---|---|---|
+| E019 | -6.978 | 309 / 774 / 1126 / 1312 | | |
+| base | -7.1552 ± 0.0181 | 371 / 820 / 1155 / 1316 | 0.72 / 0.72 / 0.73 / 0.74 | +61 |
+| accel | -7.1609 ± 0.0121 | 370 / 820 / 1154 / 1313 | 0.71 / 0.71 / 0.72 / 0.73 | +16 |
+| early | -7.2311 ± 0.0103 | 347 / 792 / 1138 / 1312 | 0.72 / 0.72 / 0.73 / 0.74 | +42 |
+| both | -7.4244 ± 0.0032 | 408 / 855 / 1188 / 1342 | 0.69 / 0.70 / 0.72 / 0.72 | +9 |
+| accel16 | -7.2548 ± 0.0028 | 384 / 829 / 1159 / 1312 | 0.70 / 0.71 / 0.72 / 0.73 | +20 |
+| accel0 | -7.0685 ± 0.0095 | 329 / 783 / 1138 / 1312 | 0.74 / 0.73 / 0.74 / 0.74 | -16 |
+| both0 | -7.1315 ± 0.0083 | 360 / 814 / 1166 / 1333 | 0.73 / 0.73 / 0.74 / 0.75 | +15 |
+| base_s1 | -7.4882 ± 0.0044 | 399 / 838 / 1161 / 1317 | 0.71 / 0.71 / 0.73 / 0.73 | +156 |
+| accel_s1 | -7.3055 ± 0.0051 | 352 / 808 / 1160 / 1332 | 0.70 / 0.71 / 0.72 / 0.72 | -3 |
+| early_s1 | -7.3924 ± 0.0099 | 390 / 831 / 1169 / 1328 | 0.71 / 0.73 / 0.74 / 0.75 | +122 |
+| both_s1 | -7.2877 ± 0.0079 | 385 / 850 / 1194 / 1351 | 0.70 / 0.70 / 0.71 / 0.72 | -52 |
+| accel0_s1 | -7.3753 ± 0.0035 | 389 / 838 / 1177 / 1333 | 0.72 / 0.71 / 0.73 / 0.74 | +100 |
+
+| run | step sd median / p90 / max | widest-step 1e-6 tail ft | r | a median | P(red) | Q median ft | P(stop) | dwell s | ε | validation log-lik |
+|---|---|---|---|---|---|---|---|---|---|---|
+| base | 0.587 / 0.763 / 0.921 | 2341 | 0.131 | 0.0355 | 0.46 | 117 | 0.44 | 19.1 | 0.0205 | -7.1716 |
+| accel | 0.562 / 0.659 / 0.869 | 6018 | 0.157 | 0.0258 | 0.28 | 116 | 0.24 | 15.2 | 0.0359 | -7.1618 |
+| early | 0.566 / 0.801 / 1.202 | 8018 | 0.154 | 0.0323 | 0.44 | 142 | 0.50 | 19.6 | 0.0279 | -7.2426 |
+| both | 0.560 / 0.680 / 0.834 | 3571 | 0.318 | 0.0345 | 0.30 | 126 | 0.32 | 16.8 | 0.0757 | -7.4587 |
+| accel16 | 0.536 / 0.618 / 0.981 | 8817 | 0.213 | 0.0237 | 0.27 | 118 | 0.35 | 16.0 | 0.0427 | -7.2602 |
+| accel0 | 0.547 / 0.751 / 1.073 | 14142 | 0.105 | 0.0271 | 0.43 | 125 | 0.34 | 16.3 | 0.0108 | -7.0710 |
+| both0 | 0.532 / 0.677 / 1.326 | 20908 | 0.131 | 0.0308 | 0.37 | 129 | 0.38 | 18.3 | 0.0247 | -7.1539 |
+| base_s1 | 0.564 / 0.722 / 0.972 | 5442 | 0.260 | 0.0521 | 0.53 | 126 | 0.40 | 21.2 | 0.0597 | -7.5414 |
+| accel_s1 | 0.561 / 0.687 / 1.030 | 3437 | 0.243 | 0.0243 | 0.36 | 133 | 0.33 | 15.9 | 0.0534 | -7.3227 |
+| early_s1 | 0.579 / 0.782 / 1.239 | 8998 | 0.223 | 0.0332 | 0.47 | 132 | 0.48 | 20.3 | 0.0449 | -7.4663 |
+| both_s1 | 0.546 / 0.646 / 1.075 | 17961 | 0.223 | 0.0305 | 0.23 | 123 | 0.35 | 16.5 | 0.0576 | -7.2935 |
+| accel0_s1 | 0.570 / 0.698 / 0.998 | 9616 | 0.210 | 0.0354 | 0.44 | 117 | 0.41 | 19.0 | 0.0431 | -7.4238 |
+
+accel: acceleration factors (a = 0 … K - 1): 0.047, 0.136, 0.213, 0.319, 0.377, 0.523, 0.639, 0.683
+  (started at 4.0 ft/s² from rest to 30 ft/s)
+early timepoints (4): P(dwell) late 0.43 early 0.37; mean dwell late 18.5 s early 35.4 s; p_hold 0.36; arrivals 59.0, early 11.6, early dwells 4.8
+early other stops (29): P(dwell) late 0.48 early 0.37; mean dwell late 22.2 s early 18.1 s; p_hold 0.12; arrivals 58.9, early 15.4, early dwells 5.4
+
+both: acceleration factors (a = 0 … K - 1): 0.048, 0.144, 0.229, 0.324, 0.412, 0.509, 0.651, 0.744
+  (started at 4.0 ft/s² from rest to 30 ft/s)
+both timepoints (4): P(dwell) late 0.22 early 0.34; mean dwell late 20.3 s early 35.4 s; p_hold 0.29; arrivals 59.0, early 11.1, early dwells 4.5
+both other stops (29): P(dwell) late 0.34 early 0.26; mean dwell late 17.3 s early 17.8 s; p_hold 0.13; arrivals 58.9, early 14.3, early dwells 3.5
+
+accel16: acceleration factors (a = 0 … K - 1): 0.042, 0.122, 0.221, 0.292, 0.389, 0.445, 0.581, 0.654, 0.704, 0.745, 0.795, 0.749, 0.786, 0.820, 0.780, 0.830
+  (started at 4.0 ft/s² from rest to 30 ft/s)
+
+accel0: acceleration factors (a = 0 … K - 1): 0.556, 0.521, 0.641, 0.654, 0.642, 0.726, 0.691, 0.794
+  (started at 0.0 ft/s² from rest to 30 ft/s)
+
+both0: acceleration factors (a = 0 … K - 1): 0.592, 0.600, 0.645, 0.693, 0.798, 0.734, 0.789, 0.691
+  (started at 0.0 ft/s² from rest to 30 ft/s)
+both0 timepoints (4): P(dwell) late 0.39 early 0.43; mean dwell late 18.3 s early 31.8 s; p_hold 0.27; arrivals 59.0, early 11.5, early dwells 6.1
+both0 other stops (29): P(dwell) late 0.43 early 0.32; mean dwell late 19.5 s early 17.4 s; p_hold 0.14; arrivals 58.9, early 15.0, early dwells 4.5
+
+accel_s1: acceleration factors (a = 0 … K - 1): 0.048, 0.137, 0.240, 0.323, 0.408, 0.499, 0.613, 0.751
+  (started at 4.0 ft/s² from rest to 30 ft/s)
+early_s1 timepoints (4): P(dwell) late 0.44 early 0.42; mean dwell late 19.7 s early 34.1 s; p_hold 0.34; arrivals 59.0, early 11.8, early dwells 5.5
+early_s1 other stops (29): P(dwell) late 0.47 early 0.38; mean dwell late 22.6 s early 19.1 s; p_hold 0.10; arrivals 58.9, early 15.3, early dwells 5.8
+
+both_s1: acceleration factors (a = 0 … K - 1): 0.047, 0.139, 0.246, 0.353, 0.415, 0.510, 0.698, 0.755
+  (started at 4.0 ft/s² from rest to 30 ft/s)
+both_s1 timepoints (4): P(dwell) late 0.27 early 0.46; mean dwell late 15.9 s early 64.3 s; p_hold 0.40; arrivals 59.0, early 11.2, early dwells 6.0
+both_s1 other stops (29): P(dwell) late 0.37 early 0.26; mean dwell late 18.5 s early 17.3 s; p_hold 0.16; arrivals 58.9, early 13.5, early dwells 2.9
+
+accel0_s1: acceleration factors (a = 0 … K - 1): 0.590, 0.659, 0.701, 0.703, 0.739, 0.838, 0.815, 0.846
+  (started at 0.0 ft/s² from rest to 30 ft/s)
+base: timepoints' p_hold mean 0.30, mean dwell (late) 127.9 s
+accel: timepoints' p_hold mean 0.28, mean dwell (late) 37.1 s
+early: timepoints' p_hold mean 0.36, mean dwell (late) 18.5 s
+both: timepoints' p_hold mean 0.29, mean dwell (late) 20.3 s
+accel16: timepoints' p_hold mean 0.33, mean dwell (late) 37.7 s
+accel0: timepoints' p_hold mean 0.37, mean dwell (late) 39.4 s
+both0: timepoints' p_hold mean 0.27, mean dwell (late) 18.3 s
+base_s1: timepoints' p_hold mean 0.36, mean dwell (late) 47.1 s
+accel_s1: timepoints' p_hold mean 0.36, mean dwell (late) 16.5 s
+early_s1: timepoints' p_hold mean 0.34, mean dwell (late) 19.7 s
+both_s1: timepoints' p_hold mean 0.40, mean dwell (late) 15.9 s
+accel0_s1: timepoints' p_hold mean 0.43, mean dwell (late) 31.7 s
+
+CRPS by forecast origin (60 / 300 / 600 / 900 s; n at 60 s)
+  base   at_stop      328 / 965 / 1511 / 1556  (n 284)
+  base   light_queue  402 / 1020 / 1538 / 1535  (n 1211)
+  base   moving       369 / 800 / 1114 / 1291  (n 13767)
+  accel  at_stop      337 / 980 / 1535 / 1606  (n 284)
+  accel  light_queue  381 / 985 / 1527 / 1535  (n 1211)
+  accel  moving       370 / 803 / 1113 / 1286  (n 13767)
+  early  at_stop      368 / 952 / 1467 / 1475  (n 284)
+  early  light_queue  364 / 956 / 1506 / 1548  (n 1211)
+  early  moving       345 / 774 / 1098 / 1288  (n 13767)
+  both   at_stop      367 / 948 / 1506 / 1524  (n 284)
+  both   light_queue  467 / 1083 / 1600 / 1598  (n 1211)
+  both   moving       404 / 833 / 1145 / 1315  (n 13767)
+  accel16 at_stop      351 / 972 / 1515 / 1584  (n 284)
+  accel16 light_queue  397 / 1001 / 1540 / 1551  (n 1211)
+  accel16 moving       383 / 811 / 1118 / 1285  (n 13767)
+  accel0 at_stop      325 / 938 / 1457 / 1508  (n 284)
+  accel0 light_queue  333 / 949 / 1512 / 1535  (n 1211)
+  accel0 moving       329 / 766 / 1098 / 1287  (n 13767)
+  both0  at_stop      359 / 957 / 1501 / 1507  (n 284)
+  both0  light_queue  382 / 1007 / 1556 / 1562  (n 1211)
+  both0  moving       358 / 794 / 1124 / 1308  (n 13767)
+  base_s1 at_stop      346 / 935 / 1475 / 1525  (n 284)
+  base_s1 light_queue  463 / 1073 / 1595 / 1587  (n 1211)
+  base_s1 moving       395 / 815 / 1115 / 1288  (n 13767)
+  accel_s1 at_stop      348 / 944 / 1520 / 1542  (n 284)
+  accel_s1 light_queue  361 / 990 / 1531 / 1551  (n 1211)
+  accel_s1 moving       352 / 789 / 1119 / 1308  (n 13767)
+  early_s1 at_stop      345 / 928 / 1448 / 1470  (n 284)
+  early_s1 light_queue  470 / 1080 / 1626 / 1592  (n 1211)
+  early_s1 moving       384 / 807 / 1122 / 1301  (n 13767)
+  both_s1 at_stop      360 / 991 / 1622 / 1653  (n 284)
+  both_s1 light_queue  426 / 1054 / 1583 / 1580  (n 1211)
+  both_s1 moving       382 / 829 / 1150 / 1324  (n 13767)
+  accel0_s1 at_stop      353 / 935 / 1467 / 1474  (n 284)
+  accel0_s1 light_queue  457 / 1092 / 1623 / 1585  (n 1211)
+  accel0_s1 moving       384 / 814 / 1132 / 1307  (n 13767)
+
+paired over test trips, variant − base (95% bootstrap):
+  accel: log-lik -0.0118 [-0.0298, +0.0036]; CRPS 60 s -1 [-6, +5]; CRPS 300 s -0 [-6, +6]; CRPS 600 s -1 [-7, +7]; CRPS 900 s -3 [-11, +6]
+  early: log-lik -0.0797 [-0.0999, -0.0614]; CRPS 60 s -24 [-88, +12]; CRPS 300 s -29 [-82, +1]; CRPS 600 s -17 [-54, +2]; CRPS 900 s -3 [-19, +7]
+  both: log-lik -0.2775 [-0.3223, -0.2378]; CRPS 60 s +37 [+9, +82]; CRPS 300 s +34 [+9, +76]; CRPS 600 s +33 [+14, +63]; CRPS 900 s +26 [+15, +42]
+  accel16: log-lik -0.1147 [-0.1562, -0.0815]; CRPS 60 s +13 [-3, +42]; CRPS 300 s +9 [-7, +35]; CRPS 600 s +4 [-7, +20]; CRPS 900 s -3 [-11, +5]
+  accel0: log-lik +0.0630 [+0.0134, +0.0957]; CRPS 60 s -42 [-104, -5]; CRPS 300 s -37 [-88, -7]; CRPS 600 s -17 [-45, +0]; CRPS 900 s -4 [-14, +4]
+  both0: log-lik +0.0092 [-0.0061, +0.0222]; CRPS 60 s -11 [-28, -2]; CRPS 300 s -6 [-20, +3]; CRPS 600 s +10 [+2, +18]; CRPS 900 s +17 [+7, +27]
+
+paired over test trips, variant − base_s1 (95% bootstrap):
+  accel_s1: log-lik +0.1820 [+0.1471, +0.2198]; CRPS 60 s -47 [-99, -9]; CRPS 300 s -30 [-74, +3]; CRPS 600 s -1 [-34, +24]; CRPS 900 s +16 [-5, +33]
+  early_s1: log-lik +0.0937 [+0.0734, +0.1205]; CRPS 60 s -9 [-77, +74]; CRPS 300 s -7 [-59, +61]; CRPS 600 s +8 [-24, +53]; CRPS 900 s +11 [-3, +30]
+  both_s1: log-lik +0.1910 [+0.1443, +0.2367]; CRPS 60 s -14 [-77, +63]; CRPS 300 s +12 [-36, +74]; CRPS 600 s +33 [+1, +77]; CRPS 900 s +34 [+10, +57]
+  accel0_s1: log-lik +0.1214 [+0.0925, +0.1528]; CRPS 60 s -10 [-76, +78]; CRPS 300 s +0 [-58, +75]; CRPS 600 s +17 [-20, +67]; CRPS 900 s +17 [-0, +38]

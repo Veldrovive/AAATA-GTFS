@@ -64,10 +64,13 @@ MIN_BOUNDARY_GAP_FT = 25.0
 _SEG_STATS = ("seg_decisions", "seg_entries", "seg_n", "seg_sum", "seg_sumsq")
 _LIGHT_STATS = ("light_arrivals", "light_reds", "light_waits", "light_sum", "light_sumsq", "q_sum", "q_sumsq",
                 "w_sum", "w_sumsq", "qw_sum")
-_STOP_STATS = ("stop_arrivals", "stop_early", "stop_dwells", "stop_holds", "stop_sum", "stop_sumsq")
+_STOP_STATS = ("stop_arrivals", "stop_early", "stop_dwells", "stop_holds", "stop_sum", "stop_sumsq",
+               "stop_dwells_early", "stop_sum_early", "stop_sumsq_early")
+_SEG_STATS_2D = ("acc_n", "acc_sum", "acc_sumsq")  # [S, K]: per speed segment and step after a standstill
 _SEG_PARAMS = ("seg_mu", "seg_sigma", "seg_queue")
 _LIGHT_PARAMS = ("p_red", "red_log_mean", "red_q_log_mean")
 _STOP_PARAMS = ("p_stop", "dwell_mu", "dwell_sigma", "p_hold")
+_EARLY_PARAMS = ("p_stop_early", "dwell_mu_early", "dwell_sigma_early")  # early-aware stops (empty when off)
 
 
 @dataclass(frozen=True)
@@ -188,6 +191,9 @@ def gather(shared: ParticleParams, sl: SharedLayout) -> ParticleParams:
         d[name] = d[name][sl.light_row]
     for name in _STOP_PARAMS:
         d[name] = d[name][sl.stop_row]
+    for name in _EARLY_PARAMS:
+        if len(d[name]):
+            d[name] = d[name][sl.stop_row]
     return ParticleParams.from_dict(d)
 
 
@@ -203,6 +209,9 @@ def scatter(st: SuffStats, sl: SharedLayout, sizes: tuple[int, int, int]) -> Suf
             out[f.name] = np.bincount(sl.light_row, v, minlength=n_lights)
         elif f.name in _STOP_STATS:
             out[f.name] = np.bincount(sl.stop_row, v, minlength=n_stops)
+        elif f.name in _SEG_STATS_2D:
+            out[f.name] = np.stack([np.bincount(sl.segment_row, v[:, c], minlength=n_groups)
+                                    for c in range(v.shape[1])], 1) if v.shape[1] else np.zeros((n_groups, 0))
         else:
             out[f.name] = v.copy()
     return SuffStats(**out)
@@ -308,7 +317,7 @@ class NetworkFamily:
         return scatter(st, self.shapes[i], self.sizes)
 
     def m_step(self, stats: SuffStats) -> ParticleParams:
-        return m_step(stats, self.prior, self.fixed_sigma_ft, self.obs_nu)
+        return m_step(stats, self.prior, self.fixed_sigma_ft, obs_nu=self.obs_nu)
 
 
 @dataclass(frozen=True)
