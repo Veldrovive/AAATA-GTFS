@@ -264,36 +264,38 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     boundaries (step and ancestor weights; they fail if the model ignores them) and the
     sharing (disjoint rows = per-shape M-steps, one-shape network = `saem`, summed
     statistics of two simulated shapes recover the shared truth).
-    **Optional parts (E029; off by default, the plain model exactly):** acceleration from
-    standstill (`ParticleParams.accel_log_factor`, K global log speed factors for the first
-    K steps after a dwell, hold, red or queue; a moving bus in that zone carries the step it
-    started moving in as `entry`, else -1; M-step `stats.segment_laws`; weakly identified
-    from 30 s pings, so real fits start at `params.accel_start_factors`' constant
-    acceleration) and early-aware stops (`p_stop_early`, `dwell_mu_early`,
-    `dwell_sigma_early` for arrivals before the scheduled departure; `ParticleFamily(...,
-    early_dwell=True)`). A new static field of `ParticleModel` goes in `model.STATIC_FIELDS`
-    (subclasses in tests use it). `test_particle_stops.py` checks them as
-    `test_particle.py` checks the plain model (power checks included).
-    statistics of two simulated shapes recover the shared truth). Optional parts of the
-    speed law (E030; off by default, nesting the plain model exactly, same random draws):
-    time-of-day offsets (`ParticleParams.tod_offset`, by each second's clock time; a trip's
-    time code `data.tod_code` is `TripBatch.tod` and the trip data's last column), a free /
-    slow regime per speed-segment visit (`regime_p`, `regime_shift`, `State.regime`;
-    ancestor weights in `ParticleModel._regime_terms`; M-step `stats._step_law_mstep`) and
-    empirical-Bayes shrinkage of the step laws (`stats.SpeedPrior`);
-    `test_particle_speedlaw.py` checks them to the same standard (power checks included).
-    `saem` doubles the step cap on `CrossingCapExceeded`, as `network_saem` does.
-    **Persistent speed (E027, optional, off at 0):** `ParticleParams.speed_trip_tau` (a
-    per-trip log speed factor `u`) and `speed_ar_rho` / `speed_ar_tau` (an AR(1) log speed
-    deviation `z`, moved first every second); steps are log-normal around `mu_s + u + z_t`.
-    `State.u` / `State.z` (None when off); `MODEL_META` lists `ParticleModel`'s static
-    fields (broken test subclasses register with `@pytree(*MODEL_META)`). In the
-    conditional filter `u` is fixed per trip (`condition_initial`, a protocol method) and
-    redrawn by `Family.gibbs` (`stats.draw_trip_speed`) between sweeps; `z` is sampled by the
-    filter (the AR(1) density is in the ancestor weights) and its path also redrawn by FFBS
-    in `Family.gibbs` (`stats.draw_ar_speed`; `ParticleFamily.ar_gibbs`). `saem` doubles the
-    step cap on `CrossingCapExceeded`, as `network_saem` does. `stats.ar1_mle` is the (ρ, τ_z)
-    M-step. `test_particle_speed.py` checks it all, with power checks.
+    **Optional parts (E027–E030; each off by default and nesting the plain model draw for
+    draw; any combination works):** acceleration from standstill (E029;
+    `ParticleParams.accel_log_factor`, K global log speed factors for the first K steps after a
+    dwell, hold, red or queue; a moving bus in that zone carries the step it started moving in
+    as `entry`, else -1; weakly identified from 30 s pings, so real fits start at
+    `params.accel_start_factors`' constant acceleration); early-aware stops (E029;
+    `p_stop_early` …; `ParticleFamily(..., early_dwell=True)`); time-of-day offsets (E030;
+    `tod_offset`, by each second's clock time; a trip's time code `data.tod_code` is
+    `TripBatch.tod` and the trip data's last column); a free / slow regime per speed-segment
+    visit (E030; `regime_p`, `regime_shift`, `State.regime`; ancestor terms in
+    `ParticleModel._regime_terms`); empirical-Bayes shrinkage of the step laws (E030;
+    `stats.SpeedPrior`, parts off only); persistent speed (E027; `speed_trip_tau`: a per-trip
+    log speed factor `u`; `speed_ar_rho` / `speed_ar_tau`: an AR(1) deviation `z`, moved first
+    every second; in the conditional filter `u` is fixed per trip (`condition_initial`) and
+    redrawn by `Family.gibbs` (`stats.draw_trip_speed`), `z` sampled by the filter and redrawn
+    by FFBS (`stats.draw_ar_speed`); `stats.ar1_mle`); and E028's observation parts (held
+    fixes: `State.still`, `RefAux.next_x`; Student-t errors `obs_nu`). A step is log-normal
+    around `seg_mu + accel[a] + tod[h] + c·regime_shift + u + z_t`; `stats.step_lengths` gives
+    every step's parts, the step law's cells are `[segment, 1 + acceleration index, tod bin,
+    regime]` (`SuffStats.step_cell_n` / `_sum`, totals in `seg_*` net of `u + z`) and
+    `stats.step_law_mstep` solves the normal equations of all the parts' means together
+    (they share steps), alternating with the spreads to a stationary point
+    (`step_law_objective`; tested). `State`'s optional fields (`regime`, `still`, `u`, `z`) are
+    None unless their part is on. `model.MODEL_META` lists `ParticleModel`'s static fields
+    (`STATIC_FIELDS` is an alias; broken test subclasses register with
+    `@pytree(*MODEL_META)`). `saem` and `network_saem` double the step cap on
+    `CrossingCapExceeded`. Each part has its own test file (`test_particle_obs.py`,
+    `_stops`, `_speedlaw`, `_speed`), and `test_particle_combined.py` checks E031's
+    combination (acceleration, offsets, t errors, trip factor) to the same standard, power
+    checks included. `layout.merge_close_lights` / `with_merged_lights` (and
+    `particle_network_layouts(merge_lights_ft=)`) optionally fold a light into the light just
+    before it (E031's segment 44; off by default).
   - `datasync.py` — copying the data between machines through an rclone remote (cloud
     drive folder): `push` (consistent snapshot via SQLite's backup API, gzipped, plus a
     `Manifest` and the blobs) and `pull` (replaces the local DB, deleting its stale
@@ -361,12 +363,17 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   per-trip test scores; only validation chooses); `real`'s starting values `--init`,
   `--init-sigma-ft`, `--init-queue long`, `--init-speeds observed|perturbed`; `--fixed-sigma-ft`
   holds σ there instead of fitting it (E026: SAEM otherwise drives σ to ~1 ft, E024/E025);
-  `real --accel-steps K` / `--accel-start-ftps2` / `--early-dwell` turn on E029's optional
-  parts, `--test-trips N` scores only the first N test trips, and forecasts are also scored by
-  origin (`at_stop`, `light_queue`, `moving`); `network` fits `--routes`' shapes with parameters shared through the network as
-  `real --regimes`, `--tod-offsets`, `--shrink-steps eb` (E030's speed-law parts);
-  `--speed-trip-tau T` / `--speed-ar-tau T --speed-ar-rho R` turn on the persistent speed
-  parts at those starting values (E027); `--test-trips N` scores the first N test trips;
+  the model's optional parts (shared by `real` and `network`): `--accel-steps K` /
+  `--accel-start-ftps2` / `--early-dwell` (E029), `--regimes`, `--tod-offsets`,
+  `--shrink-steps eb` (E030; the last two not for `network`), `--speed-trip-tau T` /
+  `--speed-ar-tau T --speed-ar-rho R` (E027), `--obs-nu`, `--held-fixes` (E028),
+  `--merge-lights-ft X` (fold close lights); `--seed-starts K` (starts that differ only in the
+  sampler seed), `--select-by {loglik,crps}` (choose starts by validation log-likelihood or
+  mean validation CRPS over `--select-horizons`; both are computed and reported, with what
+  each would pick), `--val-ll-particles`; `--test-trips N` scores the first N test trips, and
+  `real`'s forecasts are also scored by origin (`at_stop`, `light_queue`, `moving`);
+  `network --score-only --init FIT` rescores a saved shared fit, and each network shape saves
+  per-trip test scores (`shapes/<id>/test_scores.npz`) for paired comparisons;
   `network` fits `--routes`' shapes with parameters shared through the network as
   `fit_network.py` (same per-shape trips, trimming and split, so test trips match E019's
   per shape), scores each shape as `real` does, and saves the shared `params.npz` plus

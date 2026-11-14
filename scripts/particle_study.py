@@ -1165,7 +1165,7 @@ def network(args: argparse.Namespace) -> None:
     from aaata_gtfs.model.chain import FTPS_PER_MPH
     from aaata_gtfs.model.evaluate import constant_speed_scores, print_forecast_table
     from aaata_gtfs.model.particle.data import batch_of, split_trips
-    from aaata_gtfs.model.particle.forecast import forecast_origins, score_samples
+    from aaata_gtfs.model.particle.forecast import forecast_origins, score_samples, trip_scores
     from aaata_gtfs.model.particle.network import (
         NetworkFamily, gather, network_saem, observed_group_speeds, observed_start, uninformed_shared,
     )
@@ -1307,7 +1307,12 @@ def network(args: argparse.Namespace) -> None:
                       f"{np.median(theta.seg_sigma):.2f} / {np.percentile(theta.seg_sigma, 90):.2f}{parts_text(theta)}"
                       f"{obs_text(theta)}{speed_text(theta)}", flush=True)
 
-        res = network_saem(family, p0, batches, config, runner.seed + 1000 * i, progress, runner.options)
+        if args.score_only:  # one sweep at θ = --init for the diagnostics' statistics; θ itself unchanged
+            res = network_saem(family, p0, batches, replace(config, n_iter=1, burn_in=1), runner.seed + 1000 * i,
+                               None, runner.options)
+            res = replace(res, params=p0, trace=[p0])
+        else:
+            res = network_saem(family, p0, batches, config, runner.seed + 1000 * i, progress, runner.options)
         print(f"[start {i}] SAEM: {args.iters} iterations in {time.time() - t0:.0f} s", flush=True)
         row: dict[str, Any] = {**what, "iterations": iteration_stats(res.info, args.burn_in),
                                "fitted": {"sigma_ft": res.params.sigma_ft, "outlier": res.params.outlier,
@@ -1376,7 +1381,7 @@ def network(args: argparse.Namespace) -> None:
         fs = fit_summary(lay, theta)
         print(f"end to end: model {model_s / 60:.1f} min without holds (effective speed {fs['effective_mph_lw']:.1f} "
               f"mph length-weighted); training trips {observed_s / 60:.1f} min (median, scaled to the full length)")
-        ll = runner.log_lik(theta, lay, s["test"], args.ll_particles, args.ll_repeats)
+        ll, ll_trips = runner.log_lik(theta, lay, s["test"], args.ll_particles, args.ll_repeats, per_trip=True)
         k_obs = batch_of(s["test"]).n_scored()
         ll_total += ll["mean"] * k_obs
         n_total += k_obs
@@ -1416,6 +1421,12 @@ def network(args: argparse.Namespace) -> None:
                  **{f"start_{k}": v for k, v in gather(p0, sl).as_dict().items()}, layout_key=np.array(s["key"]),
                  timepoint=tp)
         (d / "layout.json").write_text(json.dumps(lay.to_dict(), indent=1))
+        # Per test trip, for paired comparisons: log-likelihood ([repeats, trips]) and forecast scores ([trips, H]).
+        by_trip = trip_scores(samples, np.nan_to_num(truth), scored, trip, len(s["test"]))
+        np.savez(d / "test_scores.npz", allow_pickle=False, log_lik=ll_trips,
+                 n_obs=np.array([len(t.steps) - 1 for t in s["test"]]), horizons=horizons,
+                 trip_id=np.array([t.trip_id or "" for t in s["test"]]),
+                 service_date=np.array([t.service_date or "" for t in s["test"]]), **by_trip)
     overall = {"particle": combine_scores(fitted_scores), "constant speed": combine_scores(baseline_scores)}
     print(f"\n===== all shapes =====\nheld-out log-likelihood per observation: {ll_total / n_total:.4f}")
     print("held-out forecasts, all shapes (weighted by forecasts)")
@@ -1588,6 +1599,9 @@ def main() -> None:
     nw.add_argument("--init-speeds", choices=("uninformed", "observed"), default="uninformed",
                     help="Starting moving speeds: 25 mph everywhere, or each group's mean speed between pings "
                          "(as fit_network.py's starting values; default: uninformed)")
+    nw.add_argument("--score-only", action="store_true",
+                    help="Don't fit: score --init's shared parameters (one sweep at them gives the diagnostics' "
+                         "statistics); for rescoring an earlier fit on the same rows and trips")
     nw.add_argument("--start-min-mph", type=float, default=8.0,
                     help="With --init-speeds observed, only ping intervals at least this fast (default: 8, as E019)")
 
