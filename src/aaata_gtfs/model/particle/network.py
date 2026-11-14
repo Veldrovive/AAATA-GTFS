@@ -231,7 +231,8 @@ def shared_from_shapes(per_shape: Sequence[ParticleParams], layouts: Sequence[Sh
                 np.add.at(num, row_of(sl), w * np.asarray(getattr(p, name), dtype=float))
                 np.add.at(den, row_of(sl), w)
             d[name] = np.where(den > 0, num / np.maximum(den, 1e-300), d[name])
-    for name in ("queue_exit", "red_tau", "red_q_sigma", "sigma_ft", "outlier"):
+    for name in ("queue_exit", "red_tau", "red_q_sigma", "sigma_ft", "outlier", "speed_trip_tau", "speed_ar_rho",
+                 "speed_ar_tau"):
         d[name] = np.asarray(np.mean([float(getattr(p, name)) for p in per_shape]))
     return ParticleParams.from_dict(d)
 
@@ -388,6 +389,7 @@ def network_saem(
             moved_n += float((moved & valid[i]).sum())
             valid_n += float(valid[i].sum())
             ess.append(np.asarray(res.ess, dtype=float).ravel())
+            new = family.family(i).gibbs(family.params_for(theta, i), model, new, batches[i], rng)
             own = family.family(i).statistics(family.params_for(theta, i), model, new, batches[i], rng)
             shape_stats.append(own)
             st = scatter(own, family.shapes[i], family.sizes)

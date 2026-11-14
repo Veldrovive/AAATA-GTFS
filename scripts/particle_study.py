@@ -35,6 +35,13 @@ Fits of the particle bus position model by PGAS-SAEM (tasks/particle-model.md).
   and layout (`shapes/<shape_id>/params.npz`, `layout.json`), which
   `scripts/viz_app.py --models-dir` offers shape by shape.
 
+Persistent speed (E027; off by default): `--speed-trip-tau T` adds a per-trip
+log speed factor, `--speed-ar-tau T --speed-ar-rho R` an AR(1) log speed
+deviation (`ParticleParams.speed_trip` / `speed_ar`), starting at those
+values and fitted with the rest (the starts of `--starts` share them).
+`--test-trips N` scores only the first N test trips (a paired subset of the
+grid fits' test set).
+
 Each run prints and saves (`summary.json`, `params.npz`) its command, the git
 commit (`-dirty` with uncommitted changes) and, for real data, the data range,
 so a run from a clean commit can be a notebook experiment.
@@ -101,6 +108,25 @@ def tail_segment(theta: ParticleParams) -> int:
     return int(np.argmax(theta.seg_mu + TAIL_Z * theta.seg_sigma))
 
 
+def speed_text(theta: ParticleParams) -> str:
+    """The persistent speed parts, for progress lines ("" when off)."""
+    out = []
+    if theta.speed_trip:
+        out.append(f"τ_u {theta.speed_trip_tau:.3f}")
+    if theta.speed_ar:
+        out.append(f"ρ {theta.speed_ar_rho:.4f} τ_z {theta.speed_ar_tau:.3f}")
+    return (", " + ", ".join(out)) if out else ""
+
+
+def with_speed_start(p: ParticleParams, args: argparse.Namespace) -> ParticleParams:
+    """`p` with the persistent speed parts of `--speed-*` (their starting values; unchanged if not given)."""
+    if args.speed_trip_tau is not None:
+        p = replace(p, speed_trip_tau=args.speed_trip_tau)
+    if args.speed_ar_tau is not None:
+        p = replace(p, speed_ar_tau=args.speed_ar_tau, speed_ar_rho=args.speed_ar_rho)
+    return p
+
+
 class Runner:
     """The filters' options and keys: one key per call, from one seed."""
 
@@ -159,12 +185,15 @@ class Runner:
             if k <= 20 or k % max(args.iters // 20, 1) == 0:
                 print(f"  [{label}] iter {k}: {it.seconds:.2f} s, ESS/N {it.ess:.3f}, changed {it.changed:.3f}, "
                       f"γ {it.gamma:.3f}, σ {theta.sigma_ft:.1f} ft, r {theta.queue_exit:.3f}, "
-                  f"step 1e-6 quantile {tail_step_ft(theta):.0f} ft (segment {tail_segment(theta)})", flush=True)
+                      f"step 1e-6 quantile {tail_step_ft(theta):.0f} ft (segment {tail_segment(theta)}), "
+                      f"step sd median / 90% {np.median(theta.seg_sigma):.2f} / "
+                      f"{np.quantile(theta.seg_sigma, 0.9):.2f}{speed_text(theta)}", flush=True)
 
         config = SaemConfig(args.particles, args.iters, args.burn_in, args.alpha)
         try:
             if args.fixed_sigma_ft is not None:
                 start = replace(start, sigma_ft=args.fixed_sigma_ft)
+            start = with_speed_start(start, args)
             res = saem(ParticleFamily(layout, fixed_sigma_ft=args.fixed_sigma_ft), start, batch_of(trips), config, self.seed + seed_offset, progress,
                        self.options)
         except CrossingCapExceeded:
@@ -248,6 +277,12 @@ def trace_series(trace: list[ParticleParams], lengths: np.ndarray) -> dict[str, 
         "p_stop": np.array([t.p_stop[1:].mean() for t in trace]),
         "dwell_s": np.array([t.mean_dwell_s()[1:].mean() for t in trace]),
         "p_hold": np.array([t.p_hold[1:].mean() for t in trace]),
+        "step_sd_median": np.array([np.median(t.seg_sigma) for t in trace]),
+        "step_sd_q90": np.array([np.quantile(t.seg_sigma, 0.9) for t in trace]),
+        "step_tail_ft": np.array([tail_step_ft(t) for t in trace]),
+        "speed_trip_tau": np.array([t.speed_trip_tau for t in trace]),
+        "speed_ar_rho": np.array([t.speed_ar_rho for t in trace]),
+        "speed_ar_tau": np.array([t.speed_ar_tau for t in trace]),
     }
 
 
@@ -366,7 +401,10 @@ def fit_summary(layout: ParticleLayout, fitted: ParticleParams) -> dict[str, flo
             "moving_mph_lw": float(fitted.moving_speed_mph() @ w), "effective_mph_lw": float(fitted.effective_speed_mph() @ w),
             "p_red_median": float(np.median(fitted.p_red)) if len(fitted.p_red) else float("nan"),
             "p_stop_median": float(np.median(fitted.p_stop[1:])) if len(fitted.p_stop) > 1 else float("nan"),
-            "dwell_s_median": float(np.median(fitted.mean_dwell_s()[1:])) if len(fitted.p_stop) > 1 else float("nan")}
+            "dwell_s_median": float(np.median(fitted.mean_dwell_s()[1:])) if len(fitted.p_stop) > 1 else float("nan"),
+            "step_sd_median": float(np.median(fitted.seg_sigma)), "step_sd_q90": float(np.quantile(fitted.seg_sigma, 0.9)),
+            "step_tail_ft": tail_step_ft(fitted), "speed_trip_tau": fitted.speed_trip_tau,
+            "speed_ar_rho": fitted.speed_ar_rho, "speed_ar_tau": fitted.speed_ar_tau}
 
 
 def print_log_lik(lls: dict[str, dict[str, float]]) -> None:
@@ -663,6 +701,8 @@ def real(args: argparse.Namespace) -> None:
                                          args.val_dates, args.max_trips)
     long = [i for i in train_i if prepared.trips[i].steps[-1] > args.max_steps]
     train_i = [i for i in train_i if i not in long]
+    if args.test_trips is not None:
+        test_i = test_i[:args.test_trips]
     train, val, test = ([prepared.trips[i] for i in part] for part in (train_i, val_i, test_i))
     test_obs: list[TripObservations] = [prepared.observations[i] for i in test_i]
     if not train or not test:
@@ -697,6 +737,7 @@ def real(args: argparse.Namespace) -> None:
     sigmas = tuple(float(v) for v in args.start_sigmas.split(",")) if args.start_sigmas else START_SIGMAS_FT
     starts = (start_values(base, args.starts, args.seed, sigmas) if args.starts > 1 or args.start_sigmas
               else [(base, {"start": 0.0, "sigma_ft": base.sigma_ft})])
+    starts = [(with_speed_start(p, args), w) for p, w in starts]
     fits, rows = [], []
     for i, (p0, what) in enumerate(starts):
         res, row, arrays = fit_and_score(runner, setup, p0, {**base_what, **what}, i, args)
@@ -959,6 +1000,7 @@ def network(args: argparse.Namespace) -> None:
     if args.fixed_sigma_ft is not None:  # σ is held, so every start begins there too
         starts = [(replace(p, sigma_ft=args.fixed_sigma_ft), {**w, "sigma_ft": args.fixed_sigma_ft})
                   for p, w in starts]
+    starts = [(with_speed_start(p, args), w) for p, w in starts]
     config = SaemConfig(args.particles, args.iters, args.burn_in, args.alpha)
     fits, fit_rows = [], []
     for i, (p0, what) in enumerate(starts):
@@ -969,7 +1011,8 @@ def network(args: argparse.Namespace) -> None:
                 print(f"  [start {i}] iter {k}: {it.seconds:.2f} s (filters {it.filter_seconds:.2f} s), ESS/N "
                       f"{it.ess:.3f}, changed {it.changed:.3f}, γ {it.gamma:.3f}, σ {theta.sigma_ft:.1f} ft, "
                       f"ε {theta.outlier:.4f}, r {theta.queue_exit:.3f}, widest step (1e-6 quantile) "
-                      f"{float(np.exp(theta.seg_mu + 4.75 * theta.seg_sigma).max()):.0f} ft", flush=True)
+                      f"{float(np.exp(theta.seg_mu + 4.75 * theta.seg_sigma).max()):.0f} ft{speed_text(theta)}",
+                      flush=True)
 
         res = network_saem(family, p0, batches, config, runner.seed + 1000 * i, progress, runner.options)
         print(f"[start {i}] SAEM: {args.iters} iterations in {time.time() - t0:.0f} s", flush=True)
@@ -1129,6 +1172,12 @@ def main() -> None:
     common.add_argument("--fixed-sigma-ft", type=float,
                         help="Hold the observation noise σ at this value (ft) instead of fitting it; the outlier "
                              "share ε is still fitted (default: fit σ)")
+    common.add_argument("--speed-trip-tau", type=float,
+                        help="Add the per-trip log speed factor, starting with this sd (E027; default: off)")
+    common.add_argument("--speed-ar-tau", type=float,
+                        help="Add the AR(1) log speed deviation, starting with this sd (E027; default: off)")
+    common.add_argument("--speed-ar-rho", type=float, default=0.99,
+                        help="... and this per-second autocorrelation (default: 0.99)")
     common.add_argument("--out", type=Path, required=True, help="Output directory")
 
     rec = sub.add_parser("recovery", parents=[common], help="Parameter recovery and forecasts on simulated trips")
@@ -1151,6 +1200,7 @@ def main() -> None:
     data.add_argument("--holdout", type=float, default=0.25, help="Share of trips held out for test (default: 0.25)")
     data.add_argument("--val-dates", type=lambda v: set(v.split(",")), default=set(),
                       help="Comma-separated service dates (YYYYMMDD) of the non-test trips held apart for validation")
+    data.add_argument("--test-trips", type=int, help="Score only the first N test trips (default: all)")
     data.add_argument("--max-trips", type=int, help="Use at most this many training trips (per shape; default: all)")
     data.add_argument("--max-steps", type=int, default=7200,
                       help="Leave training trips observed longer than this out (s; the filters pad to the longest)")

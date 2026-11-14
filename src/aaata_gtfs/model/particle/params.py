@@ -39,6 +39,19 @@ class ParticleParams:
     p_hold: np.ndarray  # [n_stops]
     sigma_ft: float
     outlier: float
+    speed_trip_tau: float = 0.0  # sd of the per-trip log speed factor u (0: off)
+    speed_ar_rho: float = 0.0  # per-second autocorrelation of the AR(1) log speed deviation z
+    speed_ar_tau: float = 0.0  # stationary sd of z (0: off)
+
+    @property
+    def speed_trip(self) -> bool:
+        """The per-trip speed factor is part of the model."""
+        return self.speed_trip_tau > 0
+
+    @property
+    def speed_ar(self) -> bool:
+        """The AR(1) speed deviation is part of the model."""
+        return self.speed_ar_tau > 0
 
     def as_dict(self) -> dict[str, np.ndarray]:
         return {f.name: np.asarray(getattr(self, f.name), dtype=float) for f in fields(self)}
@@ -49,6 +62,9 @@ class ParticleParams:
         def a(name: str) -> np.ndarray:
             return np.asarray(d[prefix + name], dtype=float)
 
+        def opt(name: str) -> float:  # the persistent speed parts (absent before E027: off)
+            return float(a(name)) if prefix + name in d else 0.0
+
         p_red = a("p_red")
         if prefix + "red_q_log_mean" in d:
             q_mean, q_sigma = a("red_q_log_mean"), float(a("red_q_sigma"))
@@ -57,7 +73,7 @@ class ParticleParams:
         return ParticleParams(
             a("seg_mu"), a("seg_sigma"), a("seg_queue"), float(a("queue_exit")), p_red, a("red_log_mean"),
             float(a("red_tau")), q_mean, q_sigma, a("p_stop"), a("dwell_mu"), a("dwell_sigma"), a("p_hold"),
-            float(a("sigma_ft")), float(a("outlier")),
+            float(a("sigma_ft")), float(a("outlier")), opt("speed_trip_tau"), opt("speed_ar_rho"), opt("speed_ar_tau"),
         )
 
     # ------------------------------------------------------------ physical units

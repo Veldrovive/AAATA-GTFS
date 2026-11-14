@@ -47,6 +47,23 @@ for the reference's state at `t + 1`:
   `S(x')` are the reference's and common to all compatible particles, so
   they drop out; `1 / S(x)` doesn't.
 
+**Persistent speed** (`ParticleParams.speed_trip` / `speed_ar`, off by
+default; `simulate.py` defines them). The state gains `u` (the trip's log
+speed factor, constant along a path) and / or `z` (the AR(1) deviation, which
+the step updates first, every second, before the move uses it). Ancestor
+weights then also carry the transition of the speed state:
+
+- `z`: the AR(1) density `N(z_ref,t+1; rho z_i, (1 - rho²) tau²)` for every
+  compatible particle (whatever the mode), and the move's log-normal uses
+  `mu_s + u_i + z_ref,t+1` (the reference's new deviation, as the step does);
+- `u` is static, so only particles with the reference's `u` are compatible.
+  In the conditional filter every lane of a trip carries the trip's current
+  `u` (`condition_initial`), which is updated by an exact Gibbs step given
+  the path between sweeps (`stats.draw_trip_speed`), not by the filter: a
+  continuous static value in the particle state would leave no particle but
+  the reference's line compatible. The bootstrap filter (likelihood,
+  forecasts) draws `u` per particle from its prior.
+
 The reference keeps its kinds at its own episode entries; an episode in
 progress at `t + 1` takes its kind and entry step from the chosen ancestor
 (`continue_reference`).
@@ -91,7 +108,7 @@ from jax.scipy.special import log_ndtr, ndtr, ndtri
 from aaata_gtfs.model.particle.layout import ParticleLayout
 from aaata_gtfs.model.particle.params import ParticleParams
 from aaata_gtfs.model.particle.simulate import AT, DONE, DWELL, DWELL_HOLD, HOLD, LIGHT, MOVE, NONE, QUEUE, START
-from aaata_gtfs.model.particle.smc import FilterBatch, pytree, tree_map
+from aaata_gtfs.model.particle.smc import FilterBatch, pytree, set_lane0, tree_map
 from aaata_gtfs.model.particle.tables import INITIAL_HOLD_FT, LOG_FLOOR, NMAX, ModelTables, clip_log
 
 LOG_2PI = math.log(2 * math.pi)
@@ -114,6 +131,8 @@ class State:
     mode: Array  # MOVE, QUEUE, AT, DONE
     kind: Array  # episode kind while AT, else NONE
     entry: Array  # the step the episode began (AT), else -1
+    u: Array | None = None  # the trip's log speed factor (with `speed_trip`), float64
+    z: Array | None = None  # the AR(1) log speed deviation (with `speed_ar`), float64
 
 
 @pytree()
@@ -189,7 +208,11 @@ def truncnorm(u: Array, mean: Array, sd: Array, lo: Array, hi: Array) -> Array:
     return mean + sd * jnp.where(flip, -z, z)
 
 
-@pytree("n_el", "nmax", "n_cross", "compact", "compact_frac")
+#: `ParticleModel`'s static fields (subclasses register with `@pytree(*MODEL_META)`).
+MODEL_META = ("n_el", "nmax", "n_cross", "compact", "compact_frac", "speed_trip", "speed_ar")
+
+
+@pytree(*MODEL_META)
 @dataclass(frozen=True)
 class ParticleModel:
     """The particle model at one parameter value, on one layout (arrays padded with the sentinel)."""
@@ -229,6 +252,12 @@ class ParticleModel:
     n_cross: int
     compact: bool = True
     compact_frac: float = COMPACT_FRAC
+    speed_trip: bool = False  # the state carries the per-trip log speed factor u
+    speed_ar: bool = False  # the state carries the AR(1) log speed deviation z
+    trip_tau: Array | float = 0.0  # sd of u
+    ar_rho: Array | float = 0.0  # per-second autocorrelation of z
+    ar_tau: Array | float = 0.0  # stationary sd of z
+    ar_sd: Array | float = 0.0  # its innovation sd, tau sqrt(1 - rho²)
 
     @staticmethod
     def build(layout: ParticleLayout, params: ParticleParams, max_step_ft: float = MAX_STEP_FT,
@@ -272,10 +301,36 @@ class ParticleModel:
             log1m_r=s(math.log(max(1 - r, LOG_FLOOR))), sigma=s(float(p.sigma_ft)), eps=s(float(p.outlier)),
             length=s(tb.length), initial_hold_ft=s(tb.initial_hold_ft),
             n_el=tb.n_el, nmax=tb.nmax, n_cross=crossing_cap(tb.pos, max_step_ft) if n_cross is None else n_cross,
-            compact=compact, compact_frac=compact_frac,
+            compact=compact, compact_frac=compact_frac, speed_trip=p.speed_trip, speed_ar=p.speed_ar,
+            trip_tau=s(float(p.speed_trip_tau)), ar_rho=s(float(p.speed_ar_rho)), ar_tau=s(float(p.speed_ar_tau)),
+            ar_sd=s(float(p.speed_ar_tau) * math.sqrt(max(1 - float(p.speed_ar_rho) ** 2, 0.0))),
         )
 
     # ------------------------------------------------------------------ helpers (one particle)
+
+    def _u(self, s: State) -> Array:
+        """The trip's log speed factor (0 without that part, or for a state built without it)."""
+        return s.u if self.speed_trip and s.u is not None else jnp.zeros_like(s.x)
+
+    def _z(self, s: State) -> Array:
+        """The AR(1) log speed deviation (0 without that part, or for a state built without it)."""
+        return s.z if self.speed_ar and s.z is not None else jnp.zeros_like(s.x)
+
+    def _log_ar(self, z: Array, z_next: Array) -> Array:
+        """log N(z_next; rho z, ar_sd²): the AR(1) transition (0 without that part)."""
+        if not self.speed_ar:
+            return jnp.zeros(jnp.broadcast_shapes(jnp.shape(z), jnp.shape(z_next)))
+        d = (z_next - self.ar_rho * z) / self.ar_sd
+        return -0.5 * d * d - jnp.log(self.ar_sd) - 0.5 * LOG_2PI
+
+    def _ancestor_shift(self, s: State, ref: State) -> Array:
+        """The shift of the log-normal of the reference's move from particle `s`:
+        `u_s + z_ref` (the step moves `z` before the bus moves)."""
+        return self._u(s) + self._z(ref)
+
+    def _with_speed(self, s: State, u: Array, z: Array) -> State:
+        """`s` carrying the speed state of the parts that are on."""
+        return replace(s, u=u if self.speed_trip else None, z=z if self.speed_ar else None)
 
     def _served(self, x: Array, k: Array) -> Array:
         """Waited for a red at light `k - 1` and not yet past it."""
@@ -332,10 +387,11 @@ class ParticleModel:
 
     # ------------------------------------------------------------------ one particle's step, in stages
 
-    def _begin(self, s: State, t: Array, b: Array, trip: Array, u0: Array, u1: Array, z: Array
+    def _begin(self, s: State, t: Array, b: Array, trip: Array, u0: Array, u1: Array, z: Array, shift: Array
                ) -> tuple[State, Array, Array, "Walk"]:
         """Departure (with the episode's hazard), queue entry / exit, the step's
-        target, and a served red's crossing: the walk through the elements starts here."""
+        target (log-normal around `mu + shift`: the persistent speed state), and
+        a served red's crossing: the walk through the elements starts here."""
         x, k, mode, kind, entry = s.x, s.k, s.mode, s.kind, s.entry
         el = jnp.maximum(k - 1, 0)
         lp = self._log_departure(kind, entry, el, trip[b, el], t - 1, t - 1, False)
@@ -349,7 +405,7 @@ class ParticleModel:
         resume = (mode == QUEUE) & (u1 < self.r)
         moving = ((mode == MOVE) & ~enter) | resume
         mode = jnp.where(enter, QUEUE, jnp.where(resume, MOVE, mode))
-        target = x + jnp.exp(self.mu[law] + self.sig[law] * z)
+        target = x + jnp.exp(self.mu[law] + shift + self.sig[law] * z)
 
         # A served red: pass the light without a check, if the step gets there.
         srv = self._served(x, k)
@@ -454,6 +510,9 @@ class ParticleModel:
         logits = jnp.concatenate(comps, 1)
         k_comp, k_norm, k_unif = jax.random.split(key, 3)
         comp = jax.random.categorical(k_comp, logits[:, None, :], axis=-1, shape=(b, n)).astype(I32)
+        # The persistent speed state from its prior (own keys, so the plain model's draws are unchanged).
+        u0 = self.trip_tau * jax.random.normal(jax.random.fold_in(key, 101), (b, n))
+        z0 = self.ar_tau * jax.random.normal(jax.random.fold_in(key, 102), (b, n))
         mean = jnp.broadcast_to(y0[:, None], (b, n))
         x_norm = truncnorm(jax.random.uniform(k_norm, (b, n)), mean, sig, jnp.zeros_like(mean), length)
         x_unif = jax.random.uniform(k_unif, (b, n)) * length
@@ -470,7 +529,16 @@ class ParticleModel:
             mode = jnp.where(held, AT, mode)
             kind = jnp.where(held, START, kind)
             entry = jnp.where(held, 0, entry)
-        return State(x, k, mode, kind, entry)
+        return self._with_speed(State(x, k, mode, kind, entry), u0, z0)
+
+    def condition_initial(self, s: State, ref0: State) -> State:
+        """The conditional filter's initial states: lane 0 is the reference's,
+        and every lane carries the trip's `u` (the reference's: it's fixed in
+        the conditional filter and updated by a Gibbs step between sweeps)."""
+        if self.speed_trip:
+            assert ref0.u is not None
+            s = replace(s, u=jnp.broadcast_to(ref0.u[:, None], s.x.shape).astype(s.x.dtype))
+        return set_lane0(s, ref0)
 
     def step(self, key: Array, s: State, t: Array, trip: Array) -> tuple[State, Array]:
         b_size, n = s.x.shape
@@ -481,11 +549,16 @@ class ParticleModel:
         k_u, k_z, k_more = jax.random.split(key, 3)
         u = jax.random.uniform(k_u, (lanes, 4))
         z = jax.random.normal(k_z, (lanes,))
+        # The persistent speed state: z moves first (every lane, every mode), then the move uses u + z.
+        su, sz = self._u(flat), self._z(flat)
+        if self.speed_ar:
+            sz = self.ar_rho * sz + self.ar_sd * jax.random.normal(jax.random.fold_in(key, 103), (lanes,))
+        shift = su + sz
 
         def lanewise(fn: Any, **static: Any) -> Any:
             return jax.vmap(partial(fn, trip=trip, **static))
 
-        s1, moving, target, w = lanewise(self._begin)(flat, t_l, b_l, u0=u[:, 0], u1=u[:, 1], z=z)
+        s1, moving, target, w = lanewise(self._begin)(flat, t_l, b_l, u0=u[:, 0], u1=u[:, 1], z=z, shift=shift)
         w, red = lanewise(self._cross, first=True, place=False)(w, target, t_l, b_l, u1=u[:, 2], u2=u[:, 3])
         # Where the (few) lanes that stopped for a red in the first pass stop.
         stopped_red = w.stopped & (w.kind_stop == LIGHT)
@@ -501,6 +574,7 @@ class ParticleModel:
 
             w = self._subset(w.walking, self.compact_frac, rest, (w, target, t_l, b_l), w)
         out, cut = jax.vmap(self._finish)(s1, moving, target, w, t_l)
+        out = self._with_speed(out, su, sz)
         return tree_map(lambda f: f.reshape(b_size, n), out), cut.reshape(b_size, n)
 
     def log_obs(self, s: State, y: Array) -> Array:
@@ -534,6 +608,12 @@ class ParticleModel:
         x, k, mode, kind, entry = s.x, s.k, s.mode, s.kind, s.entry
         t1 = t + 1
         ninf = -jnp.inf
+        # The speed state: z's AR(1) transition (whatever happens to the position), u must be the reference's,
+        # and the move's log-normal is around mu + u + z_ref (the step moves z first).
+        speed = self._log_ar(self._z(s), self._z(ref))
+        if self.speed_trip:
+            speed = jnp.where(self._u(s) == self._u(ref), speed, ninf)
+        shift = self._ancestor_shift(s, ref)
         out = jnp.where((mode == DONE) & (ref.mode == DONE), 0.0, ninf)
 
         # Waiting particles: still waiting with the reference (at the same point), or departing now.
@@ -556,7 +636,7 @@ class ParticleModel:
             return cum[jnp.clip(k_to, 0, self.n_el)] - cum[jnp.clip(k_from, 0, self.n_el)]
 
         first = -self._log_approach_survival(x, k)  # a particle part-way along a light's approach: 1 / S(x)
-        mu, sig = self.mu[seg], self.sig[seg]
+        mu, sig = self.mu[seg] + shift, self.sig[seg]
         queued = origin & (ref.mode == QUEUE) & (x == ref.x) & (k == ref.k)
         out = jnp.where(queued, l_stay, out)
         gap = ref.x - x
@@ -570,7 +650,7 @@ class ParticleModel:
             out = jnp.where(entered, l_draw + lognormal_logsf(gap, mu, sig) + passes(k, f) + first, out)
         done = origin & (ref.mode == DONE)
         lp_done = l_draw + lognormal_logsf(self.length - x, mu, sig) + passes(k, jnp.asarray(self.n_el)) + first
-        return jnp.where(done, lp_done, out)
+        return jnp.where(done, lp_done, out) + speed
 
     def log_ancestor(self, s: State, ref_next: State, t: Array, trip: Array, aux_next: Any) -> Array:
         assert isinstance(aux_next, RefAux)
@@ -586,4 +666,4 @@ class ParticleModel:
     def continue_reference(self, ref_t: State, prev: State, t: Array) -> State:
         cont = (ref_t.mode == AT) & (ref_t.entry < t) & (prev.mode == AT) & (prev.k == ref_t.k) & (prev.x == ref_t.x)
         return State(ref_t.x, ref_t.k, ref_t.mode, jnp.where(cont, prev.kind, ref_t.kind),
-                      jnp.where(cont, prev.entry, ref_t.entry))
+                     jnp.where(cont, prev.entry, ref_t.entry), ref_t.u, ref_t.z)

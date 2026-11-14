@@ -10,6 +10,12 @@ is `elements[k]`), and its mode:
   the step on: its element segment (below) plus the layout's `boundaries`
   at or before `x` (`s = k` on a layout without boundaries). A step that
   crosses a boundary isn't affected by it.
+  With the persistent speed parts (`ParticleParams.speed_trip` /
+  `speed_ar`) the mean is shifted by the trip's factor `u` and the AR(1)
+  deviation `z_t`: `log D ~ Normal(seg_mu[s] + u + z_t, seg_sigma[s])`. `u` is
+  drawn once at the start; `z_0` at the start and `z_t` at the beginning of
+  every step `t`, before anything else and whatever the mode (so `z` evolves
+  through waits, queues and after the end alike).
 - `QUEUE`: stopped in traffic at `x`; each step it resumes (and advances
   `D` in that step) with probability `queue_exit`, else stays.
 - `AT`: at element `k - 1` in an *episode* of kind `kind`, which it entered
@@ -54,7 +60,7 @@ checks that the two agree in distribution.
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from statistics import NormalDist
 
 import numpy as np
@@ -111,6 +117,9 @@ class SimPath:
     arrivals: tuple[Arrival, ...]
     log_steps: np.ndarray  # log D of every step drawn
     step_segments: np.ndarray  # the speed segment of each
+    speed_u: float = 0.0  # the trip's log speed factor (0 without that part)
+    speed_z: np.ndarray | None = None  # [T + 1] the AR(1) log speed deviation (None without that part)
+    step_shift: np.ndarray = field(default_factory=lambda: np.zeros(0))  # u + z_t of every step drawn (log D's mean is seg_mu + this)
 
     @property
     def n_steps(self) -> int:
@@ -136,13 +145,17 @@ def simulate_path(
     max_steps: int = 20_000,
     linger: int = 60,
     start: tuple[float, int | None] | None = None,
+    speed: tuple[float, float] | None = None,
 ) -> SimPath:
     """A trip from the start: held at the first stop until its scheduled
     departure if that's after step 0, else moving from 0. It runs until
     `linger` steps after reaching the end (or `max_steps`).
 
     `start = (x, j)` starts it elsewhere instead: held at stop `j` (until
-    its scheduled departure), or moving at `x` if `j` is None."""
+    its scheduled departure), or moving at `x` if `j` is None.
+
+    `speed = (u, z_0)` sets the persistent speed state at the start instead
+    of drawing it from its prior (the parts that are off stay 0)."""
     p = params
     pos, is_light, kidx = layout.positions(), layout.is_light(), layout.kind_index()
     prev_pos = layout.previous_positions()
@@ -174,6 +187,15 @@ def simulate_path(
     arrivals: list[Arrival] = []
     log_steps: list[float] = []
     step_segments: list[int] = []
+    shifts: list[float] = []
+    # The persistent speed state (drawn only for the parts that are on, so the plain model's draws are unchanged).
+    u = z = 0.0
+    if p.speed_trip:
+        u = float(speed[0]) if speed is not None else float(p.speed_trip_tau * rng.standard_normal())
+    if p.speed_ar:
+        z = float(speed[1]) if speed is not None else float(p.speed_ar_tau * rng.standard_normal())
+    ar_sd = float(p.speed_ar_tau * math.sqrt(max(1 - p.speed_ar_rho**2, 0.0)))
+    zs = [z]
     if start is not None:
         x0, j0 = start
         if j0 is not None:
@@ -193,6 +215,9 @@ def simulate_path(
     xs, ks, modes, kinds, entries = [x], [k], [mode], [kind], [entry]
     done_steps = 0
     for t in range(1, max_steps + 1):
+        if p.speed_ar:
+            z = float(p.speed_ar_rho * z + ar_sd * rng.standard_normal())
+        zs.append(z)
         moving = False
         if mode == AT:
             if t - 1 == dep:
@@ -213,9 +238,10 @@ def simulate_path(
             else:
                 moving = True
         if moving:
-            log_d = p.seg_mu[seg] + p.seg_sigma[seg] * rng.standard_normal()
+            log_d = p.seg_mu[seg] + u + z + p.seg_sigma[seg] * rng.standard_normal()
             log_steps.append(float(log_d))
             step_segments.append(seg)
+            shifts.append(u + z)
             target = x + float(np.exp(log_d))
             stopped = False
             walking = True
@@ -280,6 +306,7 @@ def simulate_path(
     return SimPath(
         np.array(xs), np.array(ks), np.array(modes), np.array(kinds), np.array(entries),
         tuple(episodes), tuple(arrivals), np.array(log_steps), np.array(step_segments, dtype=int),
+        u, np.array(zs) if p.speed_ar else None, np.array(shifts),
     )
 
 

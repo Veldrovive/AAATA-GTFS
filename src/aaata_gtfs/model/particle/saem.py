@@ -2,7 +2,8 @@
 
 Each iteration `k` draws one path per trip from the conditional particle
 filter with ancestor sampling (the previous iteration's path as the
-reference), computes the complete-data sufficient statistics `s_k` (with
+reference), redraws what the filter holds fixed per trip given it
+(`Family.gibbs`: the per-trip speed factor), computes the complete-data sufficient statistics `s_k` (with
 their Gibbs draws, numpy), averages them `S_k = (1 - γ_k) S_{k-1} + γ_k s_k`,
 and sets `θ_k` to the closed-form M-step of `S_k`. `γ_k = 1` for a burn-in
 (a stochastic EM), then `(k - burn_in)^-alpha`. The first reference comes
@@ -34,8 +35,10 @@ from aaata_gtfs.model.particle.data import ParticleTrip, TripBatch
 from aaata_gtfs.model.particle.layout import ParticleLayout
 from aaata_gtfs.model.particle.model import MAX_STEP_FT, ParticleModel, RefAux, State
 from aaata_gtfs.model.particle.params import FTPS_PER_MPH, ParticleParams
-from aaata_gtfs.model.particle.smc import SmcModel, filter_batch, run_filter, to_host
-from aaata_gtfs.model.particle.stats import Prior, SuffStats, m_step, path_statistics
+from aaata_gtfs.model.particle.smc import CrossingCapExceeded, SmcModel, filter_batch, run_filter, to_host
+from aaata_gtfs.model.particle.stats import (
+    Prior, SuffStats, draw_trip_speed, m_step, path_statistics, with_trip_speed,
+)
 from aaata_gtfs.model.particle.tables import NMAX, ModelTables
 
 
@@ -49,6 +52,12 @@ St = TypeVar("St", bound=Blendable)
 
 class Family(Protocol[P, St]):
     def model(self, params: P, batch: TripBatch, options: "FitOptions") -> SmcModel[Any]: ...
+
+    def gibbs(self, params: P, model: Any, path: Any, batch: TripBatch, rng: np.random.Generator) -> Any:
+        """Latent values the conditional filter holds fixed per trip, redrawn
+        from their exact conditionals given the new path (an extra Gibbs step;
+        the path unchanged if there are none)."""
+        ...
 
     def statistics(self, params: P, model: Any, path: Any, batch: TripBatch, rng: np.random.Generator) -> St: ...
 
@@ -83,6 +92,14 @@ class ParticleFamily:
     def model(self, params: ParticleParams, batch: TripBatch | None = None,
               options: FitOptions = FitOptions()) -> ParticleModel:
         return ParticleModel.build(self.layout, params, options.max_step_ft, compact=options.compact, nmax=self.nmax)
+
+    def gibbs(self, params: ParticleParams, model: ParticleModel, path: State, batch: TripBatch,
+              rng: np.random.Generator) -> State:
+        """With the per-trip speed factor, each trip's `u` from its conditional given the path."""
+        if not params.speed_trip:
+            return path
+        u = draw_trip_speed(ModelTables.build(self.layout, params, self.nmax), path, batch, rng)
+        return with_trip_speed(path, u)
 
     def statistics(self, params: ParticleParams, model: ParticleModel, path: State, batch: TripBatch,
                    rng: np.random.Generator) -> SuffStats:
@@ -146,22 +163,35 @@ def saem(
     rng = np.random.default_rng([seed, 1])
     fb = filter_batch(batch, options.shards)
     theta = init
-    model = family.model(theta, batch, options)
-    path = run_filter(model, fb, config.n_particles, jax.random.fold_in(key, 0), keep_path=True,
-                      skip_idle=options.skip_idle).path
+
+    def filtered(theta: P, key: jax.Array, reference: Any) -> tuple[Any, Any]:
+        """The model and filter at θ; on `CrossingCapExceeded` (particle model), again with twice the
+        step cap: the cap only bounds the crossing passes, so it's the same draw of the same model."""
+        nonlocal options
+        while True:
+            model = family.model(theta, batch, options)
+            try:
+                return model, run_filter(model, fb, config.n_particles, key, reference=reference, keep_path=True,
+                                         skip_idle=options.skip_idle)
+            except CrossingCapExceeded:
+                if not isinstance(family, ParticleFamily):
+                    raise
+                options = replace(options, max_step_ft=2 * options.max_step_ft)
+                print(f"  step cap raised to {options.max_step_ft:.0f} ft", flush=True)
+
+    path = filtered(theta, jax.random.fold_in(key, 0), None)[1].path
     valid = np.arange(batch.n_steps + 1)[:, None] <= batch.last[None]
     averaged: St | None = None
     trace: list[P] = []
     info: list[IterationInfo] = []
     for k in range(1, config.n_iter + 1):
         t0 = time.perf_counter()
-        model = family.model(theta, batch, options)
-        res = run_filter(model, fb, config.n_particles, jax.random.fold_in(key, k), reference=path, keep_path=True,
-                         skip_idle=options.skip_idle)
+        model, res = filtered(theta, jax.random.fold_in(key, k), path)
         new = to_host(res.path)
         t1 = time.perf_counter()
         moved = np.abs(np.asarray(model.positions(new)) - np.asarray(model.positions(path))) > 1e-9
         changed = float((moved & valid).sum()) / float(valid.sum())
+        new = family.gibbs(theta, model, new, batch, rng)
         stats = family.statistics(theta, model, new, batch, rng)
         g = gamma(k, config.burn_in, config.alpha)
         averaged = stats if averaged is None else averaged.blend(stats, g)

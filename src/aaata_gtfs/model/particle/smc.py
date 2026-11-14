@@ -207,6 +207,12 @@ class SmcModel(Protocol[S]):
         """`n` exact draws per trip from `p(x_0 | y_0)`."""
         ...
 
+    def condition_initial(self, s: S, ref0: S) -> S:
+        """The conditional filter's initial states (`[B, N]`) given the
+        reference's at step 0 (`[B]`): lane 0 set to it (`set_lane0`), and
+        anything the model holds fixed per trip in the conditional filter taken from it."""
+        ...
+
     def step(self, key: Array, s: S, t: Array, trip: Any) -> tuple[S, Array]:
         """One step for every lane to time `t` (`[B]`), and `[B, N]` flags of
         lanes whose step was cut short by a fixed-size loop (must be all False)."""
@@ -243,7 +249,8 @@ def multinomial(key: Array, logits: Array, m: int) -> Array:
     return jnp.minimum(idx, logits.shape[1] - 1).astype(jnp.int32)
 
 
-def _set_lane0(s: Any, value: Any) -> Any:
+def set_lane0(s: Any, value: Any) -> Any:
+    """States `[B, N]` with lane 0 set to `value` (`[B]`)."""
     return tree_map(lambda f, v: f.at[:, 0].set(v.astype(f.dtype)), s, value)
 
 
@@ -273,7 +280,7 @@ def _filter(model: SmcModel[Any], batch: FilterBatch, key: Array, reference: Any
     aux = None
     if conditional:
         aux = model.reference_aux(reference, batch.last)
-        s = _set_lane0(s, tree_map(lambda f: f[0], reference))
+        s = model.condition_initial(s, tree_map(lambda f: f[0], reference))
     logw = jnp.zeros((b_size, n), dtype=jnp.float64)
     log_lik = jnp.zeros(b_size, dtype=jnp.float64)
     identity = jnp.broadcast_to(jnp.arange(n, dtype=jnp.int32), (p_size, n))
@@ -345,7 +352,7 @@ def _filter(model: SmcModel[Any], batch: FilterBatch, key: Array, reference: Any
         prev0 = tree_map(lambda f: f[:, 0], s)
         s, cut = model.step(k_step, s, jnp.full(b_size, t, dtype=jnp.int32), trip)
         if conditional:
-            s = _set_lane0(s, model.continue_reference(ref_t, prev0, t))
+            s = set_lane0(s, model.continue_reference(ref_t, prev0, t))
             cut = cut.at[:, 0].set(False)
         overflow = overflow + cut.sum(dtype=jnp.int32)
         stored = s if keep_states else None

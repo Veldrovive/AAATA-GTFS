@@ -23,13 +23,24 @@ outcome conditioned on not having stopped before the start; its red / green
 and `Q` are left out of the statistics (dropping a factor of the
 complete-data likelihood keeps the M-step's estimating equations unbiased).
 
+**Persistent speed** (`ParticleParams.speed_trip` / `speed_ar`): a step's
+log length has mean `seg_mu + u + z_t`, so the segment statistics are of the
+residual `log D - u - z_t` (and a censored step's `log D` is drawn around
+that mean). The AR(1) deviation `z` is part of the sampled path, so its
+statistics (`z_0²`, and `z_{t-1}²`, `z_t²`, `z_{t-1} z_t` over each trip's
+steps) are exact. The per-trip factor `u` is not sampled by the conditional
+filter (which holds it fixed per trip): `draw_trip_speed` draws it from its
+exact conditional given the path (normal, conjugate to the step log lengths:
+the censored ones drawn first given the current `u`), as a Gibbs step
+between sweeps, and the statistics use the path's `u` (`Σ u²` per trip).
+
 Statistics are sums over trips, so SAEM can average them; `m_step`
 turns them into the closed-form MLE, with small pseudo-counts towards the
 `Prior` so unvisited elements stay defined.
 """
 
 import math
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields, replace
 
 import numpy as np
 
@@ -68,6 +79,15 @@ class SuffStats:
     obs_n: np.ndarray  # []
     obs_outliers: np.ndarray  # []
     obs_sumsq: np.ndarray  # [] Σ (y - x)² over the non-outliers
+    # The persistent speed parts (zero when off).
+    trip_n: np.ndarray = field(default_factory=lambda: np.zeros(()))  # [] trips with a speed factor u
+    trip_sumsq: np.ndarray = field(default_factory=lambda: np.zeros(()))  # [] Σ u²
+    ar_n0: np.ndarray = field(default_factory=lambda: np.zeros(()))  # [] trips with an AR(1) deviation (z_0's)
+    ar_s0: np.ndarray = field(default_factory=lambda: np.zeros(()))  # [] Σ z_0²
+    ar_n: np.ndarray = field(default_factory=lambda: np.zeros(()))  # [] transitions z_{t-1} → z_t
+    ar_s00: np.ndarray = field(default_factory=lambda: np.zeros(()))  # [] Σ z_{t-1}²
+    ar_s11: np.ndarray = field(default_factory=lambda: np.zeros(()))  # [] Σ z_t²
+    ar_s01: np.ndarray = field(default_factory=lambda: np.zeros(()))  # [] Σ z_{t-1} z_t
 
     def blend(self, new: "SuffStats", gamma: float) -> "SuffStats":
         """`(1 - gamma) self + gamma new` (the SAEM update)."""
@@ -93,6 +113,8 @@ class Prior:
     dwell_sigma: float = 0.7
     sigma_ft: float = 20.0
     outlier: float = 0.01
+    speed_trip_tau: float = 0.2  # (the persistent speed parts, when on)
+    speed_ar_tau: float = 0.2
 
 
 def sample_table(tb: ModelTables, el: np.ndarray, lo: np.ndarray, hi: np.ndarray,
@@ -139,6 +161,91 @@ def sample_red_time(n: np.ndarray, m: np.ndarray, tau: float, rng: np.random.Gen
     return log_r
 
 
+@dataclass(frozen=True)
+class StepLengths:
+    """Every step of a batch of paths (`[T, B]`, step `t` at row `t - 1`):
+    which drew a length, of which speed segment, its log length `log_d`
+    (exact, or drawn where it ended at an element or the end) and the
+    persistent speed shift `u + z_t` of its mean."""
+
+    free: np.ndarray  # started free to move (moving, or departing an episode)
+    queued: np.ndarray  # started queued
+    stay: np.ndarray  # queued in this step (entered or stayed)
+    seg: np.ndarray  # speed segment
+    drew: np.ndarray  # drew a length
+    entered: np.ndarray  # reached an element and began an episode there
+    log_d: np.ndarray  # log D where `drew`
+    shift: np.ndarray  # u + z_t
+
+
+def speed_state(path: State) -> tuple[np.ndarray, np.ndarray]:
+    """The path's `u` and `z` (`[T + 1, B]`; zeros for the parts it doesn't carry)."""
+    zero = np.zeros(np.shape(path.x))
+    return (zero if path.u is None else np.asarray(path.u, dtype=float),
+            zero if path.z is None else np.asarray(path.z, dtype=float))
+
+
+def step_lengths(tb: ModelTables, path: State, batch: TripBatch, rng: np.random.Generator) -> StepLengths:
+    """`StepLengths` of the paths at the tables' parameters (censored log
+    lengths drawn from the log-normal around `seg_mu + u + z_t`, truncated to reach)."""
+    p = tb.params
+    n_seg = tb.layout.n_segments
+    x, k, mode, entry = (np.asarray(f) for f in (path.x, path.k, path.mode, path.entry))
+    k = k.astype(np.int64)
+    n_steps = x.shape[0] - 1
+    steps = np.arange(1, n_steps + 1)[:, None]
+    valid = steps <= batch.last[None]
+    px, pk, pmode = x[:-1], k[:-1], mode[:-1]
+    cx, ck, cmode, centry = x[1:], k[1:], mode[1:], entry[1:]
+    u, z = speed_state(path)
+    shift = u[1:] + z[1:]
+    cont = (pmode == AT) & (cmode == AT) & (centry == entry[:-1]) & (ck == pk)
+    departed = (pmode == AT) & ~cont
+    free = valid & ((pmode == MOVE) | departed)
+    queued = valid & (pmode == QUEUE)
+    stay = (cmode == QUEUE) & (cx == px)
+    seg = np.clip(tb.law(px, pk), 0, n_seg - 1)
+    # Step lengths: exact when the step ended moving, else truncated to reach the element or the end.
+    drew = (free | queued) & ~stay
+    entered = (cmode == AT) & (centry == steps)
+    exact = drew & (cmode == MOVE)
+    cens_el = drew & entered
+    censored_step = cens_el | (drew & (cmode == DONE))
+    log_d = np.zeros_like(px)
+    log_d[exact] = np.log((cx - px)[exact])
+    if censored_step.any():
+        target = np.where(cens_el, cx, tb.length)
+        gap = (target - px)[censored_step]
+        sc = seg[censored_step]
+        with np.errstate(divide="ignore"):
+            lo = np.where(gap > 0, np.log(np.maximum(gap, 1e-300)), -math.inf)
+        log_d[censored_step] = truncnorm(np.asarray(p.seg_mu)[sc] + shift[censored_step], np.asarray(p.seg_sigma)[sc],
+                                         lo, np.full(len(gap), math.inf), rng)
+    return StepLengths(free, queued, stay, seg, drew, entered, log_d, shift)
+
+
+def draw_trip_speed(tb: ModelTables, path: State, batch: TripBatch, rng: np.random.Generator) -> np.ndarray:
+    """`[B]` draws of each trip's log speed factor `u` given its path (an
+    exact Gibbs step): its steps' log lengths `log D ~ Normal(seg_mu + u +
+    z_t, seg_sigma)` (the censored ones drawn first at the path's current `u`)
+    and the prior `u ~ Normal(0, speed_trip_tau²)` make it normal."""
+    p = tb.params
+    st = step_lengths(tb, path, batch, rng)
+    _, z = speed_state(path)
+    mu, sd = np.asarray(p.seg_mu, dtype=float)[st.seg], np.asarray(p.seg_sigma, dtype=float)[st.seg]
+    prec_step = np.where(st.drew, 1 / sd**2, 0.0)
+    resid = np.where(st.drew, st.log_d - mu - z[1:], 0.0)
+    prec = 1 / float(p.speed_trip_tau) ** 2 + prec_step.sum(0)
+    mean = (resid * prec_step).sum(0) / prec
+    return mean + rng.standard_normal(len(mean)) / np.sqrt(prec)
+
+
+def with_trip_speed(path: State, u: np.ndarray) -> State:
+    """The path with each trip's `u` (`[B]`) at every step."""
+    full = np.broadcast_to(np.asarray(u, dtype=float)[None], np.shape(path.x)).copy()
+    return replace(path, u=full)  # pyrefly: ignore[bad-argument-type]  (a host path holds numpy arrays)
+
+
 def path_statistics(tb: ModelTables, path: State, batch: TripBatch, departure: np.ndarray, censored: np.ndarray,
                     rng: np.random.Generator) -> SuffStats:
     """The sufficient statistics of a batch of paths (`[T + 1, B]`, numpy),
@@ -159,12 +266,8 @@ def path_statistics(tb: ModelTables, path: State, batch: TripBatch, departure: n
     b_index = np.broadcast_to(np.arange(batch.size)[None], (n_steps, batch.size))
     t_index = np.broadcast_to(steps, (n_steps, batch.size))
 
-    cont = (pmode == AT) & (cmode == AT) & (centry == entry[:-1]) & (ck == pk)
-    departed = (pmode == AT) & ~cont
-    free = valid & ((pmode == MOVE) | departed)
-    queued = valid & (pmode == QUEUE)
-    stay = (cmode == QUEUE) & (cx == px)
-    seg = np.clip(tb.law(px, pk), 0, n_seg - 1)
+    sl = step_lengths(tb, path, batch, rng)
+    free, queued, stay, seg, drew, entered = sl.free, sl.queued, sl.stay, sl.seg, sl.drew, sl.entered
     # A trip started part-way along a light's approach: that approach's outcome is left out.
     k0, x0 = k[0], x[0]
     partial = (mode[0] == MOVE) & (k0 < n_el) & (x0 != tb.prev_pos[k0])
@@ -180,22 +283,8 @@ def path_statistics(tb: ModelTables, path: State, batch: TripBatch, departure: n
     queue_steps = float(queued.sum())
     queue_exits = float((queued & ~stay).sum())
 
-    # Step lengths: exact when the step ended moving, else truncated to reach the element or the end.
-    drew = (free | queued) & ~stay
-    entered = (cmode == AT) & (centry == t_index)
-    exact = drew & (cmode == MOVE)
-    cens_el = drew & entered
-    censored_step = cens_el | (drew & (cmode == DONE))
-    log_d = np.zeros_like(px)
-    log_d[exact] = np.log((cx - px)[exact])
-    if censored_step.any():
-        target = np.where(cens_el, cx, tb.length)
-        gap = (target - px)[censored_step]
-        sc = seg[censored_step]
-        with np.errstate(divide="ignore"):
-            lo = np.where(gap > 0, np.log(np.maximum(gap, 1e-300)), -math.inf)
-        log_d[censored_step] = truncnorm(np.asarray(p.seg_mu)[sc], np.asarray(p.seg_sigma)[sc], lo,
-                                         np.full(len(gap), math.inf), rng)
+    # The segments' step laws, from the residuals of the persistent speed state.
+    log_d = sl.log_d - sl.shift
     seg_n = count(seg, drew, n_seg)
     seg_sum = count(seg[drew], log_d[drew], n_seg)
     seg_sumsq = count(seg[drew], log_d[drew] ** 2, n_seg)
@@ -301,11 +390,22 @@ def path_statistics(tb: ModelTables, path: State, batch: TripBatch, departure: n
     with np.errstate(over="ignore"):
         resp = 1.0 / (1.0 + np.exp(l_norm - l_out))
     out = rng.random(resp.shape) < resp
+    # The persistent speed state.
+    u, z = speed_state(path)
+    speed: dict[str, np.ndarray] = {}
+    if p.speed_trip:
+        speed.update(trip_n=np.asarray(float(batch.size)), trip_sumsq=np.asarray(float((u[0] ** 2).sum())))
+    if p.speed_ar:
+        speed.update(ar_n0=np.asarray(float(batch.size)), ar_s0=np.asarray(float((z[0] ** 2).sum())),
+                     ar_n=np.asarray(float(valid.sum())), ar_s00=np.asarray(float((z[:-1] ** 2)[valid].sum())),
+                     ar_s11=np.asarray(float((z[1:] ** 2)[valid].sum())),
+                     ar_s01=np.asarray(float((z[:-1] * z[1:])[valid].sum())))
     return SuffStats(
         seg_decisions, seg_entries, seg_n, seg_sum, seg_sumsq, np.asarray(queue_steps), np.asarray(queue_exits),
         light_arrivals, light_reds, light_waits, light_sum, light_sumsq, q_sum, q_sumsq, w_sum, w_sumsq, qw_sum,
         stop_arrivals, stop_early, stop_dwells, stop_holds, stop_sum, stop_sumsq,
         np.asarray(float(mask.sum())), np.asarray(float(out.sum())), np.asarray(float(((y - xo) ** 2)[~out].sum())),
+        **speed,
     )
 
 
@@ -335,6 +435,9 @@ def m_step(st: SuffStats, prior: Prior = Prior(), fixed_sigma_ft: float | None =
     q_sigma = math.sqrt(max((q_ss + w * prior.red_q_sigma**2) / (st.light_reds.sum() + w), 0.01**2))
     dwell_mu, dwell_sigma = _normal_mle(st.stop_dwells, st.stop_sum, st.stop_sumsq, prior.dwell_mu,
                                         prior.dwell_sigma, w, 0.02)
+    trip_tau = (math.sqrt((float(st.trip_sumsq) + w * prior.speed_trip_tau**2) / (float(st.trip_n) + w))
+                if st.trip_n > 0 else 0.0)
+    ar_rho, ar_tau = ar1_mle(st, prior) if st.ar_n > 0 else (0.0, 0.0)
     n_in = st.obs_n - st.obs_outliers
     sigma = (float(fixed_sigma_ft) if fixed_sigma_ft is not None
              else math.sqrt(max(float((st.obs_sumsq + w * prior.sigma_ft**2) / (n_in + w)), 1.0)))
@@ -354,7 +457,41 @@ def m_step(st: SuffStats, prior: Prior = Prior(), fixed_sigma_ft: float | None =
         p_hold=prop(st.stop_holds, st.stop_arrivals, prior.p),
         sigma_ft=sigma,
         outlier=float(prop(st.obs_outliers, st.obs_n, prior.outlier)),
+        speed_trip_tau=trip_tau,
+        speed_ar_rho=ar_rho,
+        speed_ar_tau=ar_tau,
     )
+
+
+#: The largest per-second autocorrelation the M-step gives the AR(1) speed deviation.
+MAX_AR_RHO = 0.9999
+
+
+def ar1_mle(st: SuffStats, prior: Prior = Prior()) -> tuple[float, float]:
+    """`(rho, tau)` of the stationary AR(1) `z_0 ~ N(0, tau²)`, `z_t | z_{t-1} ~
+    N(rho z_{t-1}, (1 - rho²) tau²)` from the (averaged) statistics, with
+    `prior.weight` pseudo-observations of `z_0²` at `prior.speed_ar_tau²`.
+    Given rho, `tau²` is closed form; rho maximises the profile likelihood on
+    `[0, MAX_AR_RHO]` (one bounded scalar search)."""
+    from scipy.optimize import minimize_scalar
+
+    w = prior.weight
+    n0, s0, n = float(st.ar_n0) + w, float(st.ar_s0) + w * prior.speed_ar_tau**2, float(st.ar_n)
+    s00, s11, s01 = float(st.ar_s00), float(st.ar_s11), float(st.ar_s01)
+
+    def tau2(rho: float) -> float:
+        q = s11 - 2 * rho * s01 + rho**2 * s00
+        return max((s0 + q / (1 - rho**2)) / (n0 + n), 1e-12)
+
+    def neg(rho: float) -> float:
+        return 0.5 * (n0 + n) * math.log(tau2(rho)) + 0.5 * n * math.log(1 - rho**2)
+
+    res = minimize_scalar(neg, bounds=(0.0, MAX_AR_RHO), method="bounded", options={"xatol": 1e-7})
+    rho = float(res.x)
+    for cand in (0.0, MAX_AR_RHO):  # the bounded search doesn't evaluate the ends
+        if neg(cand) < neg(rho):
+            rho = cand
+    return rho, math.sqrt(tau2(rho))
 
 
 def queue_wait_correlation(st: SuffStats) -> tuple[float, float]:
