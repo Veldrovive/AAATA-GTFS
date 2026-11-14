@@ -104,6 +104,7 @@ class FilterBatch:
     ping_valid: Array  # [T + 1, P] bool
     resample: Array  # [T + 1, P] bool: valid and before the trip's last step
     slot: Array  # [T + 1, B] int32: each trip's slot in ping_rows (-1 if it doesn't ping)
+    tod: Array  # [B] int32 time codes (`data.tod_code`)
 
     @property
     def size(self) -> int:
@@ -140,7 +141,7 @@ def make_filter_batch(batch: TripBatch, p: int | None = None) -> FilterBatch:
     return FilterBatch(
         jnp.asarray(batch.y, dtype=jnp.float64), jnp.asarray(mask), jnp.asarray(last),
         jnp.asarray(batch.sched.astype(np.int32)), jnp.asarray(resample[:, 0]), jnp.asarray(rows),
-        jnp.asarray(valid), jnp.asarray(res), jnp.asarray(slot))
+        jnp.asarray(valid), jnp.asarray(res), jnp.asarray(slot), jnp.asarray(batch.tod_codes.astype(np.int32)))
 
 
 @dataclass(frozen=True)
@@ -185,7 +186,7 @@ def make_sharded_batch(batch: TripBatch, shards: int) -> ShardedBatch:
     per = -(-b_size // shards)
     idx = np.minimum(np.arange(shards * per), b_size - 1).reshape(shards, per)
     real = (np.arange(shards * per) < b_size).reshape(shards, per)
-    subs = [TripBatch(batch.y[i], batch.mask[i], batch.last[i], batch.sched[i]) for i in idx]
+    subs = [TripBatch(batch.y[i], batch.mask[i], batch.last[i], batch.sched[i], batch.tod_codes[i]) for i in idx]
     p = max(max_pinging(sub.mask) for sub in subs)
     parts = [make_filter_batch(sub, p) for sub in subs]
     return ShardedBatch(tree_map(lambda *f: jnp.stack(f), *parts), idx, real, b_size)

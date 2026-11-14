@@ -10,16 +10,48 @@ Normal(red_q_log_mean, red_q_sigma)` (clipped at the previous element).
 Per stop: dwell with `p_stop`, `log dwell ~ Normal(dwell_mu, dwell_sigma)`,
 hold for the schedule with `p_hold`. Observations: `(1 - outlier)
 Normal(x, sigma_ft) + outlier Uniform(0, L)`.
+
+Optional parts of the speed law (E030), each `None` (off) by default, so the
+model without them is exactly the plain one:
+
+- `tod_offset` (`[n_tod]`): time-of-day offsets added to every segment's mean
+  log step, by the clock time of each second (`TOD_EDGES_H` bins × weekday /
+  weekend; `tod_bin`);
+- `regime_p` (`[n_segments]`) with `regime_shift`: each visit to a speed
+  segment draws a regime, slow with probability `regime_p[s]`, that lasts for
+  the visit; a slow bus's mean log step is `regime_shift` lower (higher if
+  positive) than a free one's.
+
+So a moving step is `log D ~ Normal(seg_mu[s] + tod_offset[h(t)] + c
+regime_shift, seg_sigma[s])` for regime `c` in {0, 1}.
 """
 
 import math
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 
 import numpy as np
 
 from aaata_gtfs.model.particle.layout import ParticleLayout
 
 FTPS_PER_MPH = 5280 / 3600
+
+#: Time-of-day bin edges (local hours) of `ParticleParams.tod_offset`, per day type.
+TOD_EDGES_H = (7.0, 9.0, 12.0, 15.0, 18.0)
+
+#: Number of time-of-day offsets: the bins of `TOD_EDGES_H` for weekdays, then for weekends.
+N_TOD = 2 * (len(TOD_EDGES_H) + 1)
+
+#: Seconds in a day: a trip's time code is its start's local seconds after midnight, plus this on weekends.
+DAY_S = 86_400
+
+
+def tod_bin(code: np.ndarray | int, t: np.ndarray | int) -> np.ndarray:
+    """The `tod_offset` index of step `t` of trips with time code `code`
+    (`data.tod_code`): the bin of the clock time, with the start's day type."""
+    code = np.asarray(code)
+    clock = (code % DAY_S + np.asarray(t)) % DAY_S
+    edges = np.asarray(TOD_EDGES_H) * 3600
+    return (code // DAY_S) * (len(edges) + 1) + np.searchsorted(edges, clock, side="right")
 
 
 @dataclass(frozen=True)
@@ -39,9 +71,17 @@ class ParticleParams:
     p_hold: np.ndarray  # [n_stops]
     sigma_ft: float
     outlier: float
+    tod_offset: np.ndarray | None = None  # [N_TOD] added to the mean log step (off: None)
+    regime_p: np.ndarray | None = None  # [n_segments] P(slow) per segment visit (off: None)
+    regime_shift: float = 0.0  # mean log step of the slow regime minus the free one's
+
+    @property
+    def regimes(self) -> bool:
+        return self.regime_p is not None
 
     def as_dict(self) -> dict[str, np.ndarray]:
-        return {f.name: np.asarray(getattr(self, f.name), dtype=float) for f in fields(self)}
+        return {f.name: np.asarray(getattr(self, f.name), dtype=float) for f in fields(self)
+                if getattr(self, f.name) is not None}
 
     @staticmethod
     def from_dict(d: dict[str, np.ndarray], prefix: str = "") -> "ParticleParams":
@@ -58,12 +98,15 @@ class ParticleParams:
             a("seg_mu"), a("seg_sigma"), a("seg_queue"), float(a("queue_exit")), p_red, a("red_log_mean"),
             float(a("red_tau")), q_mean, q_sigma, a("p_stop"), a("dwell_mu"), a("dwell_sigma"), a("p_hold"),
             float(a("sigma_ft")), float(a("outlier")),
+            a("tod_offset") if prefix + "tod_offset" in d else None,
+            a("regime_p") if prefix + "regime_p" in d else None,
+            float(a("regime_shift")) if prefix + "regime_shift" in d else 0.0,
         )
 
     # ------------------------------------------------------------ physical units
 
     def moving_speed_mph(self) -> np.ndarray:
-        """Mean speed while moving: E[D] per 1 s step."""
+        """Mean speed while moving: E[D] per 1 s step (in the free regime, with no time-of-day offset)."""
         return np.exp(self.seg_mu + self.seg_sigma**2 / 2) / FTPS_PER_MPH
 
     def effective_speed_mph(self) -> np.ndarray:
@@ -180,3 +223,22 @@ def random_params(
         red_q_log_mean=np.log(red_q_ft[0]) + (np.log(red_q_ft[1]) - np.log(red_q_ft[0])) * qr.random(n_lights),
         red_q_sigma=red_q_sigma,
     )
+
+
+#: Starting values of the regimes: P(slow) per segment visit and the slow regime's log speed ratio.
+REGIME_P0 = 0.2
+REGIME_SHIFT0 = math.log(0.5)
+
+
+def with_speed_parts(p: ParticleParams, tod: bool = False, regimes: bool = False,
+                     regime_p0: float = REGIME_P0, regime_shift0: float = REGIME_SHIFT0) -> ParticleParams:
+    """`p` with the optional parts of the speed law turned on (if not already),
+    at starting values: zero time-of-day offsets; regimes slow with
+    `regime_p0` per visit, `regime_shift0` lower in mean log step. With both
+    off, `p` unchanged."""
+    out = p
+    if tod and out.tod_offset is None:
+        out = replace(out, tod_offset=np.zeros(N_TOD))
+    if regimes and out.regime_p is None:
+        out = replace(out, regime_p=np.full(len(p.seg_mu), regime_p0), regime_shift=regime_shift0)
+    return out

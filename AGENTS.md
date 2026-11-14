@@ -258,7 +258,15 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
     deliberately broken models too (power checks). `test_particle_network.py` checks
     boundaries (step and ancestor weights; they fail if the model ignores them) and the
     sharing (disjoint rows = per-shape M-steps, one-shape network = `saem`, summed
-    statistics of two simulated shapes recover the shared truth).
+    statistics of two simulated shapes recover the shared truth). Optional parts of the
+    speed law (E030; off by default, nesting the plain model exactly, same random draws):
+    time-of-day offsets (`ParticleParams.tod_offset`, by each second's clock time; a trip's
+    time code `data.tod_code` is `TripBatch.tod` and the trip data's last column), a free /
+    slow regime per speed-segment visit (`regime_p`, `regime_shift`, `State.regime`;
+    ancestor weights in `ParticleModel._regime_terms`; M-step `stats._step_law_mstep`) and
+    empirical-Bayes shrinkage of the step laws (`stats.SpeedPrior`);
+    `test_particle_speedlaw.py` checks them to the same standard (power checks included).
+    `saem` doubles the step cap on `CrossingCapExceeded`, as `network_saem` does.
   - `datasync.py` — copying the data between machines through an rclone remote (cloud
     drive folder): `push` (consistent snapshot via SQLite's backup API, gzipped, plus a
     `Manifest` and the blobs) and `pull` (replaces the local DB, deleting its stale
@@ -325,6 +333,7 @@ index, and commit with the logs and fits. See "Experiments" under Workflow.
   per-trip test scores; only validation chooses); `real`'s starting values `--init`,
   `--init-sigma-ft`, `--init-queue long`, `--init-speeds observed|perturbed`; `--fixed-sigma-ft`
   holds σ there instead of fitting it (E026: SAEM otherwise drives σ to ~1 ft, E024/E025);
+  `real --regimes`, `--tod-offsets`, `--shrink-steps eb` (E030's speed-law parts);
   `network` fits `--routes`' shapes with parameters shared through the network as
   `fit_network.py` (same per-shape trips, trimming and split, so test trips match E019's
   per shape), scores each shape as `real` does, and saves the shared `params.npz` plus

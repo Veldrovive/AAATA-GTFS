@@ -17,6 +17,20 @@ is `elements[k]`), and its mode:
   departure step `d`, and moves again in step `d + 1`.
 - `DONE`: at the end of the trip (absorbing).
 
+Optional parts of the speed law (`ParticleParams`, off by default):
+
+- **time-of-day offsets**: step `t`'s mean log step adds
+  `tod_offset[tod_bin(start_tod, t)]` (the clock time at the step's end);
+- **regimes per segment visit**: the bus is in regime `c` (0 free, 1 slow),
+  which adds `c regime_shift` to the mean log step. A regime is drawn (slow
+  with `regime_p[s]`) at the start for the speed segment `s` the bus is on,
+  and again whenever a step ends on a different speed segment from the one
+  it started on (`law_of`), unless the trip has ended. So it lasts for the
+  visit: through queues, a wait for a red (still segment `i`) and the dwell
+  at a stop (drawn on arrival, for the segment after it). Segments crossed
+  within one step get none (they'd make no difference); at the end of the
+  trip the regime is set to 0.
+
 Crossing elements within a step: if `[x, x + D]` contains element `e`, the bus
 reaches it in that step and decides whether to wait:
 
@@ -61,7 +75,7 @@ import numpy as np
 
 from aaata_gtfs.model.chain import NO_HOLD
 from aaata_gtfs.model.particle.layout import ParticleLayout
-from aaata_gtfs.model.particle.params import ParticleParams
+from aaata_gtfs.model.particle.params import ParticleParams, tod_bin
 
 MOVE, QUEUE, AT, DONE = 0, 1, 2, 3
 NONE, LIGHT, DWELL, DWELL_HOLD, HOLD, START = -1, 0, 1, 2, 3, 4
@@ -111,6 +125,9 @@ class SimPath:
     arrivals: tuple[Arrival, ...]
     log_steps: np.ndarray  # log D of every step drawn
     step_segments: np.ndarray  # the speed segment of each
+    regime: np.ndarray | None = None  # [T + 1] the regime at the end of each step (regimes on)
+    step_regimes: np.ndarray | None = None  # the regime of each step drawn (regimes on)
+    step_tods: np.ndarray | None = None  # the time-of-day bin of each step drawn (offsets on)
 
     @property
     def n_steps(self) -> int:
@@ -121,6 +138,13 @@ def served(layout: ParticleLayout, x: float, k: int) -> bool:
     """Whether a bus at `x` with `k` elements dealt with has waited for a red
     at light `k - 1` and not yet passed it."""
     return k >= 1 and layout.elements[k - 1].kind == "light" and x < layout.elements[k - 1].dist_ft
+
+
+def law_of(layout: ParticleLayout, x: float, k: int) -> int:
+    """The speed segment whose law applies to a bus at `x` with `k` elements
+    dealt with: its element segment (`k - 1` while a red is served, else `k`)
+    plus the layout's boundaries at or before `x`."""
+    return (k - 1 if served(layout, x, k) else k) + int(np.searchsorted(layout.boundary_positions(), x, side="right"))
 
 
 def element_of_stop(layout: ParticleLayout) -> np.ndarray:
@@ -136,13 +160,15 @@ def simulate_path(
     max_steps: int = 20_000,
     linger: int = 60,
     start: tuple[float, int | None] | None = None,
+    start_tod: int = 0,
 ) -> SimPath:
     """A trip from the start: held at the first stop until its scheduled
     departure if that's after step 0, else moving from 0. It runs until
     `linger` steps after reaching the end (or `max_steps`).
 
     `start = (x, j)` starts it elsewhere instead: held at stop `j` (until
-    its scheduled departure), or moving at `x` if `j` is None."""
+    its scheduled departure), or moving at `x` if `j` is None. `start_tod`:
+    the trip's time code (`data.tod_code`), for time-of-day offsets."""
     p = params
     pos, is_light, kidx = layout.positions(), layout.is_light(), layout.kind_index()
     prev_pos = layout.previous_positions()
@@ -190,7 +216,13 @@ def simulate_path(
         episodes.append(Episode(e0, START, 0, dep, -1, float("nan"), float("nan")))
     else:
         x, k, mode, kind, entry, dep = 0.0, int(np.searchsorted(pos, 0.0, side="right")), MOVE, NONE, -1, -1
-    xs, ks, modes, kinds, entries = [x], [k], [mode], [kind], [entry]
+    regimes = p.regime_p is not None
+    regime_p = np.zeros(layout.n_segments) if p.regime_p is None else np.asarray(p.regime_p)
+    tod = p.tod_offset
+    c = int(rng.random() < regime_p[law_of(layout, x, k)]) if regimes else 0
+    xs, ks, modes, kinds, entries, cs = [x], [k], [mode], [kind], [entry], [c]
+    step_regimes: list[int] = []
+    step_tods: list[int] = []
     done_steps = 0
     for t in range(1, max_steps + 1):
         moving = False
@@ -213,9 +245,15 @@ def simulate_path(
             else:
                 moving = True
         if moving:
-            log_d = p.seg_mu[seg] + p.seg_sigma[seg] * rng.standard_normal()
+            mean = float(p.seg_mu[seg]) + c * p.regime_shift
+            if tod is not None:
+                h = int(tod_bin(start_tod, t))
+                mean += float(tod[h])
+                step_tods.append(h)
+            log_d = mean + p.seg_sigma[seg] * rng.standard_normal()
             log_steps.append(float(log_d))
             step_segments.append(seg)
+            step_regimes.append(c)
             target = x + float(np.exp(log_d))
             stopped = False
             walking = True
@@ -270,6 +308,13 @@ def simulate_path(
                     x, mode = length, DONE
                 else:
                     x = target
+        if regimes and mode == DONE:
+            c = 0
+        elif regimes:
+            new = law_of(layout, x, k)
+            if new != seg:
+                c = int(rng.random() < regime_p[new])
+        cs.append(c)
         xs.append(x)
         ks.append(k)
         modes.append(mode)
@@ -280,6 +325,8 @@ def simulate_path(
     return SimPath(
         np.array(xs), np.array(ks), np.array(modes), np.array(kinds), np.array(entries),
         tuple(episodes), tuple(arrivals), np.array(log_steps), np.array(step_segments, dtype=int),
+        np.array(cs) if regimes else None, np.array(step_regimes, dtype=int) if regimes else None,
+        np.array(step_tods, dtype=int) if tod is not None else None,
     )
 
 

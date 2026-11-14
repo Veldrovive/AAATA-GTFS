@@ -23,7 +23,10 @@ Fits of the particle bus position model by PGAS-SAEM (tasks/particle-model.md).
   (`evaluate.constant_speed_scores`, forecasts against the observed ping
   nearest each horizon, `print_forecast_table`), plus the held-out
   log-likelihood per observation, holds per stop, where buses wait for reds
-  and the Q–W correlation.
+  and the Q–W correlation. Optional parts of the speed law (E030):
+  `--tod-offsets` (time-of-day offsets of every segment's mean log step),
+  `--regimes` (a free / slow regime per segment visit) and `--shrink-steps eb`
+  (hierarchical, empirical-Bayes shrinkage of the step laws).
 - `network`: the shapes of `--routes` fitted together, with parameters
   shared through the street network as `scripts/fit_network.py` shares the
   grid model's (`particle.network`: speed and queue entry per parameter
@@ -92,13 +95,21 @@ def configure_jax(args: argparse.Namespace) -> None:
 TAIL_Z = 4.753
 
 
+def step_mean_bound(theta: ParticleParams) -> np.ndarray:
+    """Each segment's largest mean log step over regimes and times of day."""
+    up = max(float(theta.regime_shift), 0.0) if theta.regime_p is not None else 0.0
+    if theta.tod_offset is not None:
+        up += float(np.max(theta.tod_offset))
+    return theta.seg_mu + up
+
+
 def tail_step_ft(theta: ParticleParams) -> float:
     """The longest one-second step (ft) over segments at its 1e-6 upper quantile (cf. `--max-step-ft`)."""
-    return float(np.exp(theta.seg_mu + TAIL_Z * theta.seg_sigma).max())
+    return float(np.exp(step_mean_bound(theta) + TAIL_Z * theta.seg_sigma).max())
 
 
 def tail_segment(theta: ParticleParams) -> int:
-    return int(np.argmax(theta.seg_mu + TAIL_Z * theta.seg_sigma))
+    return int(np.argmax(step_mean_bound(theta) + TAIL_Z * theta.seg_sigma))
 
 
 class Runner:
@@ -159,14 +170,19 @@ class Runner:
             if k <= 20 or k % max(args.iters // 20, 1) == 0:
                 print(f"  [{label}] iter {k}: {it.seconds:.2f} s, ESS/N {it.ess:.3f}, changed {it.changed:.3f}, "
                       f"γ {it.gamma:.3f}, σ {theta.sigma_ft:.1f} ft, r {theta.queue_exit:.3f}, "
-                  f"step 1e-6 quantile {tail_step_ft(theta):.0f} ft (segment {tail_segment(theta)})", flush=True)
+                      f"step sd median {np.median(theta.seg_sigma):.2f} / p90 {np.quantile(theta.seg_sigma, 0.9):.2f}, "
+                      f"step 1e-6 quantile {tail_step_ft(theta):.0f} ft (segment {tail_segment(theta)})"
+                      + (f", regimes P(slow) median {np.median(theta.regime_p):.2f} shift {theta.regime_shift:.2f}"
+                         if theta.regime_p is not None else "")
+                      + (f", tod offsets {np.min(theta.tod_offset):+.2f} … {np.max(theta.tod_offset):+.2f}"
+                         if theta.tod_offset is not None else ""), flush=True)
 
         config = SaemConfig(args.particles, args.iters, args.burn_in, args.alpha)
         try:
             if args.fixed_sigma_ft is not None:
                 start = replace(start, sigma_ft=args.fixed_sigma_ft)
-            res = saem(ParticleFamily(layout, fixed_sigma_ft=args.fixed_sigma_ft), start, batch_of(trips), config, self.seed + seed_offset, progress,
-                       self.options)
+            res = saem(ParticleFamily(layout, fixed_sigma_ft=args.fixed_sigma_ft, speed_prior=speed_prior(args)),
+                       start, batch_of(trips), config, self.seed + seed_offset, progress, self.options)
         except CrossingCapExceeded:
             # Keep what the fit got to (θ after each iteration), for the record, then fail as before.
             crashed = args.out / f"crashed_{label.split()[-1]}.npz"
@@ -211,6 +227,15 @@ class Runner:
             args.forecast_samples, key, devices=self.devices, skip_idle=self.options.skip_idle))
 
 
+def speed_prior(args: argparse.Namespace) -> Any:
+    """`--shrink-steps`' `stats.SpeedPrior`, or None."""
+    from aaata_gtfs.model.particle.stats import SpeedPrior
+
+    if getattr(args, "shrink_steps", "none") != "eb":
+        return None
+    return SpeedPrior(nu0=args.shrink_nu0, kappa0=args.shrink_kappa0)
+
+
 def provenance(summary: dict[str, Any], data_range: tuple[float, float] | None = None) -> dict[str, Any]:
     """Print and record the command, the code version and the data range (as `fit_shape.py`)."""
     from aaata_gtfs.config import LOCAL_TZ
@@ -248,6 +273,12 @@ def trace_series(trace: list[ParticleParams], lengths: np.ndarray) -> dict[str, 
         "p_stop": np.array([t.p_stop[1:].mean() for t in trace]),
         "dwell_s": np.array([t.mean_dwell_s()[1:].mean() for t in trace]),
         "p_hold": np.array([t.p_hold[1:].mean() for t in trace]),
+        "step_sigma_median": np.array([np.median(t.seg_sigma) for t in trace]),
+        "step_sigma_p90": np.array([np.quantile(t.seg_sigma, 0.9) for t in trace]),
+        "step_tail_ft": np.array([tail_step_ft(t) for t in trace]),
+        "regime_p_median": np.array([np.median(t.regime_p) if t.regime_p is not None else np.nan for t in trace]),
+        "regime_shift": np.array([t.regime_shift if t.regime_p is not None else np.nan for t in trace]),
+        "tod_range": np.array([np.ptp(t.tod_offset) if t.tod_offset is not None else np.nan for t in trace]),
     }
 
 
@@ -355,7 +386,7 @@ def iteration_stats(info: list[IterationInfo], burn_in: int) -> dict[str, float]
     return out
 
 
-def fit_summary(layout: ParticleLayout, fitted: ParticleParams) -> dict[str, float]:
+def fit_summary(layout: ParticleLayout, fitted: ParticleParams) -> dict[str, Any]:
     """The key parameters of a fit."""
     w = layout.segment_lengths_ft()
     w = w / w.sum()
@@ -366,7 +397,14 @@ def fit_summary(layout: ParticleLayout, fitted: ParticleParams) -> dict[str, flo
             "moving_mph_lw": float(fitted.moving_speed_mph() @ w), "effective_mph_lw": float(fitted.effective_speed_mph() @ w),
             "p_red_median": float(np.median(fitted.p_red)) if len(fitted.p_red) else float("nan"),
             "p_stop_median": float(np.median(fitted.p_stop[1:])) if len(fitted.p_stop) > 1 else float("nan"),
-            "dwell_s_median": float(np.median(fitted.mean_dwell_s()[1:])) if len(fitted.p_stop) > 1 else float("nan")}
+            "dwell_s_median": float(np.median(fitted.mean_dwell_s()[1:])) if len(fitted.p_stop) > 1 else float("nan"),
+            "step_sigma_median": float(np.median(fitted.seg_sigma)),
+            "step_sigma_p90": float(np.quantile(fitted.seg_sigma, 0.9)),
+            "step_sigma_lw": float(fitted.seg_sigma @ w), "step_tail_ft": tail_step_ft(fitted),
+            "regime_p_median": float(np.median(fitted.regime_p)) if fitted.regime_p is not None else float("nan"),
+            "regime_p_lw": float(fitted.regime_p @ w) if fitted.regime_p is not None else float("nan"),
+            "regime_shift": fitted.regime_shift if fitted.regime_p is not None else float("nan"),
+            "tod_offset": [float(v) for v in fitted.tod_offset] if fitted.tod_offset is not None else []}
 
 
 def print_log_lik(lls: dict[str, dict[str, float]]) -> None:
@@ -544,7 +582,7 @@ def initial_params(args: argparse.Namespace, layout: ParticleLayout, train: list
                    ) -> tuple[ParticleParams, dict[str, Any]]:
     """The starting values: `--init`'s fit or uninformed values, then the
     `--init-*` changes, in that order; with what was set."""
-    from aaata_gtfs.model.particle.params import ParticleParams, uninformed_params
+    from aaata_gtfs.model.particle.params import ParticleParams, uninformed_params, with_speed_parts
     from aaata_gtfs.model.particle.saem import observed_speed_start
 
     what: dict[str, Any] = {"base": "uninformed"}
@@ -564,6 +602,9 @@ def initial_params(args: argparse.Namespace, layout: ParticleLayout, train: list
         what["queue"] = "long"
     if args.init_sigma_ft is not None:
         p = replace(p, sigma_ft=args.init_sigma_ft)
+    p = with_speed_parts(p, tod=args.tod_offsets, regimes=args.regimes)
+    what.update(speed_parts=",".join(n for n, on in (("tod", args.tod_offsets), ("regimes", args.regimes),
+                                                     ("shrink", args.shrink_steps == "eb")) if on) or "none")
     what.update(sigma_ft=p.sigma_ft, queue_exit=p.queue_exit, queue_entry=float(np.median(p.seg_queue)),
                 effective_mph_lw=float(p.effective_speed_mph() @ (layout.segment_lengths_ft() / layout.length_ft)))
     return p, what
@@ -598,6 +639,12 @@ def fit_and_score(runner: Runner, setup: RealSetup, p0: ParticleParams, what: di
     layout = setup.layout
     res = runner.fit(layout, p0, setup.train, args, f"{layout.key} start {i}", seed_offset=1000 * i)
     fitted = res.params
+    if args.shrink_steps == "eb":
+        from aaata_gtfs.model.particle.stats import _shrunk_step_law
+
+        hyper = _shrunk_step_law(res.stats.seg_n, res.stats.seg_sum, res.stats.seg_sumsq, speed_prior(args))[2]
+        print(f"step-law shrinkage hyperparameters: {hyper}", flush=True)
+        what = {**what, "shrink_hyper": hyper}
     series = trace_series(res.trace, layout.segment_lengths_ft())
     row: dict[str, Any] = {**what, "fitted": fit_summary(layout, fitted),
                            "iterations": iteration_stats(res.info, args.burn_in),
@@ -1183,6 +1230,14 @@ def main() -> None:
     rl.add_argument("--train-ll-trips", type=int,
                     help="Report the training log-likelihood on the first this many training trips (default: all)")
     rl.add_argument("--save-path", action="store_true", help="Also save the chosen fit's last sampled paths (path.npz)")
+    rl.add_argument("--tod-offsets", action="store_true",
+                    help="Time-of-day offsets of the mean log step, shared by the segments (E030)")
+    rl.add_argument("--regimes", action="store_true",
+                    help="A free / slow regime per segment visit, P(slow) per segment, one shared shift (E030)")
+    rl.add_argument("--shrink-steps", choices=("none", "eb"), default="none",
+                    help="eb: shrink the segments' step laws to shared values, strength by empirical Bayes (E030)")
+    rl.add_argument("--shrink-nu0", type=float, help="With --shrink-steps eb: fix the prior's ν0 (pseudo-steps)")
+    rl.add_argument("--shrink-kappa0", type=float, help="With --shrink-steps eb: fix the prior's κ0 (pseudo-steps)")
 
     nw = sub.add_parser("network", parents=[common, data],
                         help="Several shapes sharing parameters through the street network, as fit_network.py")

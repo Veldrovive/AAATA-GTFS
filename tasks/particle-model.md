@@ -403,7 +403,141 @@ queue exit `r`, τ and `s_Q` global. `aaata_gtfs.model.particle.network`:
   `real` does, and saves `params.npz` (shared rows, row maps, split) and
   `shapes/<id>/params.npz` + `layout.json`, which the visualiser offers shape by shape.
 
-## Tests (`tests/test_particle.py`, 21 tests; `tests/test_particle_network.py`, 10)
+### The speed law: literature, variants and tests (E030, added 2026-11-14)
+
+**Why.** With σ held at 45 ft (E026's fix for the σ → 0 collapse), real fits still widen some
+segments' one-second step spread σ_s to ~1–1.2 (1e-6 step tails of thousands of feet). The
+diagnosis (2026-11-13): between consecutive pings with no element in between, real 30-s mean
+speeds on the same 2,000 ft stretch have a CV of ~0.25, while iid log-normal steps at σ_s 0.4
+give ~0.08 (CV(D) / √30). The only way the plain model can spread 30-s displacements that far
+is wider steps (or more queueing), so EM pushes σ_s up. Two other agents' experiments cover a
+per-trip speed factor and an AR(1) latent log-speed (E027); this one covers the speed law
+itself, its regularisation, and systematic speed effects.
+
+**Literature** (references verified in OpenAlex, 2026-11-14):
+
+- *Link travel-time distributions are mixtures of traffic states.* Guo, Rakha & Park (2010,
+  "Multistate model for travel time reliability", TRR 2188, doi:10.3141/2188-06) fit travel
+  times as a mixture of components, one per traffic state (congested / uncongested), with the
+  state probabilities varying with time of day; it fits much better than single-mode
+  (normal, log-normal) models. Woodard, Nogin, Koch, Racz, Goldszmidt & Horvitz (2017,
+  "Predicting travel time reliability using mobile phone GPS data", TR-C 75:30–44,
+  doi:10.1016/j.trc.2016.10.011) model each trip's log travel time on each link as a trip
+  effect (shared over the trip's links) plus a link-level congestion state that follows a
+  Markov chain along the trip's links, each state with its own log-speed mean and variance:
+  overdispersion comes from the states and the trip effect, not from wide per-link spreads.
+  Ma, Koutsopoulos, Ferreira & Mesbah (2017, TR-C, doi:10.1016/j.trc.2016.11.008) build bus
+  trip travel-time distributions from a Markov chain over link states for the same reason
+  (correlated consecutive links). For buses, Mazloumi, Currie & Rose (2010, J. Transp. Eng.,
+  doi:10.1061/(asce)te.1943-5436.0000126) find travel-time distributions and their spread
+  depend on time of day and day of week (narrower, near-normal, in peaks; skewed, log-normal
+  off-peak).
+- *Hidden congestion state per link from sparse probes.* Herring, Hofleitner, Abbeel & Bayen
+  (2010, ITSC, doi:10.1109/itsc.2010.5624994) give each arterial link a discrete hidden
+  congestion state (a coupled HMM over neighbouring links) with a state-dependent travel-time
+  law, learned by EM from probe vehicles reporting about once a minute; Hofleitner, Herring,
+  Abbeel & Bayen (2012, IEEE T-ITS 13(4):1679–1693, doi:10.1109/tits.2012.2200474) replace the
+  per-state law by one from hydrodynamic theory (free-flow plus signal and queue delay within
+  a link) in a dynamic Bayesian network, and stress that minute-level probes don't say where
+  in a link the delay happened. Hunter, Herring, Abbeel & Bayen (2009, "Path and travel time
+  inference from GPS probe vehicle data", NIPS workshop) allocate travel time between sparse
+  GPS points over links.
+- *Allocating travel time between sparse probes; covariates.* Jenelius & Koutsopoulos (2013,
+  TR-B 53:64–81, doi:10.1016/j.trb.2013.03.008) regress link travel times on link attributes
+  and time-of-day / weekday terms with correlation between consecutive links, fitted to the
+  travel times between low-frequency probe reports (also 2015, TR-B,
+  doi:10.1016/j.trb.2014.10.008, on sampling by time or space). Westgate, Woodard, Matteson &
+  Henderson (2013, AOAS 7(2):1139–1161, doi:10.1214/13-aoas626) estimate log-normal road-segment
+  travel times for ambulances with the paths and segment times as latent data (Bayesian data
+  augmentation, MCMC: the closest relative of our PGAS-SAEM); their 2016 EJOR paper
+  (doi:10.1016/j.ejor.2016.01.004) scales it to a large network by sharing parameters.
+- *Kinematic models* bound acceleration: speed is a state that changes smoothly
+  (e.g. the intelligent driver model, Treiber, Hennecke & Helbing 2000, PRE 62:1805,
+  doi:10.1103/physreve.62.1805). In our setting that is a latent speed state per particle,
+  which E027's AR(1) log-speed is the stochastic version of.
+- *Keeping variances in check in EM.* Maximum-likelihood EM for normal mixtures degenerates
+  (a variance to 0 or a component taking over); a conjugate (normal-inverse-gamma) prior and
+  MAP-EM avoid it at negligible cost (Fraley & Raftery 2007, J. Classif.,
+  doi:10.1007/s00357-007-0004-5). SAEM maximises a penalised likelihood just as well: the prior
+  enters the M-step (Delyon, Lavielle & Moulines 1999, Ann. Stat., doi:10.1214/aos/1018031103).
+  For variance parameters in hierarchical models see Gelman (2006, Bayesian Analysis,
+  doi:10.1214/06-ba117a); for shrinking many related estimates to a shared value with the
+  strength estimated from their spread (empirical Bayes), Efron & Morris (1975, JASA,
+  doi:10.1080/01621459.1975.10479864).
+
+**What we took from it.** (1) Overdispersion of link speeds is usually modelled with a latent
+state that persists over a link (a congestion regime, Markov along the links) and a trip
+effect, not a wider per-second spread; the trip effect is E027's, so here a **regime per
+segment visit**. Independent per visit (not Markov along segments, as Woodard has) is the
+simplest version; a Markov chain over consecutive segments is the natural next step if the
+regimes help. (2) **Time of day** shifts link speeds (and the grid model's E020 found 6–9% of
+CRPS at 10 min in it). (3) A **conjugate prior with empirical-Bayes strength** is the standard
+fix for variance degeneracy in EM, and the cheapest.
+
+**Variants** (each optional, off by default; the plain model is exactly the one before:
+`ParticleParams.tod_offset = regime_p = None`, no extra random numbers drawn in the simulator or
+the filters, the same keys):
+
+- **(a) Hierarchical shrinkage of the step laws** (`stats.SpeedPrior`,
+  `particle_study.py --shrink-steps eb`): `(μ_s, σ_s²) ~ Normal-scaled-inverse-χ²(m0, κ0, ν0, s0²)`
+  shared by the segments. Each M-step estimates the hyperparameters by maximising the
+  segments' conjugate marginal likelihood (closed form in each segment's count, mean and sum of
+  squared deviations; Nelder–Mead over four numbers), then sets each segment to its posterior
+  mode (MAP). `--shrink-nu0` / `--shrink-kappa0` fix the strengths instead. Only the M-step
+  changes, so it is exact by construction.
+- **(b) A regime per segment visit** (`ParticleParams.regime_p`, `regime_shift`;
+  `--regimes`): regime `c ∈ {free, slow}`, slow with probability `regime_p[s]`, drawn when the
+  trip starts for the speed segment it is on and whenever a step ends on another speed segment
+  than it started on (`simulate.law_of`); it lasts for the visit, through queues, a wait for a
+  red (still the approach's segment) and a dwell (drawn on arrival, for the segment after the
+  stop); set to 0 when the trip ends. A moving step is `log D ~ N(μ_s + c Δ, σ_s)` with one
+  shared shift Δ (choice beyond the brief: one Δ for all segments, the simplest; per-segment
+  slow laws would double the speed parameters with ~60 visits per segment). The regime is part
+  of the particle (`State.regime`), so: the step's mean uses it; `_finish` draws a new one when
+  the speed segment changed; the **ancestor weights** (`_regime_terms`) require a reference
+  whose step stays on the particle's speed segment (waiting, queued, moving, or stopping for a
+  red there) to have the particle's regime, and give a reference that ended on another segment
+  its fresh draw's probability `P(c_ref)` of that segment, which differs between particles on
+  different segments and so can't be dropped; at the trip's end the regime is 0 for everyone.
+  Statistics: each step's sums by (segment, regime), each draw counted per segment (the first
+  state, and every step that changes segment); the M-step for (μ, Δ) given σ solves the normal
+  equations, then σ in closed form, a few rounds (`_step_law_mstep`), `regime_p` = slow draws /
+  draws with one pseudo-count at 0.2, Δ with one pseudo-observation at log 0.5 (sd 0.5).
+- **(c) Time-of-day offsets** (`ParticleParams.tod_offset`, `--tod-offsets`): each second's
+  mean log step adds `tod_offset[h]`, `h` the bin of the clock time at the end of the step
+  (local 0–7, 7–9, 9–12, 12–15, 15–18, 18–24 h; weekdays and weekends separately: 12 offsets,
+  shared by every segment, as E020's global curve). A trip's time code (`data.tod_code`: local
+  seconds after midnight at its step 0, plus a day on weekends) rides in the trip data's last
+  column (`ParticleModel.sched_elements`) and in `TripBatch.tod` / `FilterBatch.tod`. Offsets are
+  trip-level data, common to all particles, so ancestor weights only use them in the step
+  density (at `t + 1`'s bin). M-step jointly with μ and Δ (normal equations), each offset with a
+  N(0, 0.3) pseudo-observation (bins with no steps stay at 0; the level of the offsets trades off
+  against the segments' means through these weak priors, so compare offsets with each other).
+- (d) A kinematic speed state (bounded acceleration) is E027's AR(1) log-speed in spirit, so it
+  was not done here.
+
+**Tests** (`tests/test_particle_speedlaw.py`, 10 tests, ~2 min): the simulator against the spec
+(step laws by segment × regime × time bin, regime draws per visit, the regime lasting the visit,
+0 at the end; with the parts off, the same draws as before); the step against the simulator in
+distribution (positions overall and by regime, modes, P(slow), from a hold and from part-way
+along a light's approach, across a time-bin edge); `log_ancestor` against Monte Carlo one-step
+transitions of `step` for 15 particle states × 6 references in both regimes, on and off the
+reference's segment, across a time-bin edge, with **power checks**: dropping the fresh draw's
+probability fails (4 ratio checks off), letting a same-segment reference take any regime fails
+(12 "unseen but weighted"); Geweke's joint test of PGAS with regimes and offsets (600 chains ×
+10 sweeps, the plain summaries plus four regime summaries); the joint M-step reaches a stationary
+point of the penalised complete-data likelihood; the shrinkage recovers known hyperparameters
+and pulls a 3-step segment to the shared spread; SAEM recovers time-of-day offsets; and the
+regression: on trips with a regime mixture (40% of visits at 40% speed), started at the truth,
+the plain model drifts (in simulation through the queue: entry ×3+, exit down; σ_s barely moves),
+the regime model stays at the truth, and from uninformed values finds Δ and P(slow).
+
+A finding from writing the regression test: in simulation the plain model absorbs regime-type
+overdispersion with **queueing**, not with σ_s, and σ_s moves slowly from wherever it starts
+(an EM ridge between σ_s and frequent short queue stops). On real data σ_s grows instead, so
+the real overdispersion is not only between segment visits (see E030's results).
+
+## Tests (`tests/test_particle.py`, 21 tests; `tests/test_particle_network.py`, 12; `tests/test_particle_speedlaw.py`, 10: "The speed law" above)
 
 | test | checks | against |
 |---|---|---|

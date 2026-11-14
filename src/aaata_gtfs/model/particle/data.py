@@ -17,10 +17,14 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+from datetime import datetime
+
+from aaata_gtfs.config import LOCAL_TZ
 from aaata_gtfs.model.chain import NO_HOLD
 from aaata_gtfs.model.data import TripObservations, trim_terminal_waits, trip_observations
 from aaata_gtfs.model.layout import CELL_FT, MAX_ADVANCE, Layout, build_layout, n_cells_for
 from aaata_gtfs.model.particle.layout import ParticleLayout, build_particle_layout
+from aaata_gtfs.model.particle.params import DAY_S
 from aaata_gtfs.osm import Signal, lights_on_shape
 from aaata_gtfs.service_dates import schedule_ts
 from aaata_gtfs.static_gtfs import StaticGtfs
@@ -156,6 +160,13 @@ def split_trips[T](items: Sequence[T], service_dates: Sequence[str | None], hold
     return train[:max_train], val, test
 
 
+def tod_code(start_ts: float) -> int:
+    """A trip's time code for the time-of-day offsets (`params.tod_bin`): the
+    local seconds after midnight at its step 0, plus `DAY_S` on a weekend."""
+    local = datetime.fromtimestamp(start_ts, LOCAL_TZ)
+    return local.hour * 3600 + local.minute * 60 + local.second + (DAY_S if local.weekday() >= 5 else 0)
+
+
 @dataclass(frozen=True)
 class TripBatch:
     """Trips padded to a common number of steps (numpy)."""
@@ -164,6 +175,11 @@ class TripBatch:
     mask: np.ndarray  # [B, n_steps + 1] bool
     last: np.ndarray  # [B] each trip's last observed step
     sched: np.ndarray  # [B, n_stops] (NO_HOLD = -1)
+    tod: np.ndarray | None = None  # [B] time codes (`tod_code`); None: all 0
+
+    @property
+    def tod_codes(self) -> np.ndarray:
+        return np.zeros(self.size, dtype=np.int64) if self.tod is None else np.asarray(self.tod, dtype=np.int64)
 
     @property
     def size(self) -> int:
@@ -179,7 +195,7 @@ class TripBatch:
 
 
 def make_trip_batch(steps: Sequence[np.ndarray], dist_ft: Sequence[np.ndarray], sched: Sequence[np.ndarray],
-                    n_steps: int | None = None) -> TripBatch:
+                    n_steps: int | None = None, tod: Sequence[int] | None = None) -> TripBatch:
     """Padded to the longest trip, or to `n_steps` (at least that)."""
     longest = max(int(s[-1]) for s in steps)
     n_steps = longest if n_steps is None else max(n_steps, longest)
@@ -190,9 +206,11 @@ def make_trip_batch(steps: Sequence[np.ndarray], dist_ft: Sequence[np.ndarray], 
         y[i, s] = d
         mask[i, s] = True
     return TripBatch(y, mask, np.array([int(s[-1]) for s in steps], dtype=np.int64),
-                     np.stack([np.asarray(x, dtype=np.int64) for x in sched]) if b else np.zeros((0, 0), dtype=np.int64))
+                     np.stack([np.asarray(x, dtype=np.int64) for x in sched]) if b else np.zeros((0, 0), dtype=np.int64),
+                     None if tod is None else np.asarray(tod, dtype=np.int64))
 
 
 def batch_of(trips: Sequence[ParticleTrip], n_steps: int | None = None) -> TripBatch:
+    """The trips' batch, with their time codes (`tod_code` of `start_ts`)."""
     return make_trip_batch([t.steps for t in trips], [t.dist_ft for t in trips], [t.sched_steps for t in trips],
-                           n_steps)
+                           n_steps, [tod_code(t.start_ts) for t in trips])
