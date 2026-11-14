@@ -105,6 +105,12 @@ Each variant ran a single SAEM chain, so `amend2.sh` repeats base, accel, early 
 `--sampler-seed 1` (`*_s1`), to show how much of the differences is SAEM's Monte Carlo. This was
 added after seeing the results, so these are replications, not new hypotheses.
 
+**Third amendment (02:15, after the first amendment's results).** `accel0` (factors starting at
+1) was the best run on both validation and test. `amend3.sh` adds two runs:
+
+- `accel0_s1`: `accel0` again with sampler seed 1.
+- `both0`: `accel0`'s settings with `--early-dwell`.
+
 Timing from the smoke run (scratch): 2.3 s per SAEM iteration on 8 devices, so about 4–5 s on 4. With
 likelihoods and forecasts that is ~40–50 min per run, ~1.5–2 h in all.
 

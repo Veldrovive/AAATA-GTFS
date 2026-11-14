@@ -11,7 +11,8 @@ from pathlib import Path
 import numpy as np
 
 RUNS = Path(__file__).parent / "runs"
-NAMES = ("base", "accel", "early", "both", "accel16", "accel0", "base_s1", "accel_s1", "early_s1", "both_s1")
+NAMES = ("base", "accel", "early", "both", "accel16", "accel0", "both0", "base_s1", "accel_s1", "early_s1", "both_s1",
+         "accel0_s1")
 HORIZONS = (60, 300, 600, 900)
 E019 = {"log_lik": -6.978, "crps": (309, 774, 1126, 1312)}
 
