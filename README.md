@@ -175,6 +175,40 @@ the feed's vehicle) and keep the phone logging at 1 Hz throughout.
 
 Signal data © OpenStreetMap contributors (ODbL).
 
+### Looking at fitted runs
+
+Each experiment in the lab notebook ([notebook/README.md](notebook/README.md)) keeps its
+fits (`fit_shape.py --out` files, `.npz`) and logs in
+`notebook/experiments/E<NNN>-<name>/runs/`. `scripts/plot_model_runs.py` maps what those
+fits learned, so runs can be compared with each other and with the pings:
+
+```bash
+uv sync --extra model                                       # once: matplotlib for the profiles
+uv run scripts/plot_model_runs.py E009 --serve              # every fit in E009, then open the URL
+uv run scripts/plot_model_runs.py E009 E010 --shape-id shp-4-55 --serve   # compare experiments on one shape
+uv run scripts/plot_model_runs.py E010 --match queue        # only runs whose name contains "queue"
+uv run scripts/plot_model_runs.py notebook/experiments/E009-route-4-best-recipe/runs/shp-4-55-best.npz
+```
+
+Runs can be given as experiment ids (`E009` = every fit in `E009-*/runs`), folders or
+single `.npz` files. It writes `data/model_runs.html` (or `--output`): one layer per run,
+with segments colored by mean speed (waits included) and stops and lights sized by their
+mean delay (hover for the numbers), plus an "observed" layer per route measured the same
+way from the trips; a panel lists each run's scores from its log and plots speed and
+cumulative time along the route, every run against the observed. `--start-values` shows
+each run's starting values instead of its fit. As with the route map, `--serve [PORT]`
+serves it on `127.0.0.1:8000`; forward the port on a remote machine.
+
+The observed layer and each run's trips are rebuilt from the local database, so on
+another machine pull the data first (`sync_data.py pull`, below).
+
+To rescore saved fits' held-out forecasts, broken down by where along the route they
+start, which timepoint is ahead, and whether the target is at the end:
+
+```bash
+uv run scripts/score_fits.py E009 --device cuda:0 --out scores.json   # --horizons 60,300,600,900
+```
+
 ## Where the data lives
 
 Everything is under `data/` (gitignored; override with `--data-path` or
