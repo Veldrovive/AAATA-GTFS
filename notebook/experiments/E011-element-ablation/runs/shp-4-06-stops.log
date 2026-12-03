@@ -1,0 +1,79 @@
+2026-10-27 11:32:59,090 iter 0: mean log-lik -8.2819
+2026-10-27 11:33:59,843 iter 10: mean log-lik -7.4175
+2026-10-27 11:35:00,231 iter 20: mean log-lik -7.2262
+2026-10-27 11:35:59,455 iter 30: mean log-lik -7.0605
+2026-10-27 11:36:58,468 iter 40: mean log-lik -7.0503
+2026-10-27 11:37:58,375 iter 50: mean log-lik -7.0595
+2026-10-27 11:38:57,328 iter 60: mean log-lik -6.9813
+2026-10-27 11:39:58,190 iter 70: mean log-lik -6.9250
+2026-10-27 11:40:57,632 iter 80: mean log-lik -7.0311
+2026-10-27 11:41:56,689 iter 90: mean log-lik -7.0205
+2026-10-27 11:42:56,085 iter 100: mean log-lik -6.9809
+2026-10-27 11:43:55,502 iter 110: mean log-lik -7.1080
+2026-10-27 11:44:54,933 iter 120: mean log-lik -7.0416
+2026-10-27 11:45:52,930 iter 130: mean log-lik -6.9574
+2026-10-27 11:46:51,340 iter 140: mean log-lik -6.9564
+2026-10-27 11:47:50,365 iter 150: mean log-lik -6.9433
+2026-10-27 11:48:49,915 iter 160: mean log-lik -7.0103
+2026-10-27 11:49:48,700 iter 170: mean log-lik -7.0712
+2026-10-27 11:50:48,049 iter 180: mean log-lik -7.0603
+2026-10-27 11:51:49,013 iter 190: mean log-lik -6.9570
+2026-10-27 11:52:48,029 iter 200: mean log-lik -6.9389
+2026-10-27 11:53:46,061 iter 210: mean log-lik -6.9607
+2026-10-27 11:54:44,808 iter 220: mean log-lik -6.9924
+2026-10-27 11:55:43,231 iter 230: mean log-lik -6.9665
+2026-10-27 11:56:44,364 iter 240: mean log-lik -7.0211
+2026-10-27 11:57:44,972 iter 250: mean log-lik -6.9894
+2026-10-27 11:58:46,070 iter 260: mean log-lik -6.9729
+2026-10-27 11:59:46,538 iter 270: mean log-lik -6.9280
+2026-10-27 12:00:46,315 iter 280: mean log-lik -6.8616
+2026-10-27 12:01:45,180 iter 290: mean log-lik -6.9414
+2026-10-27 12:02:49,897 evaluation 0: mean log-lik -6.9677
+2026-10-27 12:04:12,546 evaluation 10: mean log-lik -6.9646
+2026-10-27 12:05:34,914 evaluation 20: mean log-lik -6.9608
+2026-10-27 12:06:57,566 evaluation 30: mean log-lik -6.9583
+2026-10-27 12:08:20,247 evaluation 40: mean log-lik -6.9564
+2026-10-27 12:09:42,582 evaluation 50: mean log-lik -6.9548
+2026-10-27 12:11:05,160 evaluation 60: mean log-lik -6.9527
+2026-10-27 12:12:27,315 evaluation 70: mean log-lik -6.9511
+2026-10-27 12:13:49,816 evaluation 80: mean log-lik -6.9504
+2026-10-27 12:15:12,261 evaluation 90: mean log-lik -6.9498
+2026-10-27 12:16:34,842 evaluation 100: mean log-lik -6.9493
+command: scripts/fit_shape.py --shape-id shp-4-06 --elements stops --no-holds --trim-terminals --queue --start-min-mph 8 --adam-iters 300 --batch-size 16 --max-iter 100 --device cuda:0 --out notebook/experiments/E011-element-ablation/runs/shp-4-06-stops.npz
+code: 2397bd9-dirty; data: 2026-10-25T19:16:43-04:00 to 2026-10-26T23:13:43-04:00
+static:18b3288bc4f1:shp-4-06: 1794 cells of 25 ft, 71 segments, 33 stops, 0 lights
+60 training trips (4583 observations), 20 held out (1444)
+start: noise σ 20.0 ft, outliers 1.00%; segment speed (mph) median 19.5, range 11.2–31.2
+  queue: entered on 2.0% of moving steps (median over segments), mean queue 10 s
+  stops: P(stop) median 0.50, mean dwell | stop median 15 s, delay per pass median 7.5 s
+Adam: 300 minibatches of 16 trips in 1786 s; mean log-lik -6.9677
+fit: 103 L-BFGS evaluations, 2640 s in all
+
+mean log-likelihood per observation   train   held-out
+  start                               -8.305    -8.416
+  fitted                              -6.949    -6.969
+
+fitted: noise σ 29.4 ft, outliers 0.53%; segment speed (mph) median 35.1, range 0.1–51.1
+  queue: entered on 1.6% of moving steps (median over segments), mean queue 27 s
+  stops: P(stop) median 0.75, mean dwell | stop median 13 s, delay per pass median 9.4 s
+
+held-out forecasts (42 s); constant-speed baseline 13.2 mph (median over training trips)
+mean |forecast median − observed| (ft), 80% interval coverage, CRPS (ft)
+ h (s)      n                    fitted                     start            constant speed
+     0   1444         18 (0.87)      18        111 (0.87)      92          0 ( nan)       0
+    60   1286        468 (0.79)     331        591 (0.48)     456        589 ( nan)     589
+   120   1233        688 (0.79)     492        842 (0.47)     652        937 ( nan)     937
+   180   1212        843 (0.78)     610       1007 (0.49)     786       1198 ( nan)    1198
+   240   1182        988 (0.78)     719       1201 (0.47)     949       1459 ( nan)    1459
+   300   1162       1104 (0.78)     808       1338 (0.48)    1059       1638 ( nan)    1638
+   360   1166       1204 (0.80)     882       1433 (0.49)    1142       1797 ( nan)    1797
+   420   1143       1338 (0.80)     971       1540 (0.49)    1230       1921 ( nan)    1921
+   480   1134       1334 (0.82)     982       1527 (0.51)    1210       1921 ( nan)    1921
+   540   1112       1409 (0.80)    1051       1622 (0.51)    1286       1970 ( nan)    1970
+   600   1116       1457 (0.82)    1094       1667 (0.52)    1330       1975 ( nan)    1975
+   660   1079       1510 (0.80)    1138       1693 (0.53)    1356       1999 ( nan)    1999
+   720   1067       1515 (0.80)    1152       1690 (0.54)    1353       1992 ( nan)    1992
+   780   1053       1570 (0.81)    1189       1732 (0.56)    1392       2012 ( nan)    2012
+   840   1031       1619 (0.81)    1226       1769 (0.57)    1424       2009 ( nan)    2009
+   900   1010       1687 (0.79)    1282       1838 (0.56)    1495       2039 ( nan)    2039
+saved the parameters and split to notebook/experiments/E011-element-ablation/runs/shp-4-06-stops.npz
